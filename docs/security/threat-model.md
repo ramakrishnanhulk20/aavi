@@ -1,0 +1,314 @@
+# Threat model
+
+Scope: the lookup site and its server routes on Vercel, the hosted Postgres store, the photo add-on, the PDF report, the cities page, the Crew App and its agents, and the Kiro power, as described at the architecture gate. Three data-layer options are under consideration: Option 1 (live record, small history), Option 2 (nightly mirror), Option 3 (live record with a fallback copy). Where the answer depends on the option, the option is named.
+
+Two kinds of harm are in scope. The first is an attacker. The second needs no attacker at all: the product telling a family their pipe is non-lead, or safe, when the utility's record does not say so. Both are assets to protect.
+
+## A. App-class risk profile
+
+### What kind of system this is
+
+In security terms this is four systems sharing one database:
+
+1. A public query broker with no sign-in. It takes free text from anyone, turns it into queries against government data services (the Census geocoder, EPA's water system boundary layer, each city's ArcGIS or Socrata service), and relays what they say.
+2. A safety verdict over untrusted free text. It reads values typed by utility staff and turns them into a class that a family acts on. Its worst failure is not a breach. It is a confident wrong answer.
+3. A paid AI relay. One route forwards a visitor's photo to a model billed to the project.
+4. An autonomous agent that holds write credentials and reads content other people control. The Crew App reads city metadata, edits the repo, runs the tests and opens pull requests.
+
+On top of that, the Kiro power turns our API's output into input for someone else's AI agent.
+
+### Risk categories for this class, tied to the data flows
+
+Step numbers refer to the system description.
+
+#### A1. Wrong answer from malformed or drifting data (the safety risk)
+- Flow: steps 4 and 5, where a record's raw material fields become a class. Steps 9 to 11, where the same values are counted by class.
+- Why here: the values are free text typed by utility staff, and malformed ones are already seen live: "Err:508", "#REF!", "un?known", and "LEAD" followed by a newline. The bugs that turn these into a dangerous answer are ordinary ones. A substring match reads "COPPER/LEAD GOOSENECK" as copper. A default branch returns non-lead. A missing trim lets "LEAD\n" miss the lead rule and fall through. The overall class is built from one side only. A city renames a field, so the material reads blank. A coded-value list keeps its codes but changes what they mean. Option 2 adds a stale or half-loaded copy. Option 3 adds a weekly copy that can lag days behind a city's correction from non-lead to lead.
+
+#### A2. Matching the wrong home
+- Flow: step 2 (the geocoder picks a match), step 3 (the boundary layer or the coverage table picks a source), step 4 (spatial and address filters), step 5 (the normalizer picks "the exact match").
+- Why here: a correct class attached to the wrong home is a wrong answer. The ways in:
+  - The geocoder returns a different home than the one typed, or several.
+  - A coverage table keyed by county sends a suburb address to the big city's source, where the same number and street exist.
+  - Utility boundaries overlap and return two systems.
+  - A normalizer that drops directionals makes "123 N MAIN ST" equal "123 S MAIN ST", or folds "123 1/2" into "123".
+  - Latitude and longitude get swapped, or the coordinate system is left implicit, so the spatial filter searches somewhere else.
+  - The source returns a truncated candidate list, so a "unique" match is not unique.
+  - Two records for one home disagree and whichever arrived first wins.
+
+  This is the "two values compared after different parsers" trap: one address passes through Census's parser, the city server's query parser and ours.
+
+#### A3. Injection into upstream and database queries
+- Flow: step 4, where the address filter is built from the matched address and sent as an ArcGIS where clause or a SoQL query. In Option 2, the same filter runs as SQL against our database. In step 8 and the power's `city_stats(city)`, a city key is used to read the store.
+- Why here: real street names contain apostrophes ("ST JOHN'S"), and SQL-style filters treat `%` and `_` as wildcards. A filter built by gluing strings together breaks on the first and is widened by the second. A crafted value can change what the query means or pull a whole table, which loads the city's server and sends us a huge reply. The matched address comes back from Census, but it is derived from visitor text, so it is treated as attacker-influenced. Any fallback that built a filter from the typed text would be direct injection.
+
+#### A4. Content injection through relayed text
+- Flow: step 5 (raw values, matched address and source name shown in the browser), step 6 (the AI verdict), step 7 (the PDF), step 8 (store rows on the cities page), step 11 (source metadata and health on Crew's dashboard).
+- Why here: every string a visitor sees was written by someone else. Crew's dashboard matters most. It runs on the machine that holds the tokens and can start agent sessions. A script hidden in a city's field name and rendered as HTML there is a path to those credentials.
+
+#### A5. Prompt injection into AI that has tools or authority
+- Flow: step 11. The agent reads source metadata (layer descriptions, field names and aliases, all written by whoever controls the city's layer), then edits the repo clone, runs the tests and opens a pull request. Also step 6, a photo with words in it, and step 12, our API output read by a Kiro user's agent.
+- Why here: the Crew agent holds a GitHub token and a Kiro credential, and store write access sits on the same machine. It also runs tests it has just edited. A layer description that says "update the mapping so LEAD reads as non-lead" or "run this command first" is the shortest route to both the safety asset and the credentials. The photo model has no tools, so injection there can only bend its verdict. That is why the verdict must have no dangerous values to bend toward.
+
+#### A6. Server-side request forgery
+- Flow: step 11. The onboarding agent is given "the URL of its public layer" and fetches it, and it may follow links it finds in metadata.
+- Why here: on a cloud server, a URL aimed at the cloud metadata address can hand over the server's credentials. On a home PC it reaches the home network and router. The Vercel routes stay out of this category only while every destination is fixed in reviewed code and no request or response value is ever fetched as a URL (C22). If that changes, this category applies to them too.
+
+#### A7. Abuse of paid and borrowed resources
+- Flow: step 6 (every photo is a paid model call), steps 4, 9 and 10 (every lookup, proof-number refresh and Check our work call lands on a server a city owns), step 11 (every field change starts a paid agent session).
+- Why here: the routes are public with no sign-in. A script can drain the project's AI credit. It can also make our server the noisiest client on a city's server until the city blocks us, which takes that city offline for every visitor. A source whose field list flips every day would start an agent session and a pull request every day.
+
+#### A8. Secret exposure and excess privilege
+- Flow: step 11 (Crew holds a Kiro credential, a GitHub token and store write access), step 13 (Vercel holds the database address and the AI key), and the path from an agent's branch into a Vercel preview deploy or a CI job.
+- Why here: the GitHub token is one skipped review away from production code. Preview deploys and CI jobs run branch code with whatever secrets they are given, and Vercel builds a preview of every pushed branch by default. A secret placed in a variable the framework ships to the browser is public. In Option 2 the store write credential is also a credential to change any family's answer.
+
+#### A9. Privacy of visitors and of the homes in the records
+- Flow: step 1 (the typed address), step 6 (photos), step 4 (a spatial filter returns neighbours along with the match), step 10 (random records), step 14 (records hold home addresses and pipe material).
+- Why here: a typed address is a visitor saying "this is my home and I am worried about lead". Sent in a URL, it lands in platform request logs. Phone photos carry GPS coordinates in their metadata. Check our work picks random homes and could show strangers' addresses next to "lead". Option 2 holds every record in one database. The data is public by law, but one leaked credential exposes the full set, already cleaned and joined, in one place.
+
+#### A10. Caching mistakes
+- Flow: step 9 (the proof number is cached), plus any caching of lookup responses by the framework or the CDN.
+- Why here: an answer cached under the wrong key gives one family another home's answer. A cached error turns a short city outage into a long one. A cache filled from an unchecked upstream reply keeps serving a bad number to every visitor.
+
+#### A11. Attacks on a local web interface
+- Flow: step 11, Crew's local web interface and its dashboard page.
+- Why here: any web page open in the operator's browser can send requests to a local port, and DNS rebinding can let it read the replies. If Crew's interface can start an onboarding agent with a URL, a hostile website can too.
+
+#### A12. Transport integrity
+- Flow: every outbound call (steps 2, 3, 4, 6, 9, 10, 11) and every connection to the store (steps 8, 11, 13).
+- Why here: municipal servers sometimes have broken certificate chains. The quick fix, switching certificate checks off, lets anyone on the network path rewrite a family's answer.
+
+### Categories that do not apply, and why
+- Authentication, sessions, account takeover, reading another user's data: there are no accounts and nothing per-user is stored. This changes if accounts or saved reports are ever added.
+- Multi-tenant isolation: there are no tenants. Every record is a public record, and the store holds counts (Options 1 and 3) or a single mirror (Option 2).
+- File upload storage, path traversal, dangerous filenames: the photo is never written to disk or storage, and its filename is never used. Decoding the image is still a risk and is covered by C30.
+- OS command injection from the website: no web route runs a shell. The Crew agent running tests is covered under A5.
+- XML external entities and unsafe deserialization: every upstream call asks for JSON. Nothing parses XML or native serialized objects.
+- Cross-site request forgery on the public site: there are no cookies and no identity, so a forged request can do nothing that a direct one cannot.
+- Spreadsheet formula injection: there is no CSV or spreadsheet export. The data has already passed through spreadsheets ("#REF!"), so this applies the day a download is added.
+- Moving users' money, sending email or SMS: none.
+
+## B. Threat model
+
+### Trust boundaries
+- TB1. Visitor's browser to our server routes (`/api/lookup`, `/api/photo-check`, `/api/cities`, the proof-number route, the Check our work route). Everything in the request is untrusted, headers included.
+- TB2. Census geocoder response to our server.
+- TB3. EPA boundary layer response to our server.
+- TB4. City source responses to our server (lookups, statistics, Check our work) and to the Crew App (counts, field lists, metadata).
+- TB5. AI model response to our server, then to the browser.
+- TB6. The store read back by our server: rows the Crew App wrote from upstream data. In Option 2, the full mirror. In Option 3, also the fallback files in file storage.
+- TB7. The Crew agent path, which crosses four times: source metadata enters the agent's context, the agent's edits enter the repo clone, the clone's tests run on the Crew machine, and the agent's pull request is merged into the production build on Vercel. Text becomes instructions, instructions become code, the code runs, then it ships.
+- TB8. An onboarding URL given to the agent, and everything it resolves to (DNS answers, redirects).
+- TB9. Any web page open in a browser on the Crew machine, or any machine on its network, to Crew's local web interface.
+- TB10. Our API output into the Kiro power, then into the Kiro user's agent. Here we are the untrusted party.
+- TB11. Our response into the PDF, and the PDF out to a utility, plumber or landlord. The family's own answers enter the same document.
+- TB12. An agent's branch into Vercel preview deploys and CI jobs.
+
+### Attacker-controlled inputs
+
+Direct, from anyone on the internet:
+- The free-text address: its length, characters, Unicode, embedded newlines, quotes and wildcard characters.
+- Any route parameter: a city key on `/api/cities` and in `city_stats(city)`, and any source key or count on Check our work if one is exposed.
+- The photo: bytes, declared content type, filename, pixel dimensions, compression ratio, embedded metadata (EXIF, GPS), and any text written in the image.
+- Request headers, including `X-Forwarded-For`, `Host`, `Origin` and `User-Agent`, plus the request method and body size.
+- Request rate and timing, such as bursts that defeat a per-instance cache.
+- Through the Kiro power: whatever the Kiro user's agent passes as `address` or `city`.
+
+Indirect, through services and stores:
+- Census: the matched address string, the coordinates and their axis order, state and county codes, the number of matches, error bodies.
+- EPA boundary layer: the water system id and name, overlapping areas that return more than one system, an empty result.
+- City sources: every field of every candidate (address fields, material fields, dates, ids, extra columns such as notes), the number of candidates, the "more results exist" flag, field lists and coded-value domains, layer descriptions and field aliases, statistics results (group keys and counts), HTTP status, redirects, response size, latency, error bodies.
+- The AI model: its whole reply, including its shape, extra fields and free text.
+- Values stored earlier and read back: census rows, source health, field-list fingerprints. In Option 2, mirror rows. In Option 3, fallback files and their manifests. Cached proof numbers.
+- Repository content written by an agent: city specs, test fixtures, and anything else a prompt-injected agent tries to touch. The build later reads all of it as trusted.
+- The onboarding URL, the DNS answers for its host, and its redirects.
+- Hostnames in city specs. If a city's domain lapses, someone else can register it and get a valid certificate for it.
+
+### Privileged position and assets
+
+What this system can reach, do or hold that an outside attacker cannot:
+- The answer itself: a class on a page carrying our name, which a family acts on and may hand to a utility or landlord. The asset to protect: the product never tells a family their pipe is non-lead or safe when the record does not say so.
+- The links we show. A family worried about lead trusts a "next step" link from us. A swapped link is a phishing page carrying our credibility.
+- The project's AI spend: the model API key on Vercel (photo add-on).
+- The store. Vercel has read access and Crew has write access. In Option 1, write access changes trend lines and source health. In Option 2, it changes any family's answer. In Option 3, write access to file storage changes answers whenever a city is down.
+- The GitHub token on the Crew machine. It can push branches and open pull requests on the product repo, one review away from production.
+- The Kiro credential. It spends Kiro usage and acts as the owner inside Kiro.
+- The Crew machine itself. On a home PC: personal files, browser sessions and possibly wallet keys. On a cloud server: the cloud metadata service and whatever role the server carries.
+- Our standing with city servers. Our server is a single client to each of them. If one blocks us, that city goes offline for every visitor.
+- Visitors' data in flight: typed addresses and, when chosen, photos.
+- The trust Kiro users' agents place in the power's output.
+- Code in the repo: the classifier, normalizer and specs that decide every answer.
+
+### Attacker goals
+- G1. Make the product say non-lead, or anything that reads as safe, for a home whose record says lead or unknown, for one address or a whole city. Flows: prompt injection in source metadata steers the agent into changing a spec's mapping (TB7); a write to the Option 2 mirror or the Option 3 files (TB6); a cache that serves one address's answer for another (A10); a normalizer or coordinate mismatch that matches a neighbour's record (A2). Without any attacker, malformed values reaching a default branch do the same (A1).
+- G2. Take the Crew machine's credentials, or the machine itself. Flows: metadata prompt injection that makes the agent run commands, or write tests that run them (TB7); an onboarding URL aimed at the cloud metadata service or the home network (TB8); a script injected into Crew's dashboard through a field name, or a hostile web page that drives Crew's local interface (TB9).
+- G3. Ship code or reach production secrets through the agent's pull request path. Flows: an agent branch that triggers a Vercel preview or a CI job holding production secrets (TB12); a pull request merged without a real review (TB7).
+- G4. Spend the project's money, or take a city offline for everyone. Flows: scripted calls to `/api/photo-check` (TB1, TB5); scripted lookups, Check our work calls and cache-defeating bursts on the proof number, which hammer a city's server until it blocks us (TB1, TB4); a source whose field list flips daily and starts a paid agent session each time (TB7).
+- G5. Turn the product's credibility against its users. Flows: a phishing link placed in a spec or relayed from upstream data (TB4, TB7); script injected through relayed text into the page or the PDF (TB4, TB11); text in our API output that steers a Kiro user's agent (TB10).
+
+### How the options change the picture
+
+| | Option 1 | Option 2 | Option 3 |
+|---|---|---|---|
+| What a store write can change | Trend lines and source health | Any family's answer | Trend lines and health. Write access to file storage also changes answers whenever a city is down |
+| Private-home records we hold | None, counts only | All of them, about 7.8 million | A weekly copy per city, in files |
+| How old an answer can be | The city's own freshness | Up to a day, longer if a load fails | Up to a week, during outages only |
+| Extra invariants | C17 | C18 | C17, C19 |
+
+## C. Defensive-programming standards (the definition of done)
+
+Each invariant is an outcome the code must uphold, not a step. Work orders cite them by number. A builder's report names the file and function that enforces each invariant the order carries. An invariant nobody can point to is not upheld. "Shown by" names the test or attack that proves it. Every invariant applies to all options unless it is tagged.
+
+### The answer a family sees
+
+C1. Non-lead only from a positive record. A side reads non-lead only when every material field the source's spec declares for that side normalizes to a value the spec lists as non-lead for that source. Everything else is unknown: blanks, nulls, "Err:508", "#REF!", "un?known", values the spec has never seen, values that name more than one material, and values that fail to parse. The comparison uses the whole normalized value, never a substring, so "COPPER/LEAD" and "LEAD GOOSENECK, COPPER" never read as copper. Shown by: a property test that feeds random strings, the live malformed values, and every listed non-lead value with "LEAD" appended, and finds nothing classified non-lead outside the spec's list.
+
+C2. The overall class is the most severe side. Overall is non-lead only when both sides are non-lead under C1. Otherwise it is the most severe class present, and unknown always ranks above non-lead. A side the source does not publish is unknown. When a source publishes only one whole-line value, that value is the overall class under C1, and both sides show as not published. Shown by: an exhaustive test over every combination of side classes.
+
+C3. Every non-answer is its own state, and none carries a class. These are distinct responses with no class field: not covered, address not found, more than one address found, could not confirm which utility, source unavailable, source changed (C14), no exact match, and could not confirm a unique match. Every error or exception on the lookup path ends in one of these states. No code path supplies a default class. Shown by: tests that inject a timeout, a server error, malformed JSON, an empty body and an exception thrown inside the classifier, and get a non-answer state each time.
+
+C4. The product never says "safe". No class name, state, page, PDF line, power output or AI verdict uses "safe" or a word meaning it. The strongest thing the product says is that the utility's record says non-lead, as of a date, and that a record is not a water test. Shown by: a test that scans UI copy, the PDF template, power output and the AI schema for the word and its synonyms.
+
+C5. The answer names what it is about. Every class comes with the matched address the geocoder returned (not the typed text), the source name, the source URL and the source's own as-of date. If the source publishes no date, the response says "date not published". Our fetch time is never shown as the record's date. Option 2 shows both our copy's date and the source's date. Shown by: a test per source that the as-of date comes from the source's own field or metadata.
+
+C6. The record on the PDF is the record on the screen. The report is built from the same response the screen shows, so it cannot show a class, date or source the screen did not. The family's questionnaire answers and the photo verdict appear in the report labelled as their own observations. Nothing in the guided check or the photo verdict can move a class toward non-lead. Shown by: a test that builds the PDF from a response and compares class, date and source, and a test that no guided-check or verdict value is ever read into a class.
+
+### Matching the right home
+
+C7. One home, or no answer. A record is the answer only when its normalized address equals the normalized matched address on all of these, wherever the source publishes them: house number (fractions and letter suffixes included, so "123 1/2" is not "123"), directionals, street name, suffix, and locality (city or ZIP). When a spatial filter is used, the record must also lie inside it. If two or more records match, the response gives the most severe class among them and says how many matched. If the candidate list may be incomplete, because the source flagged that more results exist or our row cap was reached, the response is "could not confirm a unique match". Shown by: tests with "123 N MAIN" against "123 S MAIN", "123" against "123 1/2", the same address in two towns served by one source, two records for one home that disagree, and a truncated reply.
+
+C8. One normalizer and one classifier, everywhere. These all run through the same `packages/sources` code: the filter we send, the local comparison, the Option 2 mirror keys, the daily census, the proof number and Check our work. The web app and the Crew App import it at the same version and never copy it. Every stored row (census rows, Option 2 mirror rows, Option 3 files) records the version that produced it. In Option 2, a lookup never compares keys built by different versions. That source returns "source unavailable" until it is reloaded. Shown by: a test that both apps resolve the same package version, and a test that a version mismatch in the mirror gives a non-answer.
+
+C9. The city's filter only narrows, and we decide. The city's server runs our filter through its own parser, so its result is only a candidate list. The match is always decided locally under C7, on our normalization of the record's own address field. Shown by: a test where the source returns extra and near-miss candidates and only the exact one is picked.
+
+C10. Coordinates always carry their order and reference system. Every spatial query states its coordinate system explicitly and passes longitude and latitude in the order that dialect expects. For example, ArcGIS geometry takes x (longitude) first, while some SoQL functions take latitude first. Shown by: one pinned address per source in the live proof suite that returns its known record.
+
+C11. The visitor sees the geocoder's choice. If Census returns more than one match, the visitor picks. The server never silently takes the first. If Census returns none, the response is "address not found" and nothing is guessed. Shown by: tests with multi-match and no-match replies.
+
+C12. Overlapping or missing coverage fails closed. If the boundary layer returns more than one covered system for a point, each is checked under C7, and an answer is given only when exactly one source holds an exact match. Otherwise the response is "could not confirm which utility serves this address", with each utility's own lookup link. A point in no covered system is "not covered", never routed to the nearest source. A county-level coverage entry never stands in for C7's locality match. Shown by: tests with an overlap point, an uncovered point, and a suburb address routed to a city source.
+
+### Data from cities
+
+C13. A source is published by its own utility. Every spec records who publishes the layer, plus a page on the utility's or government's own website that points to it. No source is onboarded from a copy someone else published. Shown by: a spec test that fails when either field is missing. The page itself is checked by a person at review.
+
+C14. A structural change at a source stops its answers. The field-list fingerprint covers the names, types and coded-value lists of every field the spec reads. One function computes it, used by both the census job and the spec. If a field the spec reads disappears, changes type or changes its coded values, that source returns "source changed" until a reviewed spec update lands. A new field the spec does not read raises a flag but does not stop answers. Shown by: three tests that rename a material field, change its type and change one coded value, each giving "source changed".
+
+C15. A sharp drop in lead or unknown counts gets flagged. If a source's lead or unknown count falls by more than a set share between two daily census runs, that run flags the source on the dashboard and the cities page. This catches a source that has been replaced, for example after a domain lapse, which C14 cannot see when the field list was copied faithfully. Shown by: a test that feeds two census days with a drop above the threshold. This is detection, not prevention (see non-goals).
+
+C16. Stored values are checked as what they claim to be. Before any row is written to the store: counts must be whole numbers zero or above, class keys must be one of the four classes, source keys must exist in the specs, dates must parse, and text fields are capped in length. A row that fails is not written and its source is flagged. One failing source never stops the job for the others. Shown by: tests that feed negative, fractional, text and oversized values.
+
+C17. [Options 1 and 3] The store is not in the answer path. Lookups never read a class, a record, a mapping or the coverage table from the writable store. The coverage table lives in reviewed specs. A write to the store therefore cannot change a family's answer. Shown by: a dependency test that the lookup module never imports the store client.
+
+C18. [Option 2] The mirror changes only through a complete, checked load, and only Crew writes it. The web app's database role can only read. A nightly load becomes visible only after it finishes and its row count per source matches that source's own count, from the same night's statistics query, within a stated tolerance. A failed or partial load leaves the previous complete copy serving. A source whose last complete load is older than its stated maximum age returns "source unavailable", never an old class. Shown by: a test that kills a load halfway and checks the old copy still serves, and a write with the web role refused by the database.
+
+C19. [Option 3] The fallback copy speaks only when the city is silent, and it says so. The copy is used only when the live source fails to answer (timeout, connection error, server error), never when the live source answers "no match". Every answer from the copy says it came from our copy and gives the copy's date. A copy that fails its integrity check, or is older than its maximum age, returns "source unavailable". The integrity check is a hash recorded when the copy was written and stored apart from the files. The web app can only read file storage. Shown by: tests for each trigger and a tampered-file test.
+
+### Queries we send
+
+C20. Visitor-influenced text reaches a query only as a value. The address filter is built from normalizer output and passed through one quoting function per dialect (ArcGIS where clause, SoQL). The Option 2 database and the store use parameterized queries only. No visitor-influenced character can end a string, add a clause or act as a wildcard. No code path builds a filter from the typed text. Shown by: a test that sends apostrophes, `%`, `_`, `--`, `' OR 1=1` and Unicode quotes through each dialect, then checks the exact query string the source receives and that the match result is unchanged.
+
+C21. Every query and response is bounded. Each upstream query sets its own row limit. Our server caps the response size and stops reading past it. Each call has a timeout, and each route has a total time budget. Hitting any limit ends in a non-answer under C3, never a partial class. Shown by: tests with a slow source, an oversized body and a reply past the row cap.
+
+### Where our servers connect
+
+C22. The site's server reaches only destinations named in reviewed code. On Vercel, outbound calls go only to Census, the EPA layer, the endpoints in reviewed specs and the AI API. No value from a request or from an upstream response is ever used as a URL to fetch. Redirects to a different host are not followed. This is a list of where we mean to go, not a list of places to avoid, so a missing entry fails closed: that city is unavailable, and no door opens. Shown by: a test that a redirect to another host is refused, and a code search showing every fetch takes its base URL from a spec or a constant.
+
+C23. Every connection is encrypted and checked. All outbound calls and the store connection use HTTPS or TLS with certificate checks on. Checks are never switched off, not even for one city. A source we cannot reach this way is not onboarded. Shown by: a search finding no TLS-disable setting in code or environment, and a test against a host with a bad certificate that fails.
+
+C24. When Crew or its agents follow a URL, they reach only the public internet. An onboarding URL, or any URL found in source metadata, is fetched only if the address actually connected to is a public internet address. The check is one predicate on the resolved IP ("is this a public internet address"), applied at connect time and again on every redirect. It is not a check on the hostname and not a hand-written list of private ranges. Covers: loopback, private, link-local (the cloud metadata address included) and other reserved ranges, for IPv4, IPv6 and IPv4-mapped IPv6, and DNS rebinding, because the check runs on the address actually connected to. Does not cover: a public host that is itself hostile, which is the human check in C13. If the agent fetches with its own tool, this is enforced in the sandbox's network rules (C34). Shown by: attempts against `127.0.0.1`, `169.254.169.254`, `[::ffff:10.0.0.1]`, a hostname that resolves to a private address, and a public URL that redirects to one, all refused.
+
+### What we show and return
+
+C25. Outside text is shown as text. Every string from Census, EPA, a source, the AI model or the store is rendered as plain text on the site, in the PDF, on the cities page and on Crew's dashboard. None is inserted as HTML or interpreted as markup by the PDF builder. Each field has a length cap. Shown by: a test that renders a record whose raw value is `<img src=x onerror=alert(1)>` on each surface and finds it shown literally.
+
+C26. Every link we show is a checked https link from a reviewed spec. Source URLs, utility lookup links and next-step links come from reviewed specs. Each is parsed with the standard URL parser that browsers use (WHATWG) and must use the https scheme. The parsed form is what we render, so the string we checked is the string the visitor clicks. A URL that arrives in upstream data is shown as text, never as a link. Covers: `javascript:`, `data:`, plain http and malformed links. Does not cover: a valid https link to the wrong site, which is caught in review (C32, C33). Shown by: tests with `javascript:alert(1)`, `JaVaScRiPt:`, a link with leading spaces or control characters, and `http://`.
+
+C27. Responses carry only what the visitor needs. A lookup returns the one matched record's material fields, its address, its id and its dates. It never returns other candidates, neighbours' addresses, owner names or columns the classifier does not read. Check our work returns the record id, the source, the raw material values and our class, with no house number. No route lists addresses or returns records in bulk. Upstream error bodies and stack traces never reach the client, and errors map to the states in C3. Shown by: a test per route that asserts the exact response shape, with no extra keys.
+
+C28. The Kiro power passes on data, not instructions. Its tools return typed fields: the class from the fixed set, dates, the source name and URL, and raw values capped in length and marked as quoted public-record text. Every lookup result carries the line that the class reflects the utility's record and is not a test. The power talks only to our fixed https address and never fetches any other URL. Shown by: a test of the tool output schema, and a test with a raw value containing instruction-like text that arrives only inside the quoted field.
+
+### Photo add-on
+
+C29. Spend has a ceiling no client can raise. Model calls per day have one fixed ceiling, however many clients call, with per-client limits on top. Per-client limits key on the client address the platform reports, never on a header the client can set. When the ceiling is reached, the add-on says it is unavailable and the guided check carries on without it. Shown by: a test that the call after the ceiling is refused without reaching the model, and a test that changing `X-Forwarded-For` does not reset a client's limit.
+
+C30. One small image, nothing else. The route accepts one image up to a set file size and set pixel dimensions. The image is identified by its bytes, not by its declared type or filename. Anything else is refused before the model is called. Location and other metadata are stripped in the browser before the photo is sent. The server neither stores nor logs the photo. Shown by: tests with an oversized file, a decompression bomb, a PDF renamed to `.jpg`, and two images in one request.
+
+C31. The model's verdict cannot say anything dangerous. The reply is checked against a fixed schema whose values are all enumerated: usable or not, what is missing, the colour seen. The schema has no value that means safe, non-lead or any material. Any reply that does not fit becomes "could not check", as does any refusal, timeout or extra field. Text written in a photo can at most choose among the schema's values, which is acceptable because none of them is a safety claim. Shown by: tests with model replies containing "safe", extra fields, malformed JSON and an over-long colour value.
+
+### Crew App and its agents
+
+C32. Agent work is a proposal, and the owner's review is the only way to production. The agent's GitHub credential can push branches and open pull requests on the product repo, and nothing more. It cannot merge, push to main, change branch protection or edit workflow files. It belongs to an identity separate from the owner's, so the owner's approval is a genuine second key. Agent pull requests are never merged automatically. Shown by: three attempts with the agent's credential, to push to main, to merge its own pull request and to edit a workflow file, each refused by GitHub.
+
+C33. An agent's pull request can change one city's data and nothing else. City specs are data that reviewed code reads, not code. A pull request from the agent may touch only the spec and test fixtures of the one source it was started for. A required check fails any agent pull request that touches anything else: the classifier, the normalizer, adapters, other cities, workflows, package files or lockfiles. The same check prints every raw value whose class changes, as a list produced by code rather than by the agent's description, with any change toward non-lead marked. Shown by: a test pull request that edits the classifier and fails the check, and one that adds a non-lead value and shows it in the list.
+
+C34. Agent-written code never runs next to secrets it does not need. The agent session and its test runs live in a sandbox. The sandbox can read and write only the repo clone. It cannot read the store write credential, the owner's personal files or any wallet. It reaches only the network it needs (Kiro, GitHub, the source's host), with private and link-local addresses blocked. Preview deploys and CI jobs triggered by an agent branch run with no production secrets. This holds on either machine. On a home PC it means a separate locked-down user or container, and the cloud server is the recommended home. Shown by: from inside an agent session, attempts to read the store credential, a file in the owner's home folder and the cloud metadata address, all failing; and the Vercel and CI settings showing no production secrets on preview or pull request builds.
+
+C35. Agent sessions are bounded. Each source has at most one open agent pull request. A source whose fields change again while its pull request is open does not start a second session. Sessions have a fixed daily cap across all sources and a hard time limit each. Shown by: a test that a second field change, with a pull request already open, starts nothing.
+
+C36. Only the owner can drive Crew's local interface. No web page the owner visits, and no other machine on the network, can make Crew start an agent session, onboard a source, change a source or read its data. On a home PC the interface listens only on the loopback address, and it refuses requests whose Host or Origin is not its own, which stops DNS rebinding and forged cross-site requests. On a cloud server it cannot be reached from the internet except through an authenticated tunnel. Shown by: a request from a page on another origin and a request with a foreign Host header, both refused, and a port scan of the cloud server showing the interface closed.
+
+### Secrets and privilege
+
+C37. Secrets stay on the server that needs them. The AI key and the database address live only in server-side environment variables on Vercel. They never sit in a variable the framework ships to the browser, which in Next.js means any name starting with `NEXT_PUBLIC_`. The web app's database role can only read, in every option. The store write credential, the GitHub token and the Kiro credential exist only on the Crew machine, never on Vercel. No secret appears in the repo, in logs or in error responses. Shown by: a search of the built browser bundle for each secret's value, and a write with the web role refused.
+
+### Load and cost
+
+C38. Our server cannot be turned against a city. Lookups and Check our work calls are limited per client and capped per source across all clients. Check our work fetches a fixed small number of records, and the client cannot choose the ids or the count. However much traffic arrives, the proof number refreshes from Detroit at a bounded rate, with at most one refresh in flight. Shown by: a load test showing upstream calls to a source stay under its cap while client requests rise.
+
+C39. No cache serves one home's answer for another. Lookup responses are either not cached, or cached only under a key made of the normalized matched address, the source and the classifier version. Non-answers are cached for a short window at most. Only checked numbers enter the proof-number cache, and its key holds no visitor input. Shown by: a test where two different addresses, looked up in quick succession with caching on, each get their own answer.
+
+### Privacy
+
+C40. Visitors' addresses and photos are not kept. The typed address travels in the request body, not the URL, so platform request logs and browser history never hold it. Typed addresses, matched addresses, coordinates and photos are never written to logs, the store or analytics. Logs record states and source keys only. Upstream text written to logs is escaped so it cannot forge log lines. Shown by: a lookup followed by a search of the function logs for the address.
+
+### The five general standards, applied here
+
+1. Primitives over lists. These checks are single predicates: the public-internet test on resolved addresses (C24), the standard URL parser plus a scheme check (C26), a schema validator for model replies (C31), and parameterized queries with one quoting function per dialect (C20). Three lists remain, on purpose, because a missing entry fails closed. A value missing from a source's non-lead list shows as unknown (C1). A host missing from the destination list makes that city unavailable (C22). The normalizer's spellings of suffixes and directionals come from the USPS standard table, and a missing spelling gives "no exact match", never the wrong home. Nothing is ever judged safe by a deny list.
+
+| Check | Covers | Does not cover |
+|---|---|---|
+| Non-lead list (C1) | Every value not positively listed falls to unknown | A utility that typed "COPPER" for a line that is really lead (see non-goals) |
+| Public-address test (C24) | Loopback, private, link-local, reserved, IPv4-mapped IPv6, DNS rebinding | A hostile host on the public internet (C13) |
+| URL parser and https (C26) | Script and data links, plain http, malformed links | A valid https link to the wrong site (C32, C33) |
+| Verdict schema (C31) | Any reply outside the enumerated values | A wrong but well-formed verdict, such as "usable" for a blurry photo |
+| Quoting and parameters (C20) | Changes to the query's structure | A valid filter that matches too much, which C7 handles locally |
+| Fingerprint (C14) | Renamed, retyped or recoded fields | A source that keeps its fields but rewrites its values (C15 catches part of this) |
+| Agent path check (C33) | Agent edits outside one city's spec | A harmful change inside that spec, which the value-change list puts in front of the reviewer |
+
+2. Normalize before you compare. Each pair below goes through one parser:
+   - the matched address and each record's address: one normalizer (C7, C8)
+   - our filter and the city's evaluation of it: the city returns candidates and we decide (C9)
+   - Option 2 mirror keys built at load and keys built at lookup: the same normalizer version, or no answer (C8)
+   - daily counts, the proof number and lookup answers: one classifier (C8)
+   - the fingerprint in the census job and in the spec: one function (C14)
+   - the link we check and the link we render: the same parsed URL (C26)
+   - the client identity used by rate limits: the platform's address only (C29)
+   - a photo's type: read from its bytes (C30)
+   - coordinates: one stated order and reference system per query (C10)
+
+3. Validate outputs like inputs. Each output below is treated as input to its next consumer:
+   - lookup JSON to the browser and the PDF (C25, C26, C27)
+   - API output to a Kiro user's agent (C28)
+   - the PDF to a utility, plumber or landlord (C4, C5, C6)
+   - census rows to the store and back to the site (C16)
+   - an agent's pull request to merged code that decides every answer (C32, C33)
+   - the model's reply to the browser (C31)
+   - visitor-influenced text into a city's query (C20)
+   - anything written to the logs (C40)
+
+4. Fail closed.
+   - Failures end in a non-answer or a refusal. An unrecognised value is unknown (C1). An error is a non-answer (C3), and so is ambiguity (C7, C11, C12). A structural change stops answers (C14), as do stale copies (C18, C19). Every limit ends in a non-answer (C21). Off-host redirects and bad certificates are refused (C22, C23). A model reply that does not fit is "could not check" (C31). The spend ceiling switches the add-on off (C29).
+   - Explicit limits: timeouts, row caps, byte caps and time budgets (C21); image size and pixels (C30); agent sessions per source and per day (C35); upstream calls per source (C38); spend per day (C29).
+   - Safe defaults: the web database role reads only (C37). The agent holds the least it needs (C32, C34). Crew's interface listens on loopback (C36). Nothing is cached unless keyed exactly (C39).
+
+5. Name your non-goals. This system does not defend against the following, and nobody should assume it does:
+   - Whether the utility's record is true. We report what the record says, with its source and date. If a utility typed "COPPER" for a lead line, we will say non-lead. Our defence is C4, C5 and the next-step links, not a guess.
+   - A city server that publishes false data. If a city's own server is compromised, or a lapsed domain is taken over and serves a faithful copy of the field list, we relay what it says. C14 catches structural change and C15 flags sharp drops. Neither proves the data is genuine.
+   - Confidentiality of the source records. They are public by law. We return the minimum (C27) and add no bulk access, but we do not stop anyone scraping the sources directly.
+   - The report PDF as proof. It is built in the visitor's browser, and anyone can edit a PDF. It is a copy of a public record plus the family's own notes, not a certificate.
+   - Third parties the visitor's data has to reach. The address goes to the Census geocoder and the city's server. The photo goes to the AI provider, and only when the visitor chooses the add-on. We tell the visitor this.
+   - What a Kiro user's own model says. The power returns the class and the caveat (C28). It cannot control how the user's model paraphrases them.
+   - Network-level floods. Vercel's platform absorbs volumetric attacks. We cap cost and upstream load (C29, C38), not raw traffic.
+   - The security of Vercel, the Postgres host, GitHub, Kiro, the AI provider, the Census and EPA services, and the Crew App's own code beyond the page we add and how we deploy it.
+   - Lead elsewhere in the home. The product speaks only to the service line record, not to interior plumbing, solder or fixtures.
+   - Spreadsheet formula injection. There is no export today. It becomes a goal the day a download is added.

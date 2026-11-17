@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "block-em-dash",
+      "trigger": "PreToolUse",
+      "description": "Blocks file writes containing an em-dash",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node .kiro/hooks/scripts/block-em-dash.mjs",
+        "timeout": 10
+      }
+    }
+  ]
+}
