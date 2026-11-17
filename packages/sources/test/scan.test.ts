@@ -1,0 +1,195 @@
+// Static scans of the package source and scripts. This file does not cover runtime
+// behaviour: it reads text, so it cannot show that a function works, only that a
+// forbidden thing is absent or that a thing is defined once. Comments are removed
+// before scanning, and a few checks look only at string literals.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
+
+interface Scanned {
+  rel: string;
+  code: string;
+  strings: string[];
+}
+
+// Splits a TypeScript file into code with comments blanked out and the list of
+// string literals. It tracks quote state so that "//" inside a URL is not a comment.
+function scan(text: string): { code: string; strings: string[] } {
+  let code = '';
+  const strings: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] as string;
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 2;
+    } else if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+      const literal = text.slice(i, j + 1);
+      strings.push(literal);
+      code += literal;
+      i = j + 1;
+    } else {
+      code += c;
+      i++;
+    }
+  }
+  return { code, strings };
+}
+
+function load(dir: string): Scanned[] {
+  const root = PACKAGE_FOLDER;
+  return readdirSync(join(root, dir))
+    .filter((name) => name.endsWith('.ts'))
+    .sort()
+    .map((name) => {
+      const { code, strings } = scan(readFileSync(join(root, dir, name), 'utf8'));
+      return { rel: `${dir}/${name}`, code, strings };
+    });
+}
+
+const SRC = load('src');
+const SCRIPTS = load('scripts');
+const ALL = [...SRC, ...SCRIPTS];
+
+function filesMatching(files: Scanned[], pattern: RegExp): string[] {
+  return files.filter((f) => pattern.test(f.code)).map((f) => f.rel);
+}
+
+function definitionCount(name: string): number {
+  const pattern = new RegExp(`(?:function\\s*\\*?\\s+|(?:const|let|var)\\s+)${name}\\b`, 'g');
+  return ALL.reduce((sum, f) => sum + (f.code.match(pattern)?.length ?? 0), 0);
+}
+
+describe('static scans', () => {
+  it('finds the files it is meant to scan', () => {
+    expect(SRC.length).toBeGreaterThan(5);
+    expect(SCRIPTS.length).toBeGreaterThan(0);
+  });
+
+  it('exactly one definition of classify and of the normalizer', () => {
+    for (const name of ['classify', 'overallClass', 'quoteLiteral', 'asciiUpper', 'splitMatched']) {
+      expect({ name, count: definitionCount(name) }).toEqual({ name, count: 1 });
+    }
+  });
+
+  it('no class literal outside types and classify', () => {
+    // sources/detroit.json is data and is not scanned here.
+    const allowed = new Set(['src/types.ts', 'src/classify.ts']);
+    const offenders = ALL.filter((f) => !allowed.has(f.rel))
+      .filter((f) => f.strings.some((s) => /non-lead|galvanized-requiring-replacement/.test(s)))
+      .map((f) => f.rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('lookup.ts, confirm.ts and answer.ts contain no Date call', () => {
+    for (const rel of ['src/lookup.ts', 'src/confirm.ts', 'src/answer.ts']) {
+      const file = SRC.find((f) => f.rel === rel);
+      expect(file, rel).toBeDefined();
+      expect(file?.code, rel).not.toMatch(/\bDate\b/);
+    }
+  });
+
+  it('no second upper-casing helper in src or scripts', () => {
+    expect(filesMatching(ALL, /\btoUpperCase\b|\btoLocaleUpperCase\b/)).toEqual([]);
+  });
+
+  it('sample code contains no file-writing call', () => {
+    const sampleFiles = ALL.filter((f) => f.rel === 'src/sample.ts' || f.rel === 'scripts/sample.ts');
+    expect(sampleFiles.map((f) => f.rel)).toEqual(['src/sample.ts', 'scripts/sample.ts']);
+    const writing = /\b(?:writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|writeSync)\b/;
+    for (const f of sampleFiles) expect(f.code, f.rel).not.toMatch(writing);
+  });
+
+  it('scripts import from src/index', () => {
+    const needsIndex = SCRIPTS.filter((f) => /\b(?:census|lookup|sample)\.ts$/.test(f.rel));
+    expect(needsIndex.length).toBe(3);
+    for (const f of needsIndex) {
+      expect(f.code, f.rel).toMatch(/from\s+'\.\.\/src\/index\.js'/);
+    }
+    // Every script import of package code goes through ../src/ or a sibling script.
+    for (const f of SCRIPTS) {
+      for (const m of f.code.matchAll(/from\s+'([^']+)'/g)) {
+        const target = m[1] as string;
+        expect(/^(node:|\.\.\/src\/|\.\/)/.test(target), `${f.rel} imports ${target}`).toBe(true);
+      }
+    }
+  });
+
+  it('every fetch call is inside net.ts, and every URL base is GEOCODER_URL or spec.endpoint', () => {
+    const outside = ALL.filter((f) => f.rel !== 'src/net.ts');
+    expect(filesMatching(outside, /(?<![A-Za-z])fetch\s*\(|\bdoFetch\b/)).toEqual([]);
+    expect(filesMatching(outside, /\bguardedFetch\b/)).toEqual([]);
+
+    // Every network helper call outside net.ts passes either a GEOCODER_URL template or `url`.
+    for (const f of outside) {
+      for (const m of f.code.matchAll(/\bguardedJson\(\s*([^,)]*)/g)) {
+        const arg = (m[1] as string).trim();
+        expect(/^`\$\{GEOCODER_URL\}|^url$/.test(arg), `${f.rel}: ${arg}`).toBe(true);
+      }
+    }
+    // Every `url` handed to the helper is built from spec.endpoint.
+    const feed = SRC.find((f) => f.rel === 'src/feed.ts');
+    expect(feed?.code).toMatch(/`\$\{spec\.endpoint\}\/query\?/);
+
+    // The only absolute URL written in code is the geocoder constant.
+    const absolute = ALL.flatMap((f) => f.strings.filter((s) => /https?:\/\//.test(s)).map((s) => `${f.rel}: ${s}`));
+    expect(absolute).toEqual([expect.stringMatching(/^src\/geocode\.ts: '(https:\/\/geocoding\.geo\.census\.gov\/)/)]);
+  });
+
+  it('no TLS-disable setting exists in source or scripts', () => {
+    for (const word of ['rejectUnauthorized', 'NODE_TLS_REJECT_UNAUTHORIZED', 'dispatcher', 'Agent']) {
+      const pattern = word === 'Agent' ? /\bAgent\b/ : new RegExp(word);
+      expect({ word, files: filesMatching(ALL, pattern) }).toEqual({ word, files: [] });
+    }
+  });
+
+  it('imports no third-party HTTP client', () => {
+    const clients = /^(axios|undici|node-fetch|got|superagent|request|ky|cross-fetch|isomorphic-fetch|needle|http|https|node:https?|node:http2|http2)$/;
+    for (const f of ALL) {
+      const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
+      for (const s of specifiers) expect(clients.test(s), `${f.rel} imports ${s}`).toBe(false);
+    }
+  });
+
+  it('contains no website, database, other-city, EPA boundary or agent code', () => {
+    const forbiddenImports =
+      /^(next|react|react-dom|express|fastify|koa|hono|pg|postgres|mysql2?|sqlite3|better-sqlite3|mongodb|mongoose|redis|ioredis|@prisma\/client|drizzle-orm|knex|@vercel\/.+|ai|openai|@anthropic-ai\/.+|langchain)$/;
+    for (const f of ALL) {
+      const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
+      for (const s of specifiers) expect(forbiddenImports.test(s), `${f.rel} imports ${s}`).toBe(false);
+    }
+    const words = /\b(?:Pittsburgh|Chicago|Newark|Milwaukee|Cleveland|Socrata|CKAN|Crew\s*App|aavi-watch)\b|water\s*system\s*boundar/i;
+    const acronyms = /\b(?:EPA|SODA|SDWIS)\b/;
+    const found = (text: string): boolean => words.test(text) || acronyms.test(text);
+    expect(ALL.filter((f) => found(f.code)).map((f) => f.rel)).toEqual([]);
+    expect(readdirSync(join(PACKAGE_FOLDER, 'sources')).sort()).toEqual(['detroit.json']);
+  });
+
+  it('no file in src imports node:fs or node:path', () => {
+    // Static imports, re-exports, dynamic import() and require(), with or without the node: prefix
+    // and with subpaths such as fs/promises or path/posix. scripts/ and test/ are not scanned.
+    const specifierPattern = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(['"`])([^'"`]+)\1/g;
+    const forbidden = /^(?:node:)?(?:fs|path)(?:\/.*)?$/;
+    const offenders = SRC.flatMap((f) =>
+      [...f.code.matchAll(specifierPattern)]
+        .map((m) => m[2] as string)
+        .filter((s) => forbidden.test(s))
+        .map((s) => `${f.rel} imports ${s}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('uses none of safe, safer, safest, safely, safety or unsafe in user-facing strings', () => {
+    const words = /\b(?:un)?safe(?:r|st|ly|ty)?\b/i;
+    const hits = ALL.flatMap((f) => f.strings.filter((s) => words.test(s)).map((s) => `${f.rel}: ${s}`));
+    expect(hits).toEqual([]);
+    const spec = readFileSync(join(PACKAGE_FOLDER, 'sources', 'detroit.json'), 'utf8');
+    expect(spec).not.toMatch(words);
+  });
+});

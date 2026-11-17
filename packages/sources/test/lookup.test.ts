@@ -1,0 +1,318 @@
+// Does not cover live service behaviour or rate limits. Every reply comes from a recorded
+// fixture or a copy of one changed in memory, served through the fake transport. The
+// property section at the end uses typed text generated at run time, never written here.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { splitMatched } from '../src/address.js';
+import { GEOCODER_URL } from '../src/geocode.js';
+import { detroitSpec, lookup } from '../src/index.js';
+import type { GeocoderMatch } from '../src/types.js';
+import { buildCandidateWhere } from '../src/where.js';
+import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+
+const spec = detroitSpec;
+
+function fixture(name: string): any {
+  const path = fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+const woodwardGeocode = fixture('geocode-2-woodward.json');
+const broadwayGeocode = fixture('geocode-260-broadway.json');
+const feedCandidates = fixture('feed-candidates-2-woodward.json');
+const candidateGeocodes = [1, 2, 3].map((n) => fixture(`geocode-candidate-${n}-2-woodward.json`));
+
+const woodwardTyped: string = woodwardGeocode.result.input.address.address;
+const broadwayTyped: string = broadwayGeocode.result.input.address.address;
+const woodwardMatch: GeocoderMatch = woodwardGeocode.result.addressMatches[0];
+
+const GEOCODER_HOST = new URL(GEOCODER_URL).host;
+const FEED_HOST = new URL(spec.endpoint).host;
+
+// Replies keyed by the exact `address` parameter a recorded request carried.
+function recordedGeocoderReplies(): Map<string, unknown> {
+  const replies = new Map<string, unknown>();
+  replies.set(woodwardTyped, woodwardGeocode);
+  replies.set(broadwayTyped, broadwayGeocode);
+  for (const reply of candidateGeocodes) replies.set(reply.result.input.address.address, reply);
+  return replies;
+}
+
+interface Setup {
+  geocoder?: Map<string, unknown>;
+  feed?: unknown;
+}
+
+function transport({ geocoder = recordedGeocoderReplies(), feed = feedCandidates }: Setup = {}) {
+  return createFakeFetch((url): Scripted | undefined => {
+    if (url.host === GEOCODER_HOST) {
+      const reply = geocoder.get(url.searchParams.get('address') ?? '');
+      return reply === undefined ? undefined : { json: reply };
+    }
+    if (url.host === FEED_HOST) return { json: feed };
+    return undefined;
+  });
+}
+
+const feedUrls = (urls: string[]) => urls.filter((u) => u.startsWith(spec.endpoint));
+const geocoderUrls = (urls: string[]) => urls.filter((u) => u.startsWith(GEOCODER_URL));
+
+function withRows(rows: unknown[], extra: Record<string, unknown> = {}) {
+  return { ...feedCandidates, features: rows, ...extra };
+}
+
+describe('lookup with recorded fixtures', () => {
+  it('2 Woodward Ave gives an answer with the recorded fixtures', async () => {
+    const fake = transport();
+    const result = await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+    expect(result).toMatchObject({
+      state: 'answer',
+      matchedAddress: woodwardMatch.matchedAddress,
+      class: 'unknown',
+      recordCount: feedCandidates.features.length,
+      sourceName: spec.name,
+      sourceUrl: spec.publisherPage,
+      asOf: 'date not published',
+    });
+    expect(candidateGeocodes).toHaveLength(feedCandidates.features.length);
+  });
+
+  it('260 Broadway gives more-than-one-address', async () => {
+    const fake = transport();
+    const result = await lookup(spec, broadwayTyped, { fetch: fake.fetch });
+    expect(result).toEqual({ state: 'more-than-one-address' });
+    expect(feedUrls(fake.urls)).toHaveLength(0);
+  });
+
+  it('zero Geocoder matches gives address-not-found', async () => {
+    const geocoder = new Map<string, unknown>([[woodwardTyped, { result: { addressMatches: [] } }]]);
+    const fake = transport({ geocoder });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'address-not-found' });
+    expect(feedUrls(fake.urls)).toHaveLength(0);
+  });
+
+  it('row cap gives could-not-confirm-unique-match', async () => {
+    const rows = [...feedCandidates.features, ...feedCandidates.features];
+    expect(rows).toHaveLength(6);
+    const fake = transport({ feed: withRows(rows) });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+
+  it('exceededTransferLimit gives could-not-confirm-unique-match', async () => {
+    const fake = transport({ feed: withRows(feedCandidates.features, { exceededTransferLimit: true }) });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
+  });
+
+  it('zero rows gives no-exact-match', async () => {
+    const fake = transport({ feed: withRows([]) });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+  });
+
+  it('an error object alongside rows gives source-unavailable', async () => {
+    const fake = transport({ feed: withRows(feedCandidates.features, { error: { code: 400, message: 'x' } }) });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'source-unavailable' });
+  });
+
+  it('a Quoting refusal sends no Feed query and gives no-exact-match', async () => {
+    const refused = structuredClone(woodwardGeocode);
+    refused.result.addressMatches[0].addressComponents.streetName = 'WOODWARD%';
+    const geocoder = new Map<string, unknown>([[woodwardTyped, refused]]);
+    const fake = transport({ geocoder });
+    expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(feedUrls(fake.urls)).toHaveLength(0);
+  });
+
+  it('a null-address candidate sends no Geocoder call', async () => {
+    const rows = structuredClone(feedCandidates.features);
+    rows[0].attributes[spec.addressField] = null;
+    const fake = transport({ feed: withRows(rows) });
+    const result = await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+    // One call for the typed address, then one for each row that still has an address.
+    expect(geocoderUrls(fake.urls)).toHaveLength(1 + rows.length - 1);
+    expect(result).toMatchObject({ state: 'answer', recordCount: rows.length - 1 });
+  });
+
+  describe('a Lead row the Geocoder cannot pin to one address', () => {
+    // Row 0 is confirmed by its recorded reply and reads Non-Lead. Row 1 reads Lead and its
+    // reply is changed in memory, so the worse record cannot be ruled out.
+    function setup(changeLeadReply: (reply: any) => void) {
+      const rows = structuredClone(feedCandidates.features.slice(0, 2));
+      rows[0].attributes[spec.wholeLineField] = 'Non-Lead';
+      rows[1].attributes[spec.wholeLineField] = 'Lead';
+      const geocoder = recordedGeocoderReplies();
+      const leadReply = structuredClone(candidateGeocodes[1]);
+      changeLeadReply(leadReply);
+      geocoder.set(candidateGeocodes[1].result.input.address.address, leadReply);
+      return transport({ geocoder, feed: withRows(rows) });
+    }
+
+    it('a kept Non-Lead row and a Lead row with a two-match Geocoder reply give could-not-confirm-unique-match', async () => {
+      const fake = setup((reply) => {
+        reply.result.addressMatches = [reply.result.addressMatches[0], structuredClone(reply.result.addressMatches[0])];
+      });
+      expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+        state: 'could-not-confirm-unique-match',
+      });
+      expect(geocoderUrls(fake.urls)).toHaveLength(3);
+    });
+
+    it('a kept Non-Lead row and a Lead row with an empty Geocoder reply give could-not-confirm-unique-match', async () => {
+      const fake = setup((reply) => {
+        reply.result.addressMatches = [];
+      });
+      expect(await lookup(spec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+        state: 'could-not-confirm-unique-match',
+      });
+      expect(geocoderUrls(fake.urls)).toHaveLength(3);
+    });
+  });
+
+  it('never rejects for null, undefined, numbers and objects', async () => {
+    const fake = transport();
+    for (const input of [null, undefined, 0, 42, NaN, {}, { address: woodwardTyped }, [], true]) {
+      await expect(lookup(spec, input, { fetch: fake.fetch })).resolves.toEqual({ state: 'address-not-found' });
+    }
+    expect(fake.calls()).toBe(0);
+  });
+});
+
+describe('lookup requests', () => {
+  it('sends the Feed candidate query with the order, the cap and the recorded where clause', async () => {
+    const fake = transport();
+    await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+
+    const home = splitMatched(woodwardMatch);
+    expect(home).not.toBeNull();
+    const where = buildCandidateWhere(spec, home!);
+    expect(where).toBe(
+      `UPPER(${spec.addressField}) LIKE '${home!.houseNumber} ${home!.streetPart}%'` +
+        ` AND (${spec.excludeField} IS NULL OR ${spec.excludeField} <> '${spec.excludeValue}')`,
+    );
+
+    const [feedUrl] = feedUrls(fake.urls);
+    expect(feedUrl).toBeDefined();
+    const params = new URL(feedUrl!).searchParams;
+    expect(params.get('orderByFields')).toBe('OBJECTID');
+    expect(params.get('resultRecordCount')).toBe('6');
+    expect(params.get('where')).toBe(where);
+  });
+
+  it('picks the same row on two runs when two kept rows share a class', async () => {
+    const first = await lookup(spec, woodwardTyped, { fetch: transport().fetch });
+    const second = await lookup(spec, woodwardTyped, { fetch: transport().fetch });
+    expect(second).toEqual(first);
+
+    // The recorded rows all classify as unknown, so the first row in Feed order is the pick.
+    const firstRow = feedCandidates.features[0].attributes;
+    expect(first).toMatchObject({
+      state: 'answer',
+      wholeLineRaw: firstRow[spec.wholeLineField],
+      utilitySideRaw: firstRow[spec.utilitySideField],
+      homeSideRaw: firstRow[spec.homeSideField],
+    });
+  });
+
+  it('only calls the Geocoder URL or the Detroit endpoint', async () => {
+    const fake = transport();
+    await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+    await lookup(spec, broadwayTyped, { fetch: fake.fetch });
+    expect(fake.urls.length).toBeGreaterThan(0);
+    for (const url of fake.urls) {
+      expect(url.startsWith(GEOCODER_URL) || url.startsWith(spec.endpoint)).toBe(true);
+    }
+  });
+});
+
+describe('Property 20: the typed address reaches the Geocoder only as an encoded parameter', () => {
+  const typedText = fc
+    .string({ minLength: 1, maxLength: 100 })
+    .filter((s) => s.trim().length > 0);
+
+  function noMatchTransport() {
+    return createFakeFetch((url): Scripted | undefined =>
+      url.host === GEOCODER_HOST ? { json: { result: { addressMatches: [] } } } : undefined,
+    );
+  }
+
+  // **Validates: Requirements 6.1, 6.2, 6.6**
+  it('Property 20: the step a URL carries the text as one decoded address parameter', async () => {
+    await fc.assert(
+      fc.asyncProperty(typedText, async (text) => {
+        const fake = noMatchTransport();
+        const result = await lookup(spec, text, { fetch: fake.fetch });
+        expect(result).toEqual({ state: 'address-not-found' });
+
+        expect(fake.urls).toHaveLength(1);
+        const raw = fake.urls[0]!;
+        const url = new URL(raw);
+        expect(url.origin + url.pathname).toBe(GEOCODER_URL);
+        expect(url.hash).toBe('');
+        expect([...url.searchParams.keys()].sort()).toEqual(['address', 'benchmark', 'format']);
+        expect(url.searchParams.get('benchmark')).toBe('Public_AR_Current');
+        expect(url.searchParams.get('format')).toBe('json');
+        expect(url.searchParams.get('address')).toBe(text);
+
+        // Removing the address parameter leaves a URL that does not depend on the text.
+        const rest = new URLSearchParams(url.search);
+        rest.delete('address');
+        expect(raw.startsWith(`${GEOCODER_URL}?address=`)).toBe(true);
+        expect(rest.toString()).toBe('benchmark=Public_AR_Current&format=json');
+        expect(feedUrls(fake.urls)).toHaveLength(0);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  // **Validates: Requirements 6.1, 6.2, 6.6**
+  it('Property 20: the typed text changes no Feed URL', async () => {
+    const baseline = transport();
+    await lookup(spec, woodwardTyped, { fetch: baseline.fetch });
+    const expected = feedUrls(baseline.urls);
+    expect(expected.length).toBeGreaterThan(0);
+
+    await fc.assert(
+      fc.asyncProperty(typedText, async (text) => {
+        const geocoder = new Map<string, unknown>(recordedGeocoderReplies());
+        geocoder.set(text, woodwardGeocode);
+        const fake = transport({ geocoder });
+        await lookup(spec, text, { fetch: fake.fetch });
+        expect(feedUrls(fake.urls)).toEqual(expected);
+        expect(geocoderUrls(fake.urls)[0]).toContain(GEOCODER_URL);
+      }),
+      { numRuns: 50 },
+    );
+  });
+
+  // **Validates: Requirements 6.1, 6.2, 6.6**
+  it('Property 20: empty, whitespace-only, over-long and non-string input make no call', async () => {
+    const whitespaceOnly = fc
+      .array(fc.constantFrom(' ', '\t', '\n', '\r', '\u00a0', '\u2003'), { maxLength: 100 })
+      .map((chars) => chars.join(''));
+    const tooLong = fc.string({ minLength: 101, maxLength: 300 });
+    const notString = fc.oneof(
+      fc.constant(null),
+      fc.constant(undefined),
+      fc.integer(),
+      fc.double(),
+      fc.boolean(),
+      fc.array(fc.string(), { maxLength: 3 }),
+      fc.dictionary(fc.string(), fc.string(), { maxKeys: 3 }),
+    );
+
+    await fc.assert(
+      fc.asyncProperty(fc.oneof(whitespaceOnly, tooLong, notString), async (input) => {
+        const fake = noMatchTransport();
+        expect(await lookup(spec, input, { fetch: fake.fetch })).toEqual({ state: 'address-not-found' });
+        expect(fake.calls()).toBe(0);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});

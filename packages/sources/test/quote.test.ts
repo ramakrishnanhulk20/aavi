@@ -1,0 +1,89 @@
+// Does not cover network behaviour or the LIKE semantics of a live server.
+// It checks only the text this package builds, not how a server reads it.
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { quoteLiteral } from '../src/quote.js';
+import { buildCandidateWhere } from '../src/where.js';
+import { detroitSpec } from '../src/spec.js';
+
+const houseNumber = fc.integer({ min: 1, max: 99999 }).map(String);
+
+const refused: Array<[string, string]> = [
+  ['percent', '%'],
+  ['underscore', '_'],
+  ['open bracket', '['],
+  ['close bracket', ']'],
+  ['caret', '^'],
+  ['backslash', '\\'],
+  ['control character', '\u0007'],
+  ['quote injection', "' OR 1=1"],
+  ['U+2018', '\u2018'],
+  ['U+2019', '\u2019'],
+  ['U+201C', '\u201C'],
+  ['U+201D', '\u201D'],
+];
+
+describe('quoteLiteral exact literals', () => {
+  it('doubles an apostrophe in street text', () => {
+    expect(quoteLiteral("ST JOHN'S")).toBe("'ST JOHN''S'");
+  });
+
+  it('keeps a double hyphen as plain text inside the quotes', () => {
+    expect(quoteLiteral('MAIN -- ST')).toBe("'MAIN -- ST'");
+  });
+
+  it('quotes the empty string', () => {
+    expect(quoteLiteral('')).toBe("''");
+  });
+});
+
+describe('buildCandidateWhere exact clauses', () => {
+  const exclusion = " AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')";
+
+  it('doubles the apostrophe in the street part', () => {
+    fc.assert(
+      fc.property(houseNumber, (n) => {
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: "ST JOHN'S" });
+        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} ST JOHN''S%'` + exclusion);
+      }),
+      { numRuns: 25 },
+    );
+  });
+
+  it('keeps -- as plain text in the street part', () => {
+    fc.assert(
+      fc.property(houseNumber, (n) => {
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'MAIN -- ST' });
+        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} MAIN -- ST%'` + exclusion);
+      }),
+      { numRuns: 25 },
+    );
+  });
+
+  it('upper-cases the key and ends the literal with one percent', () => {
+    fc.assert(
+      fc.property(houseNumber, (n) => {
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'e main st' });
+        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} E MAIN ST%'` + exclusion);
+      }),
+      { numRuns: 25 },
+    );
+  });
+});
+
+describe('refused characters', () => {
+  it.each(refused)('quoteLiteral returns null for %s', (_name, text) => {
+    expect(quoteLiteral(text)).toBeNull();
+    expect(quoteLiteral(`MAIN ${text} ST`)).toBeNull();
+  });
+
+  it.each(refused)('buildCandidateWhere returns null for %s', (_name, text) => {
+    fc.assert(
+      fc.property(houseNumber, (n) => {
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: `MAIN ${text} ST` })).toBeNull();
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: `${n}${text}`, streetPart: 'MAIN ST' })).toBeNull();
+      }),
+      { numRuns: 5 },
+    );
+  });
+});

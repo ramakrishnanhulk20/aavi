@@ -1,0 +1,12 @@
+{
+  "files": [
+    "geocode-2-woodward.json",
+    "feed-candidates-2-woodward.json",
+    "geocode-candidate-1-2-woodward.json",
+    "geocode-candidate-2-2-woodward.json",
+    "geocode-candidate-3-2-woodward.json",
+    "geocode-260-broadway.json",
+    "feed-census.json",
+    "feed-count.json"
+  ]
+}

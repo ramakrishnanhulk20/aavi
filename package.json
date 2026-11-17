@@ -1,0 +1,14 @@
+{
+  "name": "aavi",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test -w @aavi/sources",
+    "build": "npm run build -w @aavi/sources",
+    "census": "npm run census -w @aavi/sources",
+    "lookup": "npm run lookup -w @aavi/sources --",
+    "sample": "npm run sample -w @aavi/sources --"
+  }
+}

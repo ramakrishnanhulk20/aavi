@@ -1,0 +1,35 @@
+{
+  "name": "@aavi/sources",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "sources",
+    "!dist/scripts/record-fixtures.*"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest --run",
+    "census": "node dist/scripts/census.js",
+    "lookup": "node dist/scripts/lookup.js",
+    "sample": "node dist/scripts/sample.js"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "fast-check": "4.10.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

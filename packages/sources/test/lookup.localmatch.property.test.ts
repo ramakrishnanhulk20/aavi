@@ -1,0 +1,244 @@
+// Does not cover Feed error handling, row caps or the fields of the Answer.
+// Every address here is generated at run time. No street address is stored in this file.
+import fc from 'fast-check';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { detroitSpec, lookup } from '../src/index.js';
+import { runPool } from '../src/lookup.js';
+import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { RUNS } from './helpers/propertyConfig.js';
+
+type RowKind = 'equal' | 'case' | 'whitespace' | 'content' | 'zero' | 'two' | 'null' | 'empty';
+
+const KEPT: RowKind = 'equal';
+const SENT: readonly RowKind[] = ['equal', 'case', 'whitespace', 'content', 'zero', 'two'];
+
+const rowKind: fc.Arbitrary<RowKind> = fc.constantFrom(
+  'equal', 'case', 'whitespace', 'content', 'zero', 'two', 'null', 'empty',
+);
+
+const spec = detroitSpec;
+const GEOCODER_HOST = 'geocoding.geo.census.gov';
+const FEED_HOST = new URL(spec.endpoint).host;
+
+function matchesFor(kind: RowKind, visitor: GeneratedMatch): GeneratedMatch[] {
+  const withAddress = (matchedAddress: string): GeneratedMatch => ({ ...visitor, matchedAddress });
+  switch (kind) {
+    case 'equal': return [visitor];
+    case 'case': return [withAddress(visitor.matchedAddress.toLowerCase())];
+    case 'whitespace': return [withAddress(`${visitor.matchedAddress} `)];
+    case 'content': return [withAddress(`${visitor.matchedAddress}X`)];
+    case 'zero': return [];
+    case 'two': return [visitor, visitor];
+    default: return [];
+  }
+}
+
+interface Run {
+  result: Awaited<ReturnType<typeof lookup>>;
+  candidateCalls: string[];
+  rowAddresses: (string | null)[];
+}
+
+async function run(visitor: GeneratedMatch, typed: string, kinds: RowKind[]): Promise<Run> {
+  // The index in each row's address keeps the rows distinguishable in the transport's URL log.
+  const rowAddresses = kinds.map((kind, i) =>
+    kind === 'null' ? null : kind === 'empty' ? '' : `${i + 1} ROWSTREET${i}`,
+  );
+  const byInput = new Map<string, RowKind>();
+  rowAddresses.forEach((address, i) => {
+    if (address) byInput.set(`${address}, ${spec.locality.city}, ${spec.locality.state} ${visitor.addressComponents.zip}`, kinds[i]!);
+  });
+
+  const fake = createFakeFetch((url): Scripted | undefined => {
+    if (url.host === GEOCODER_HOST) {
+      const asked = url.searchParams.get('address') ?? '';
+      if (asked === typed) return { json: { result: { addressMatches: [visitor] } } };
+      const kind = byInput.get(asked);
+      if (kind === undefined) return undefined;
+      return { json: { result: { addressMatches: matchesFor(kind, visitor) } } };
+    }
+    if (url.host === FEED_HOST) {
+      const features = rowAddresses.map((address) => ({
+        attributes: {
+          [spec.addressField]: address,
+          [spec.wholeLineField]: 'Lead Status Unknown',
+          [spec.utilitySideField]: null,
+          [spec.homeSideField]: null,
+        },
+      }));
+      return { json: { features } };
+    }
+    return undefined;
+  });
+
+  const result = await lookup(spec, typed, { fetch: fake.fetch });
+  const candidateCalls = fake.urls
+    .map((u) => new URL(u))
+    .filter((u) => u.host === GEOCODER_HOST)
+    .map((u) => u.searchParams.get('address') ?? '')
+    .filter((a) => a !== typed);
+  return { result, candidateCalls, rowAddresses };
+}
+
+describe('lookup local matching', () => {
+  it('Property 10: a candidate is kept only on an identical Geocoder match', async () => {
+    // Feature: core-slice, Property 10: A candidate is kept only on an identical Geocoder match
+    // **Validates: Requirements 8.1, 8.3, 8.4, 8.5, 8.7, 8.8**
+    await fc.assert(
+      fc.asyncProperty(
+        geocoderMatch,
+        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
+        fc.array(rowKind, { minLength: 1, maxLength: 5 }),
+        async (visitor, typed, kinds) => {
+          const { result, candidateCalls, rowAddresses } = await run(visitor, typed, kinds);
+
+          // Rows with a null or empty address are never sent to the Geocoder.
+          const sentRows = kinds.filter((k) => SENT.includes(k)).length;
+          expect(candidateCalls).toHaveLength(sentRows);
+          for (const call of candidateCalls) expect(call.startsWith(', ')).toBe(false);
+          rowAddresses.forEach((address, i) => {
+            if (!address) return;
+            expect(candidateCalls.some((c) => c.startsWith(`${address}, `))).toBe(true);
+            expect(kinds[i]).toBeDefined();
+          });
+
+          const keptCount = kinds.filter((k) => k === KEPT).length;
+          if (keptCount === 0) {
+            expect(result).toEqual({ state: 'no-exact-match' });
+          } else {
+            expect(result.state).toBe('answer');
+            if (result.state === 'answer') {
+              expect(result.recordCount).toBe(keptCount);
+              expect(result.matchedAddress).toBe(visitor.matchedAddress);
+            }
+          }
+        },
+      ),
+      { numRuns: RUNS },
+    );
+  });
+
+  it('Feed returns neighbours and only the exact one is kept', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        geocoderMatch,
+        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
+        fc.array(fc.constantFrom<RowKind>('case', 'whitespace', 'content', 'zero', 'two'), {
+          minLength: 1,
+          maxLength: 4,
+        }),
+        fc.nat(4),
+        async (visitor, typed, neighbours, at) => {
+          const kinds: RowKind[] = [...neighbours];
+          kinds.splice(Math.min(at, kinds.length), 0, 'equal');
+          const { result } = await run(visitor, typed, kinds);
+          expect(result.state).toBe('answer');
+          if (result.state === 'answer') expect(result.recordCount).toBe(1);
+        },
+      ),
+      { numRuns: RUNS },
+    );
+  });
+
+  it('gives no-exact-match when the only rows have no address', async () => {
+    const visitor = fc.sample(geocoderMatch, 1)[0]!;
+    const { result, candidateCalls } = await run(visitor, 'TYPED', ['null', 'empty']);
+    expect(result).toEqual({ state: 'no-exact-match' });
+    expect(candidateCalls).toHaveLength(0);
+  });
+});
+
+// Fake timers drive the latencies. The loop steps the clock until the promise settles.
+async function settle<T>(promise: Promise<T>): Promise<T> {
+  let done = false;
+  const tracked = promise.finally(() => {
+    done = true;
+  });
+  while (!done) await vi.advanceTimersByTimeAsync(5);
+  return tracked;
+}
+
+describe('candidate call concurrency', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('Property 11: never more than 5 candidate calls in flight', async () => {
+    // Feature: core-slice, Property 11: At most five candidate calls are in flight
+    // **Validates: Requirements 8.2**
+    vi.useFakeTimers();
+    await fc.assert(
+      fc.asyncProperty(
+        geocoderMatch,
+        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
+        fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 1, maxLength: 5 }),
+        async (visitor, typed, latencies) => {
+          const rowAddresses = latencies.map((_, i) => `${i + 1} ROWSTREET${i}`);
+          const latencyByInput = new Map<string, number>();
+          rowAddresses.forEach((address, i) => {
+            latencyByInput.set(
+              `${address}, ${spec.locality.city}, ${spec.locality.state} ${visitor.addressComponents.zip}`,
+              latencies[i]!,
+            );
+          });
+
+          const fake = createFakeFetch((url): Scripted | undefined => {
+            if (url.host === GEOCODER_HOST) {
+              const asked = url.searchParams.get('address') ?? '';
+              if (asked === typed) return { json: { result: { addressMatches: [visitor] } } };
+              const latencyMs = latencyByInput.get(asked);
+              if (latencyMs === undefined) return undefined;
+              return { latencyMs, json: { result: { addressMatches: [visitor] } } };
+            }
+            if (url.host === FEED_HOST) {
+              const features = rowAddresses.map((address) => ({
+                attributes: {
+                  [spec.addressField]: address,
+                  [spec.wholeLineField]: 'Lead Status Unknown',
+                  [spec.utilitySideField]: null,
+                  [spec.homeSideField]: null,
+                },
+              }));
+              return { json: { features } };
+            }
+            return undefined;
+          });
+
+          const result = await settle(lookup(spec, typed, { fetch: fake.fetch }));
+          expect(result.state).toBe('answer');
+          expect(fake.peakInFlight()).toBeLessThanOrEqual(5);
+        },
+      ),
+      { numRuns: RUNS },
+    );
+  });
+
+  it('Property 11: the pool itself holds the bound with up to 50 items', async () => {
+    // Feature: core-slice, Property 11: At most five candidate calls are in flight
+    // **Validates: Requirements 8.2**
+    vi.useFakeTimers();
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 1, maxLength: 50 }),
+        async (latencies) => {
+          let inFlight = 0;
+          let peak = 0;
+          let started = 0;
+          await settle(
+            runPool(latencies.length, 5, async (index) => {
+              started++;
+              inFlight++;
+              peak = Math.max(peak, inFlight);
+              await new Promise<void>((resolve) => setTimeout(resolve, latencies[index]));
+              inFlight--;
+            }),
+          );
+          expect(peak).toBeLessThanOrEqual(5);
+          expect(started).toBe(latencies.length);
+        },
+      ),
+      { numRuns: RUNS },
+    );
+  });
+});
