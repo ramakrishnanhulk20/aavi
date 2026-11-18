@@ -185,6 +185,53 @@ describe('static scans', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('only classify.ts and census.ts call classify(', () => {
+    const outside = SRC.filter((f) => f.rel !== 'src/classify.ts' && f.rel !== 'src/census.ts');
+    expect(filesMatching(outside, /\bclassify\s*\(/)).toEqual([]);
+  });
+
+  it('no script calls classify(', () => {
+    expect(filesMatching(SCRIPTS, /\bclassify\s*\(/)).toEqual([]);
+  });
+
+  it('every numRuns in a property test is RUNS or RUNS_HEAVY', () => {
+    const offenders: string[] = [];
+    for (const name of readdirSync(join(PACKAGE_FOLDER, 'test')).sort()) {
+      if (!name.endsWith('.property.test.ts')) continue;
+      const { code } = scan(readFileSync(join(PACKAGE_FOLDER, 'test', name), 'utf8'));
+      for (const m of code.matchAll(/\bnumRuns\s*:\s*([^,}\n]*)/g)) {
+        const value = (m[1] as string).trim();
+        if (value !== 'RUNS' && value !== 'RUNS_HEAVY') offenders.push(`test/${name}: numRuns: ${value}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('no em-dash or to-do marker in src, scripts, test or the package.json files', () => {
+    // Built from parts so this file does not contain what it forbids.
+    const emDash = String.fromCodePoint(0x2014);
+    const todo = new RegExp(['TO', 'DO'].join(''));
+    const files: string[] = [];
+    for (const dir of ['src', 'scripts', 'test']) {
+      const walk = (rel: string): void => {
+        for (const entry of readdirSync(join(PACKAGE_FOLDER, rel), { withFileTypes: true })) {
+          const next = `${rel}/${entry.name}`;
+          if (entry.isDirectory()) walk(next);
+          else if (entry.name.endsWith('.ts')) files.push(next);
+        }
+      };
+      walk(dir);
+    }
+    files.push('package.json', '../../package.json');
+    const offenders: string[] = [];
+    for (const rel of files.sort()) {
+      const text = readFileSync(join(PACKAGE_FOLDER, rel), 'utf8');
+      if (text.includes(emDash)) offenders.push(`${rel}: em-dash`);
+      if (todo.test(text)) offenders.push(`${rel}: to-do marker`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('uses none of safe, safer, safest, safely, safety or unsafe in user-facing strings', () => {
     const words = /\b(?:un)?safe(?:r|st|ly|ty)?\b/i;
     const hits = ALL.flatMap((f) => f.strings.filter((s) => words.test(s)).map((s) => `${f.rel}: ${s}`));

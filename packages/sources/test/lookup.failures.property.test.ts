@@ -9,7 +9,13 @@ import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Each wrapper calls the real function unless the run asked it to throw.
-const inject = vi.hoisted(() => ({ at: null as string | null, calls: {} as Record<string, number> }));
+// `extra` lists rows the replaced feed read adds to a good reply, so a row that cannot be classified
+// reaches the classifier.
+const inject = vi.hoisted(() => ({
+  at: null as string | null,
+  calls: {} as Record<string, number>,
+  extra: null as { at: number; rows: unknown[] } | null,
+}));
 
 vi.mock('../src/address.js', async (original) => {
   const real = await original<typeof import('../src/address.js')>();
@@ -40,7 +46,13 @@ vi.mock('../src/feed.js', async (original) => {
     readFeedReply: (...args: Parameters<typeof real.readFeedReply>) => {
       inject.calls.readFeedReply = (inject.calls.readFeedReply ?? 0) + 1;
       if (inject.at === 'readFeedReply') throw new Error('injected');
-      return real.readFeedReply(...args);
+      const outcome = real.readFeedReply(...args);
+      if (inject.extra !== null && outcome.kind === 'rows') {
+        const rows = [...outcome.rows];
+        rows.splice(Math.min(inject.extra.at, rows.length), 0, ...(inject.extra.rows as typeof rows));
+        return { kind: 'rows', rows };
+      }
+      return outcome;
     },
   };
 });
@@ -70,7 +82,7 @@ vi.mock('../src/answer.js', async (original) => {
 import { lookup } from '../src/lookup.js';
 import { detroitSpec } from '../src/spec.js';
 import { createFakeFetch, type Fault, type Scripted } from './helpers/fakeFetch.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
@@ -181,6 +193,7 @@ describe('lookup failures', () => {
     vi.useRealTimers();
     inject.at = null;
     inject.calls = {};
+    inject.extra = null;
   });
 
   // Feature: core-slice, Property 8: Any injected failure at any lookup step gives a non-answer with no class
@@ -245,6 +258,46 @@ describe('lookup failures', () => {
         }
       }),
       { numRuns: RUNS },
+    );
+  });
+
+  // Feature: classifier, Property 12: A failure inside classification gives a named non-answer
+  // **Validates: Requirements 6.7**
+  it('Property 12: a row that cannot be classified gives a class-free source-unavailable', async () => {
+    vi.useFakeTimers();
+    // The good row is kept. Each injected row has no address, so it is unconfirmed, and the
+    // severity check then has to classify it.
+    const unclassifiable = fc.oneof(
+      fc.constant(null),
+      fc.constant(undefined),
+      fc.integer(),
+      fc.string(),
+      fc.boolean(),
+      fc.array(fc.anything(), { maxLength: 3 }),
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(unclassifiable, { minLength: 1, maxLength: 3 }),
+        fc.nat(3),
+        async (rows, position) => {
+          inject.extra = { at: position, rows };
+          try {
+            const { result } = await runWith('none', 'throw', 1, 0);
+
+            expect(Object.keys(result as object)).toEqual(['state']);
+            expect(Object.getOwnPropertyNames(result as object)).toEqual(['state']);
+            expect((result as { state: string }).state).toBe('source-unavailable');
+            expect('class' in (result as object)).toBe(false);
+
+            const text = JSON.stringify(result);
+            expect(text).not.toContain(matchedAddress);
+            expect(text).not.toContain('Lead Status Unknown');
+          } finally {
+            inject.extra = null;
+          }
+        },
+      ),
+      { numRuns: RUNS_HEAVY },
     );
   });
 

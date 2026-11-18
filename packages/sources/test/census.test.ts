@@ -80,6 +80,7 @@ describe('census from recorded fixtures', () => {
     const result = await census(detroitSpec, { fetch: fake.fetch });
     const onDisk = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) as { version: string };
     expect(result.version).toBe(onDisk.version);
+    expect(result.version).toBe('0.2.0');
   });
 });
 
@@ -102,7 +103,7 @@ describe('census rejections', () => {
   it('missing or non-string version rejects the census', async () => {
     versionOverride.active = true;
     try {
-      for (const bad of [undefined, null, 42, {}]) {
+      for (const bad of [undefined, null, 42, {}, '', ' ', '\t\n']) {
         versionOverride.value = bad;
         const fake = createFakeFetch(() => ({ json: censusReply }));
         expect(await kindOf(census(detroitSpec, { fetch: fake.fetch }))).toBe('no-version');
@@ -110,6 +111,27 @@ describe('census rejections', () => {
       }
     } finally {
       versionOverride.active = false;
+    }
+  });
+
+  it('a blank version writes nothing to the console or stdout', async () => {
+    const spies = [
+      vi.spyOn(console, 'log'),
+      vi.spyOn(console, 'error'),
+      vi.spyOn(console, 'warn'),
+      vi.spyOn(process.stdout, 'write'),
+      vi.spyOn(process.stderr, 'write'),
+    ];
+    versionOverride.active = true;
+    versionOverride.value = '  ';
+    try {
+      const fake = createFakeFetch(() => ({ json: censusReply }));
+      expect(await kindOf(census(detroitSpec, { fetch: fake.fetch }))).toBe('no-version');
+      expect(fake.calls()).toBe(0);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    } finally {
+      versionOverride.active = false;
+      for (const spy of spies) spy.mockRestore();
     }
   });
 });

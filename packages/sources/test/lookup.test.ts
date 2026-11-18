@@ -4,13 +4,29 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { splitMatched } from '../src/address.js';
+import { buildAnswer } from '../src/answer.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, lookup } from '../src/index.js';
 import type { GeocoderMatch } from '../src/types.js';
 import { buildCandidateWhere } from '../src/where.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+
+// Passes every call to the real classifier. A row whose whole-line value is this text makes it
+// throw. Lookup cannot otherwise reach a throw, because the Feed reader accepts objects only.
+const THROW_MARK = 'THROW-IN-CLASSIFY';
+
+vi.mock('../src/classify.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/classify.js')>();
+  return {
+    ...real,
+    classifyRecord: (row: any, spec: any) => {
+      if (row?.[spec.wholeLine.field] === 'THROW-IN-CLASSIFY') throw new TypeError('forced');
+      return real.classifyRecord(row, spec);
+    },
+  };
+});
 
 const spec = detroitSpec;
 
@@ -144,8 +160,8 @@ describe('lookup with recorded fixtures', () => {
     // reply is changed in memory, so the worse record cannot be ruled out.
     function setup(changeLeadReply: (reply: any) => void) {
       const rows = structuredClone(feedCandidates.features.slice(0, 2));
-      rows[0].attributes[spec.wholeLineField] = 'Non-Lead';
-      rows[1].attributes[spec.wholeLineField] = 'Lead';
+      rows[0].attributes[spec.wholeLine.field] = 'Non-Lead';
+      rows[1].attributes[spec.wholeLine.field] = 'Lead';
       const geocoder = recordedGeocoderReplies();
       const leadReply = structuredClone(candidateGeocodes[1]);
       changeLeadReply(leadReply);
@@ -171,6 +187,64 @@ describe('lookup with recorded fixtures', () => {
         state: 'could-not-confirm-unique-match',
       });
       expect(geocoderUrls(fake.urls)).toHaveLength(3);
+    });
+  });
+
+  describe('a failure inside classification', () => {
+    function twoRows(markIndex: number, emptyReplyIndex?: number) {
+      const rows = structuredClone(feedCandidates.features.slice(0, 2));
+      rows[markIndex].attributes[spec.wholeLine.field] = THROW_MARK;
+      const geocoder = recordedGeocoderReplies();
+      if (emptyReplyIndex !== undefined) {
+        const reply = structuredClone(candidateGeocodes[emptyReplyIndex]);
+        reply.result.addressMatches = [];
+        geocoder.set(candidateGeocodes[emptyReplyIndex].result.input.address.address, reply);
+      }
+      return transport({ geocoder, feed: withRows(rows) });
+    }
+
+    it('a throw on a kept row gives source-unavailable with no class', async () => {
+      const fake = twoRows(0);
+      const result = await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+      expect(result).toEqual({ state: 'source-unavailable' });
+      expect(result).not.toHaveProperty('class');
+    });
+
+    it('a throw on an unconfirmed row gives source-unavailable with no class', async () => {
+      // Row 0 is kept. Row 1 gets an empty Geocoder reply, so it is unconfirmed and is classified
+      // only to compare its severity with the kept row.
+      const fake = twoRows(1, 1);
+      const result = await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+      expect(result).toEqual({ state: 'source-unavailable' });
+      expect(result).not.toHaveProperty('class');
+    });
+  });
+
+  describe('an Answer that cannot be built whole', () => {
+    const keptRows = feedCandidates.features.map((f: any) => f.attributes);
+
+    it('builds the Answer when every input is usable', () => {
+      expect(buildAnswer(spec, woodwardMatch.matchedAddress, keptRows)).toMatchObject({
+        state: 'answer',
+        recordCount: keptRows.length,
+      });
+    });
+
+    it('an empty kept list throws instead of giving a partial Answer', () => {
+      expect(() => buildAnswer(spec, woodwardMatch.matchedAddress, [])).toThrow();
+    });
+
+    it.each(['', ' ', '\t\n '])('a blank matched address (%j) throws', (blank) => {
+      expect(() => buildAnswer(spec, blank, keptRows)).toThrow();
+    });
+
+    it.each(['name', 'publisherPage'] as const)('a blank source %s gives source-unavailable with no class', async (key) => {
+      const blankSpec = { ...spec, [key]: '   ' };
+      expect(() => buildAnswer(blankSpec, woodwardMatch.matchedAddress, keptRows)).toThrow();
+
+      const result = await lookup(blankSpec, woodwardTyped, { fetch: transport().fetch });
+      expect(result).toEqual({ state: 'source-unavailable' });
+      expect(result).not.toHaveProperty('class');
     });
   });
 
@@ -204,6 +278,15 @@ describe('lookup requests', () => {
     expect(params.get('where')).toBe(where);
   });
 
+  it('asks the Feed for exactly the four Detroit fields', async () => {
+    const fake = transport();
+    await lookup(spec, woodwardTyped, { fetch: fake.fetch });
+    const [feedUrl] = feedUrls(fake.urls);
+    expect(new URL(feedUrl!).searchParams.get('outFields')).toBe(
+      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL',
+    );
+  });
+
   it('picks the same row on two runs when two kept rows share a class', async () => {
     const first = await lookup(spec, woodwardTyped, { fetch: transport().fetch });
     const second = await lookup(spec, woodwardTyped, { fetch: transport().fetch });
@@ -213,9 +296,9 @@ describe('lookup requests', () => {
     const firstRow = feedCandidates.features[0].attributes;
     expect(first).toMatchObject({
       state: 'answer',
-      wholeLineRaw: firstRow[spec.wholeLineField],
-      utilitySideRaw: firstRow[spec.utilitySideField],
-      homeSideRaw: firstRow[spec.homeSideField],
+      wholeLine: { raw: firstRow[spec.wholeLine.field], class: 'unknown' },
+      utilitySide: { raw: firstRow[spec.utilitySide!.field], class: 'unknown' },
+      homeSide: { raw: firstRow[spec.homeSide!.field], class: 'unknown' },
     });
   });
 

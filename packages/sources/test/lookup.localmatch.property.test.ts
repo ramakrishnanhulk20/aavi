@@ -62,9 +62,9 @@ async function run(visitor: GeneratedMatch, typed: string, kinds: RowKind[]): Pr
       const features = rowAddresses.map((address) => ({
         attributes: {
           [spec.addressField]: address,
-          [spec.wholeLineField]: 'Lead Status Unknown',
-          [spec.utilitySideField]: null,
-          [spec.homeSideField]: null,
+          [spec.wholeLine.field]: 'Lead Status Unknown',
+          [spec.utilitySide!.field]: null,
+          [spec.homeSide!.field]: null,
         },
       }));
       return { json: { features } };
@@ -195,9 +195,9 @@ describe('candidate call concurrency', () => {
               const features = rowAddresses.map((address) => ({
                 attributes: {
                   [spec.addressField]: address,
-                  [spec.wholeLineField]: 'Lead Status Unknown',
-                  [spec.utilitySideField]: null,
-                  [spec.homeSideField]: null,
+                  [spec.wholeLine.field]: 'Lead Status Unknown',
+                  [spec.utilitySide!.field]: null,
+                  [spec.homeSide!.field]: null,
                 },
               }));
               return { json: { features } };

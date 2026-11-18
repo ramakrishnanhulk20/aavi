@@ -9,15 +9,47 @@
     "state": "MI"
   },
   "addressField": "PROPERTYADDRESS",
-  "wholeLineField": "FEDERALCLASSIFICATION",
-  "utilitySideField": "PUBLICMATERIAL",
-  "homeSideField": "PRIVATEMATERIAL",
   "excludeField": "SERVICETYPE",
   "excludeValue": "Fire Line",
-  "classMap": {
-    "Lead": "lead",
-    "Galvanized": "galvanized-requiring-replacement",
-    "Lead Status Unknown": "unknown",
-    "Non-Lead": "non-lead"
+  "wholeLine": {
+    "field": "FEDERALCLASSIFICATION",
+    "classMap": {
+      "Lead": "lead",
+      "Galvanized": "galvanized-requiring-replacement",
+      "Lead Status Unknown": "unknown",
+      "Non-Lead": "non-lead"
+    }
+  },
+  "utilitySide": {
+    "field": "PUBLICMATERIAL",
+    "classMap": {
+      "PB": "lead",
+      "GI": "galvanized-requiring-replacement",
+      "COP": "non-lead",
+      "Copper": "non-lead",
+      "CI": "non-lead",
+      "DI": "non-lead",
+      "PVC": "non-lead",
+      "PE": "non-lead",
+      "HDPE": "non-lead",
+      "AC": "non-lead",
+      "BS": "non-lead"
+    }
+  },
+  "homeSide": {
+    "field": "PRIVATEMATERIAL",
+    "classMap": {
+      "PB": "lead",
+      "GI": "galvanized-requiring-replacement",
+      "COP": "non-lead",
+      "Copper": "non-lead",
+      "CI": "non-lead",
+      "DI": "non-lead",
+      "PVC": "non-lead",
+      "PE": "non-lead",
+      "HDPE": "non-lead",
+      "AC": "non-lead",
+      "BS": "non-lead"
+    }
   }
 }

@@ -2,7 +2,7 @@
 // Tests the ranking in overallClass and which candidate supplies the raw triple.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { classify, overallClass, SEVERITY_ORDER } from '../src/classify.js';
+import { classifyRecord, overallClass, SEVERITY_ORDER } from '../src/classify.js';
 import { lookup } from '../src/lookup.js';
 import { detroitSpec } from '../src/spec.js';
 import type { Class } from '../src/types.js';
@@ -41,8 +41,10 @@ describe('overallClass', () => {
 
 describe('lookup raw triple', () => {
   const spec = detroitSpec;
+  const utilityField = spec.utilitySide?.field ?? 'UTILITY_SIDE_MISSING';
+  const homeField = spec.homeSide?.field ?? 'HOME_SIDE_MISSING';
   const raw = fc.oneof(
-    { weight: 4, arbitrary: fc.constantFrom(...Object.keys(spec.classMap)) },
+    { weight: 4, arbitrary: fc.constantFrom(...Object.keys(spec.wholeLine.classMap)) },
     { weight: 2, arbitrary: fc.string({ maxLength: 12 }) },
     { weight: 1, arbitrary: fc.integer({ min: -1000, max: 1000 }) },
     { weight: 1, arbitrary: fc.constant(null) },
@@ -67,9 +69,9 @@ describe('lookup raw triple', () => {
         async (match, typed, rows) => {
           const attributes = rows.map((r) => {
             const a: Record<string, unknown> = { [spec.addressField]: r.address };
-            if (r.whole !== undefined) a[spec.wholeLineField] = r.whole;
-            if (r.utility !== undefined) a[spec.utilitySideField] = r.utility;
-            if (r.home !== undefined) a[spec.homeSideField] = r.home;
+            if (r.whole !== undefined) a[spec.wholeLine.field] = r.whole;
+            if (r.utility !== undefined) a[utilityField] = r.utility;
+            if (r.home !== undefined) a[homeField] = r.home;
             return a;
           });
           const run = async () => {
@@ -85,15 +87,16 @@ describe('lookup raw triple', () => {
           expect(first.state).toBe('answer');
           if (first.state !== 'answer') return;
 
-          const classes = attributes.map((a) => classify(a[spec.wholeLineField], spec));
+          const results = attributes.map((a) => classifyRecord(a, spec));
+          const classes = results.map((r) => r.overall);
           const overall = overallClass(classes);
-          const pick = attributes[classes.indexOf(overall)] as Record<string, unknown>;
-          const orNull = (v: unknown) => (v === undefined ? null : v);
+          const pick = results[classes.indexOf(overall)];
+          if (pick === undefined) throw new Error('no record carries the overall class');
 
           expect(first.class).toBe(overall);
-          expect(first.wholeLineRaw).toEqual(orNull(pick[spec.wholeLineField]));
-          expect(first.utilitySideRaw).toEqual(orNull(pick[spec.utilitySideField]));
-          expect(first.homeSideRaw).toEqual(orNull(pick[spec.homeSideField]));
+          expect(first.wholeLine).toEqual(pick.wholeLine);
+          expect(first.utilitySide).toEqual(pick.utilitySide);
+          expect(first.homeSide).toEqual(pick.homeSide);
           expect(first.recordCount).toBe(rows.length);
 
           const second = await run();

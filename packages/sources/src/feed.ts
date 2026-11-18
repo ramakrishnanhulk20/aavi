@@ -61,7 +61,13 @@ function attributesOf(features: unknown): Record<string, unknown>[] | null {
   return out;
 }
 
-// 
+function candidateFields(spec: SourceSpec): string {
+  const names = [spec.addressField, spec.wholeLine.field];
+  if (spec.utilitySide !== undefined) names.push(spec.utilitySide.field);
+  if (spec.homeSide !== undefined) names.push(spec.homeSide.field);
+  return [...new Set(names)].join(',');
+}
+
 // The read argument defaults to readFeedReply; lookup passes its own import so a test can replace step d.
 export async function queryCandidates(
   spec: SourceSpec,
@@ -72,8 +78,8 @@ export async function queryCandidates(
   const url = queryUrl(spec, {
     f: 'json',
     where,
-    // Only the four fields the answer reads, so no other column ever arrives (C27).
-    outFields: [spec.addressField, spec.wholeLineField, spec.utilitySideField, spec.homeSideField].join(','),
+    // Only the fields the answer reads, so no other column ever arrives (C27).
+    outFields: candidateFields(spec),
     returnGeometry: 'false',
     orderByFields: OBJECT_ID_FIELD,
     resultRecordCount: String(CANDIDATE_LIMIT),
@@ -95,12 +101,24 @@ export function readFeedReply(body: unknown): FeedOutcome {
   return { kind: 'rows', rows };
 }
 
-export async function queryGroupedCounts(spec: SourceSpec, deps: Deps = {}): Promise<GroupOutcome> {
+export type PartGroupOutcome =
+  | { kind: 'groups'; groups: { values: Record<string, unknown>; n: unknown }[] }
+  | { kind: 'truncated' }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+type GroupedReply =
+  | { kind: 'rows'; rows: Record<string, unknown>[]; truncated: boolean }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+// One statistics query: a count of OBJECTID per distinct combination of the given fields.
+async function groupedStatistics(spec: SourceSpec, fields: string[], deps: Deps): Promise<GroupedReply> {
   const url = queryUrl(spec, {
     f: 'json',
     where: '1=1',
     returnGeometry: 'false',
-    groupByFieldsForStatistics: spec.wholeLineField,
+    groupByFieldsForStatistics: fields.join(','),
     outStatistics: JSON.stringify([
       { statisticType: 'count', onStatisticField: OBJECT_ID_FIELD, outStatisticFieldName: 'n' },
     ]),
@@ -113,9 +131,34 @@ export async function queryGroupedCounts(spec: SourceSpec, deps: Deps = {}): Pro
 
   const rows = attributesOf(body.features);
   if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+  return { kind: 'rows', rows, truncated: body.exceededTransferLimit === true };
+}
+
+export async function queryGroupedCounts(spec: SourceSpec, deps: Deps = {}): Promise<GroupOutcome> {
+  const reply = await groupedStatistics(spec, [spec.wholeLine.field], deps);
+  if (reply.kind !== 'rows') return reply;
   return {
     kind: 'groups',
-    groups: rows.map((attributes) => ({ value: attributes[spec.wholeLineField], n: attributes.n })),
+    groups: reply.rows.map((attributes) => ({ value: attributes[spec.wholeLine.field], n: attributes.n })),
+  };
+}
+
+// Groups by every declared Part field. A group list the server cut short would give wrong totals (C21).
+export async function queryGroupedParts(spec: SourceSpec, deps: Deps = {}): Promise<PartGroupOutcome> {
+  const names = [spec.wholeLine.field];
+  if (spec.utilitySide !== undefined) names.push(spec.utilitySide.field);
+  if (spec.homeSide !== undefined) names.push(spec.homeSide.field);
+  const fields = [...new Set(names)];
+
+  const reply = await groupedStatistics(spec, fields, deps);
+  if (reply.kind !== 'rows') return reply;
+  if (reply.truncated) return { kind: 'truncated' };
+  return {
+    kind: 'groups',
+    groups: reply.rows.map((attributes) => ({
+      values: Object.fromEntries(fields.map((f) => [f, attributes[f]])),
+      n: attributes.n,
+    })),
   };
 }
 

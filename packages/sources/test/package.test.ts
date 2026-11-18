@@ -22,7 +22,20 @@ const pkg = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) a
 describe('package.json', () => {
   it('names the package and version', () => {
     expect(pkg.name).toBe('@aavi/sources');
-    expect(pkg.version).toBe('0.1.0');
+    expect(pkg.version).toBe('0.2.0');
+  });
+
+  it('has the same version in package.json and the root lockfile entry', () => {
+    const lock = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/../../package-lock.json`, 'utf8')) as {
+      packages: Record<string, { version?: string } | undefined>;
+    };
+    const lockVersion = lock.packages['packages/sources']?.version;
+    if (lockVersion !== pkg.version) {
+      throw new Error(
+        `Version mismatch: packages/sources/package.json says ${pkg.version} but package-lock.json says ${String(lockVersion)}`,
+      );
+    }
+    expect(lockVersion).toBe(pkg.version);
   });
 
   it('is an ES module that needs Node 22 or newer', () => {

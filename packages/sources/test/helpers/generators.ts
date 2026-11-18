@@ -1,6 +1,7 @@
 // fast-check arbitraries shared by the property tests.
 // Street text with a house number is always built here at run time and never stored in a file.
 import fc from 'fast-check';
+import type { Class, Part, SourceSpec } from '../../src/types.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const DIGITS = '0123456789';
@@ -103,12 +104,73 @@ export const geocoderReply = (max = 2): fc.Arbitrary<{ result: { addressMatches:
     result: { addressMatches },
   }));
 
-export interface FieldNames {
-  addressField: string;
-  wholeLineField: string;
-  utilitySideField: string;
-  homeSideField: string;
-}
+export const CLASSES: readonly Class[] = ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
+
+/** One of the four Classes. */
+export const classValue: fc.Arbitrary<Class> = fc.constantFrom(...CLASSES);
+
+/** A Part_Map: raw values (whole trimmed text) to Classes. Keys are plain words, so none can collide with a prototype name. */
+export const partMap = (opts: { minKeys?: number; maxKeys?: number } = {}): fc.Arbitrary<Record<string, Class>> =>
+  fc
+    .array(fc.tuple(word.map((w) => `k${w}`), classValue), {
+      minLength: opts.minKeys ?? 0,
+      maxLength: opts.maxKeys ?? 8,
+    })
+    .map((pairs) => Object.fromEntries(pairs) as Record<string, Class>);
+
+/** A field name the spec validator accepts: letters and digits, one to 30 characters. */
+export const fieldName: fc.Arbitrary<string> = fc.string({
+  unit: fc.constantFrom(...[...(LETTERS + DIGITS + '_')]),
+  minLength: 1,
+  maxLength: 30,
+});
+
+/** One Part: `{ field, classMap }`. */
+export const part = (opts: { minKeys?: number; maxKeys?: number } = {}): fc.Arbitrary<Part> =>
+  fc.record({ field: fieldName, classMap: partMap(opts) });
+
+/** The field names a Feed_Row is keyed by. `wholeLine` is always present. Each side may be absent. */
+export type FieldNames = Pick<SourceSpec, 'addressField' | 'wholeLine' | 'utilitySide' | 'homeSide'>;
+
+/**
+ * Parts with distinct field names, so a row cannot have two parts share one key.
+ * Each side is present or absent with equal chance.
+ */
+export const fieldNames: fc.Arbitrary<FieldNames> = fc
+  .record({
+    addressField: fieldName,
+    wholeLine: part(),
+    utilitySide: fc.option(part(), { nil: undefined }),
+    homeSide: fc.option(part(), { nil: undefined }),
+  })
+  .filter((f) => {
+    const names = [f.addressField, f.wholeLine.field, f.utilitySide?.field, f.homeSide?.field].filter(
+      (n): n is string => n !== undefined,
+    );
+    return new Set(names).size === names.length;
+  })
+  .map((f) => {
+    const out: FieldNames = { addressField: f.addressField, wholeLine: f.wholeLine };
+    if (f.utilitySide !== undefined) out.utilitySide = f.utilitySide;
+    if (f.homeSide !== undefined) out.homeSide = f.homeSide;
+    return out;
+  });
+
+/** A whole Source_Spec in the three-Part shape, with none, one or both sides. */
+export const sourceSpec: fc.Arbitrary<SourceSpec> = fieldNames.map((f) => ({
+  key: 'testcity',
+  name: 'Test City Water',
+  publisherPage: 'https://example.org/lead',
+  dialect: 'arcgis',
+  endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
+  locality: { city: 'Testville', state: 'TS' },
+  addressField: f.addressField,
+  excludeField: 'EXCLUDE_FLAG',
+  excludeValue: 'Y',
+  wholeLine: f.wholeLine,
+  ...(f.utilitySide ? { utilitySide: f.utilitySide } : {}),
+  ...(f.homeSide ? { homeSide: f.homeSide } : {}),
+}));
 
 /** Raw values as a live Feed may send them: text, a number, or null. */
 export const rawValue: fc.Arbitrary<string | number | null> = fc.oneof(
@@ -117,32 +179,44 @@ export const rawValue: fc.Arbitrary<string | number | null> = fc.oneof(
   fc.constant(null),
 );
 
-/** One Feed row, shaped as an ArcGIS feature, keyed by the spec's field names. */
-export const candidateRow = (
+/** A raw value for one Part: usually a key of its map, sometimes anything. */
+const rawForPart = (p: Part): fc.Arbitrary<unknown> => {
+  const keys = Object.keys(p.classMap);
+  return keys.length === 0 ? rawValue : fc.oneof({ weight: 3, arbitrary: fc.constantFrom(...keys) }, { weight: 1, arbitrary: rawValue });
+};
+
+/**
+ * One Feed_Row: the attributes object, keyed by the spec's field names. It holds a value for the address
+ * and for every declared Part, and no key for an undeclared side.
+ */
+export const feedRow = (
   fields: FieldNames,
   opts: { raw?: fc.Arbitrary<unknown> } = {},
-): fc.Arbitrary<{ attributes: Record<string, unknown> }> => {
-  const raw = opts.raw ?? rawValue;
-  return fc
-    .record({
-      address: fc.oneof(
+): fc.Arbitrary<Record<string, unknown>> => {
+  const entries: [string, fc.Arbitrary<unknown>][] = [
+    [
+      fields.addressField,
+      fc.oneof(
         { weight: 8, arbitrary: fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`) },
         { weight: 1, arbitrary: fc.constant(null) },
         { weight: 1, arbitrary: fc.constant('') },
       ),
-      whole: raw,
-      utility: raw,
-      home: raw,
-    })
-    .map((r) => ({
-      attributes: {
-        [fields.addressField]: r.address,
-        [fields.wholeLineField]: r.whole,
-        [fields.utilitySideField]: r.utility,
-        [fields.homeSideField]: r.home,
-      },
-    }));
+    ],
+    [fields.wholeLine.field, opts.raw ?? rawForPart(fields.wholeLine)],
+  ];
+  if (fields.utilitySide) entries.push([fields.utilitySide.field, opts.raw ?? rawForPart(fields.utilitySide)]);
+  if (fields.homeSide) entries.push([fields.homeSide.field, opts.raw ?? rawForPart(fields.homeSide)]);
+  return fc
+    .tuple(...entries.map(([, arb]) => arb))
+    .map((values) => Object.fromEntries(entries.map(([name], i) => [name, values[i]])));
 };
+
+/** One Feed row shaped as an ArcGIS feature. */
+export const candidateRow = (
+  fields: FieldNames,
+  opts: { raw?: fc.Arbitrary<unknown> } = {},
+): fc.Arbitrary<{ attributes: Record<string, unknown> }> =>
+  feedRow(fields, opts).map((attributes) => ({ attributes }));
 
 /** A Feed reply with 0 to `max` rows. */
 export const feedReply = (
@@ -150,7 +224,6 @@ export const feedReply = (
   max = 5,
 ): fc.Arbitrary<{ features: { attributes: Record<string, unknown> }[] }> =>
   fc.array(candidateRow(fields), { minLength: 0, maxLength: max }).map((features) => ({ features }));
-
 /** Whitespace the classifier trims: space, tab, carriage return, line feed. */
 export const trimmedWhitespace: fc.Arbitrary<string> = fc.string({
   unit: fc.constantFrom(' ', '\t', '\r', '\n'),

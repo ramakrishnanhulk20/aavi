@@ -3,17 +3,22 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { detroitSpec, lookup } from '../src/index.js';
-import { SEVERITY_ORDER } from '../src/classify.js';
-import type { Class } from '../src/types.js';
+import { classifyRecord, overallClass, SEVERITY_ORDER } from '../src/classify.js';
+import { unconfirmedIsMoreSevere } from '../src/confirm.js';
+import type { Class, Part } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type Kind = 'kept' | 'other' | 'null' | 'empty' | 'zero' | 'two';
+type Row = Record<string, unknown>;
 
 interface RowPlan {
   kind: Kind;
-  cls: Class;
+  whole: Class;
+  utility: Class;
+  home: Class;
+  pick: number;
 }
 
 const spec = detroitSpec;
@@ -21,28 +26,46 @@ const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const FEED_HOST = new URL(spec.endpoint).host;
 const UNCONFIRMED: readonly Kind[] = ['null', 'empty', 'zero', 'two'];
 
-const rawFor = (cls: Class): string => {
-  const key = Object.keys(spec.classMap).find((k) => spec.classMap[k] === cls);
-  if (key === undefined) throw new Error('class has no raw value in the spec');
-  return key;
+const sideParts = (): [Part, Part] => {
+  if (!spec.utilitySide || !spec.homeSide) throw new Error('the Detroit spec declares both sides');
+  return [spec.utilitySide, spec.homeSide];
+};
+
+// A class with no key in the part's map is written as an unlisted marker, which reads unknown.
+const rawFor = (part: Part, cls: Class, pick: number, marker: string): string => {
+  const keys = Object.keys(part.classMap).filter((k) => part.classMap[k] === cls);
+  return keys.length === 0 ? marker : keys[pick % keys.length]!;
+};
+
+const rowFor = (plan: RowPlan, index: number): Row => {
+  const [utility, home] = sideParts();
+  // Kept rows share one marker so dropping other rows does not change a kept row's text.
+  const tag = plan.kind === 'kept' ? 'MARK-kept' : `MARK-${index}`;
+  return {
+    [spec.wholeLine.field]: rawFor(spec.wholeLine, plan.whole, plan.pick, `${tag}-whole`),
+    [utility.field]: rawFor(utility, plan.utility, plan.pick, `${tag}-utility`),
+    [home.field]: rawFor(home, plan.home, plan.pick, `${tag}-home`),
+  };
 };
 
 const rank = (cls: Class): number => SEVERITY_ORDER.indexOf(cls);
+const overallOf = (plan: RowPlan): Class => overallClass([plan.whole, plan.utility, plan.home]);
+
+const anyClass = fc.constantFrom<Class>(...SEVERITY_ORDER);
+const pickIndex = fc.nat({ max: 20 });
 
 const rowPlan: fc.Arbitrary<RowPlan> = fc.record({
   kind: fc.constantFrom<Kind>('kept', 'kept', 'other', 'null', 'empty', 'zero', 'two'),
-  cls: fc.constantFrom<Class>(...SEVERITY_ORDER),
+  whole: anyClass,
+  utility: anyClass,
+  home: anyClass,
+  pick: pickIndex,
 });
 
 async function run(visitor: GeneratedMatch, typed: string, rows: RowPlan[]) {
-  let keptOrdinal = 0;
   const addresses = rows.map((row, i) =>
     row.kind === 'null' ? null : row.kind === 'empty' ? '' : `${i + 1} ROWSTREET${i}`,
   );
-  const markers = rows.map((row, i) => {
-    if (row.kind === 'kept') return `KEPT-${keptOrdinal++}`;
-    return row.kind === 'other' ? 'OTHER' : `UNCONFIRMED-MARKER-${i}`;
-  });
   const kindByInput = new Map<string, Kind>();
   addresses.forEach((address, i) => {
     if (address) {
@@ -66,43 +89,39 @@ async function run(visitor: GeneratedMatch, typed: string, rows: RowPlan[]) {
     }
     if (url.host === FEED_HOST) {
       const features = rows.map((row, i) => ({
-        attributes: {
-          [spec.addressField]: addresses[i],
-          [spec.wholeLineField]: rawFor(row.cls),
-          [spec.utilitySideField]: markers[i],
-          [spec.homeSideField]: markers[i],
-        },
+        attributes: { [spec.addressField]: addresses[i], ...rowFor(row, i) },
       }));
       return { json: { features } };
     }
     return undefined;
   });
 
-  const result = await lookup(spec, typed, { fetch: fake.fetch });
-  return { result, markers };
+  return lookup(spec, typed, { fetch: fake.fetch });
 }
 
+const typedAddress = fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`);
+
 describe('lookup with unconfirmed candidates', () => {
-  it('Property 22: a more severe unconfirmed candidate gives could-not-confirm-unique-match', async () => {
+  it('a more severe unconfirmed candidate gives could-not-confirm-unique-match', async () => {
     // Feature: core-slice, Property 22: A more severe unconfirmed candidate prevents an answer
     // **Validates: Requirements 8.9, 8.10, 15.11**
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
+        typedAddress,
         fc.array(rowPlan, { minLength: 1, maxLength: 5 }),
         async (visitor, typed, rows) => {
           const kept = rows.filter((r) => r.kind === 'kept');
           const unconfirmed = rows.filter((r) => UNCONFIRMED.includes(r.kind));
-          const { result, markers } = await run(visitor, typed, rows);
+          const result = await run(visitor, typed, rows);
 
           if (kept.length === 0) {
             expect(result).toEqual({ state: 'no-exact-match' });
             return;
           }
 
-          const worstKept = Math.min(...kept.map((r) => rank(r.cls)));
-          const worstUnconfirmed = Math.min(...unconfirmed.map((r) => rank(r.cls)));
+          const worstKept = Math.min(...kept.map((r) => rank(overallOf(r))));
+          const worstUnconfirmed = Math.min(...unconfirmed.map((r) => rank(overallOf(r))));
           if (unconfirmed.length > 0 && worstUnconfirmed < worstKept) {
             expect(result).toEqual({ state: 'could-not-confirm-unique-match' });
             expect(Object.keys(result)).toEqual(['state']);
@@ -119,15 +138,73 @@ describe('lookup with unconfirmed candidates', () => {
             typed,
             rows.filter((r) => !UNCONFIRMED.includes(r.kind)),
           );
-          expect(result).toEqual(without.result);
+          expect(result).toEqual(without);
 
           const text = JSON.stringify(result);
           rows.forEach((row, i) => {
-            if (UNCONFIRMED.includes(row.kind)) expect(text).not.toContain(markers[i]!);
+            if (row.kind !== 'kept') expect(text).not.toContain(`MARK-${i}-`);
           });
         },
       ),
       { numRuns: RUNS },
+    );
+  });
+
+  it('Property 11: unconfirmedIsMoreSevere is true iff both lists are non-empty and the unconfirmed worst is strictly more severe', () => {
+    // Feature: classifier, Property 11: An unconfirmed row that is more severe blocks the answer
+    // **Validates: Requirements 6.2, 6.3, 6.4, 6.5, 6.6, 11.8**
+    const plans = fc.array(fc.record({ whole: anyClass, utility: anyClass, home: anyClass, pick: pickIndex }), {
+      maxLength: 6,
+    });
+    fc.assert(
+      fc.property(plans, plans, (keptPlans, unconfirmedPlans) => {
+        const toRows = (list: typeof keptPlans, offset: number): Row[] =>
+          list.map((p, i) => rowFor({ kind: 'kept', ...p }, offset + i));
+        const kept = toRows(keptPlans, 0);
+        const unconfirmed = toRows(unconfirmedPlans, 100);
+        const worst = (list: Row[]): number => Math.min(...list.map((r) => rank(classifyRecord(r, spec).overall)));
+
+        const expected = kept.length > 0 && unconfirmed.length > 0 && worst(unconfirmed) < worst(kept);
+        expect(unconfirmedIsMoreSevere(spec, { kept, unconfirmed })).toBe(expected);
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('Property 11: an unconfirmed row with home side PB beside an all non-lead confirmed row gives no class', async () => {
+    // Feature: classifier, Property 11: An unconfirmed row that is more severe blocks the answer
+    // **Validates: Requirements 6.2, 6.3, 6.4, 6.5, 6.6, 11.8**
+    const unconfirmedKind = fc.constantFrom<Kind>(...UNCONFIRMED);
+    await fc.assert(
+      fc.asyncProperty(
+        geocoderMatch,
+        typedAddress,
+        unconfirmedKind,
+        anyClass,
+        anyClass,
+        pickIndex,
+        fc.boolean(),
+        async (visitor, typed, kind, whole, utility, pick, unconfirmedFirst) => {
+          const homePb = spec.homeSide?.classMap['PB'];
+          expect(homePb).toBe('lead');
+          // pick 0 selects the first lead key, which is PB in the Detroit map.
+          const blocked: RowPlan = { kind, whole, utility, home: 'lead', pick: 0 };
+          const confirmed: RowPlan = {
+            kind: 'kept',
+            whole: 'non-lead',
+            utility: 'non-lead',
+            home: 'non-lead',
+            pick,
+          };
+          const rows = unconfirmedFirst ? [blocked, confirmed] : [confirmed, blocked];
+          expect((rowFor(blocked, 0)[spec.homeSide!.field])).toBe('PB');
+
+          const result = await run(visitor, typed, rows);
+          expect(result).toEqual({ state: 'could-not-confirm-unique-match' });
+          expect(result).not.toHaveProperty('class');
+        },
+      ),
+      { numRuns: RUNS_HEAVY },
     );
   });
 });

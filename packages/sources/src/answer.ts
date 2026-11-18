@@ -1,32 +1,31 @@
-import { classify, overallClass } from './classify.js';
+import { classifyRecord, overallClass } from './classify.js';
 import type { FeedRow } from './feed.js';
-import type { Answer, Class, SourceSpec } from './types.js';
+import type { Answer, SourceSpec } from './types.js';
 
-function nonEmpty(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0;
+function usable(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
-// Throws on anything unusable; the caller turns that into source-unavailable.
+// Throws on anything unusable. The caller turns that into source-unavailable (C3).
 export function buildAnswer(spec: SourceSpec, matchedAddress: string, kept: readonly FeedRow[]): Answer {
-  const classes: Class[] = kept.map((row) => classify(row[spec.wholeLineField], spec));
-  const overall = overallClass(classes);
-  // First in Feed order, so the same row is chosen on every run.
-  const pick = kept[classes.indexOf(overall)];
-  if (pick === undefined) throw new Error('no row carries the overall class');
+  if (kept.length === 0) throw new Error('no kept rows');
+  if (!usable(matchedAddress)) throw new Error('matched address unusable');
+  if (!usable(spec.name) || !usable(spec.publisherPage)) throw new Error('source unusable');
 
-  if (!nonEmpty(matchedAddress)) throw new Error('matched address unusable');
-  if (!nonEmpty(spec.name) || !nonEmpty(spec.publisherPage)) throw new Error('source unusable');
+  const results = kept.map((row) => classifyRecord(row, spec));
+  const overall = overallClass(results.map((r) => r.overall));
+  // First in Feed order, so the same record is chosen on every run.
+  const pick = results.find((r) => r.overall === overall);
+  if (pick === undefined) throw new Error('no record carries the overall class');
 
-  // The three raw values come from one row so they can never disagree.
-  const raw = (field: string): unknown => (pick[field] === undefined ? null : pick[field]);
-
+  // All three parts come from one record so they can never disagree.
   return {
     state: 'answer',
     matchedAddress,
     class: overall,
-    wholeLineRaw: raw(spec.wholeLineField),
-    utilitySideRaw: raw(spec.utilitySideField),
-    homeSideRaw: raw(spec.homeSideField),
+    wholeLine: pick.wholeLine,
+    utilitySide: pick.utilitySide,
+    homeSide: pick.homeSide,
     recordCount: kept.length,
     sourceName: spec.name,
     sourceUrl: spec.publisherPage,

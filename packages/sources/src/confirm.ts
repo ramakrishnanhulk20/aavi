@@ -1,13 +1,13 @@
 import type { HomeKey } from './address.js';
-import { classify, SEVERITY_ORDER } from './classify.js';
+import { classifyRecord, SEVERITY_ORDER } from './classify.js';
 import type { FeedRow } from './feed.js';
 import { geocode } from './geocode.js';
 import type { Deps, SourceSpec } from './types.js';
 
 export interface Confirmed {
   kept: FeedRow[];
-  // Only the whole-line raw value of each row the Geocoder could not pin to one address.
-  unconfirmed: unknown[];
+  // The rows the Geocoder could not pin to one address.
+  unconfirmed: FeedRow[];
 }
 
 const POOL_SIZE = 5;
@@ -75,7 +75,7 @@ export async function confirmCandidates(
   if (failed) return 'failed';
   return {
     kept: rows.filter((_, index) => keep[index]),
-    unconfirmed: rows.filter((_, index) => unsure[index]).map((row) => row[spec.wholeLineField]),
+    unconfirmed: rows.filter((_, index) => unsure[index]),
   };
 }
 
@@ -83,8 +83,8 @@ export async function confirmCandidates(
 // together. Hiding it would let a possible lead line pass as a lesser class (C1, C7).
 export function unconfirmedIsMoreSevere(spec: SourceSpec, result: Confirmed): boolean {
   if (result.unconfirmed.length === 0 || result.kept.length === 0) return false;
-  const rank = (raw: unknown): number => SEVERITY_ORDER.indexOf(classify(raw, spec));
-  const worstKept = Math.min(...result.kept.map((row) => rank(row[spec.wholeLineField])));
+  const rank = (row: FeedRow): number => SEVERITY_ORDER.indexOf(classifyRecord(row, spec).overall);
+  const worstKept = Math.min(...result.kept.map(rank));
   const worstUnconfirmed = Math.min(...result.unconfirmed.map(rank));
   return worstUnconfirmed < worstKept;
 }

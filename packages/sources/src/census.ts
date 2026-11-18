@@ -62,7 +62,7 @@ export async function census(spec: SourceSpec, deps: Deps = {}): Promise<Census>
   const counts = Object.fromEntries(SEVERITY_ORDER.map((key) => [key, 0])) as Record<Class, number>;
   let total = 0;
   for (const [raw, n] of merged) {
-    counts[classify(raw, spec)] += n;
+    counts[classify(raw, spec.wholeLine.classMap)] += n;
     total += n;
   }
   for (const key of SEVERITY_ORDER) {

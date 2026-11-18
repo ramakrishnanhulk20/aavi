@@ -4,17 +4,18 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { lookup } from '../src/lookup.js';
 import { detroitSpec } from '../src/spec.js';
-import { classify } from '../src/classify.js';
+import { classifyRecord, overallClass } from '../src/classify.js';
+import { buildAnswer } from '../src/answer.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, rawValue } from './helpers/generators.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { geocoderMatch, houseNumber, word, rawValue, sourceSpec, feedRow } from './helpers/generators.js';
+import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
 const MARKER = 'nonkept-marker';
 
 // Raw values drawn from the live vocabulary and from arbitrary junk, never holding a marker.
 const raw = fc.oneof(
-  fc.constantFrom(...Object.keys(spec.classMap)),
+  fc.constantFrom(...Object.keys(spec.wholeLine.classMap)),
   rawValue.filter((v) => typeof v !== 'string' || !v.includes(MARKER)),
 );
 
@@ -45,9 +46,9 @@ describe('lookup Answer', () => {
           const attrs = rows.map((r) => ({
             attributes: {
               [spec.addressField]: r.address,
-              [spec.wholeLineField]: r.kept ? r.triple.whole : r.marker,
-              [spec.utilitySideField]: r.kept ? r.triple.utility : r.marker,
-              [spec.homeSideField]: r.kept ? r.triple.home : r.marker,
+              [spec.wholeLine.field]: r.kept ? r.triple.whole : r.marker,
+              [spec.utilitySide!.field]: r.kept ? r.triple.utility : r.marker,
+              [spec.homeSide!.field]: r.kept ? r.triple.home : r.marker,
             },
           }));
           const other = {
@@ -69,8 +70,8 @@ describe('lookup Answer', () => {
 
           expect(Object.keys(result).sort()).toEqual(
             [
-              'asOf', 'class', 'homeSideRaw', 'matchedAddress', 'recordCount',
-              'sourceName', 'sourceUrl', 'state', 'utilitySideRaw', 'wholeLineRaw',
+              'asOf', 'class', 'homeSide', 'matchedAddress', 'recordCount',
+              'sourceName', 'sourceUrl', 'state', 'utilitySide', 'wholeLine',
             ].sort(),
           );
           expect(result.matchedAddress).toBe(visitor.matchedAddress);
@@ -81,13 +82,16 @@ describe('lookup Answer', () => {
           expect(result.class).toBeDefined();
 
           const keptRows = rows.filter((r) => r.kept);
-          const fromOneRow = keptRows.some(
-            (r) =>
-              Object.is(result.wholeLineRaw, r.triple.whole) &&
-              Object.is(result.utilitySideRaw, r.triple.utility) &&
-              Object.is(result.homeSideRaw, r.triple.home) &&
-              classify(r.triple.whole, spec) === result.class,
-          );
+          const fromOneRow = keptRows.some((r) => {
+            const expected = classifyRecord({ [spec.wholeLine.field]: r.triple.whole, [spec.utilitySide!.field]: r.triple.utility, [spec.homeSide!.field]: r.triple.home }, spec);
+            return (
+              expected.overall === result.class &&
+              Object.is(result.wholeLine.raw, expected.wholeLine.raw) &&
+              result.wholeLine.class === expected.wholeLine.class &&
+              JSON.stringify(result.utilitySide) === JSON.stringify(expected.utilitySide) &&
+              JSON.stringify(result.homeSide) === JSON.stringify(expected.homeSide)
+            );
+          });
           expect(fromOneRow).toBe(true);
 
           const text = JSON.stringify(result);
@@ -96,6 +100,65 @@ describe('lookup Answer', () => {
         },
       ),
       { numRuns: RUNS },
+    );
+  });
+
+  // Feature: classifier, Property 10: The Answer carries the parts of one chosen row
+  // **Validates: Requirements 6.1, 7.1, 7.2, 7.3, 7.4, 7.5, 7.7, 11.7**
+  it('Property 10: the Answer carries the parts of the first row with the most severe overall', () => {
+    const cases = sourceSpec.chain((s) =>
+      fc.record({
+        spec: fc.constant(s),
+        rows: fc.array(feedRow(s), { minLength: 1, maxLength: 20 }),
+        matched: word.map((w) => `${w} MATCHED`),
+      }),
+    );
+    fc.assert(
+      fc.property(cases, ({ spec: s, rows, matched }) => {
+        const answer = buildAnswer(s, matched, rows);
+        const results = rows.map((r) => classifyRecord(r, s));
+        const overall = overallClass(results.map((r) => r.overall));
+        const index = results.findIndex((r) => r.overall === overall);
+        const chosen = results[index]!;
+        const row = rows[index]!;
+
+        expect(Object.keys(answer).sort()).toEqual(
+          [
+            'state', 'matchedAddress', 'class', 'wholeLine', 'utilitySide', 'homeSide',
+            'recordCount', 'sourceName', 'sourceUrl', 'asOf',
+          ].sort(),
+        );
+        expect(answer.state).toBe('answer');
+        expect(answer.matchedAddress).toBe(matched);
+        expect(answer.class).toBe(overall);
+        expect(answer.recordCount).toBe(rows.length);
+        expect(answer.sourceName).toBe(s.name);
+        expect(answer.sourceUrl).toBe(s.publisherPage);
+        expect(answer.asOf).toBe('date not published');
+        expect(answer.wholeLine).toEqual(chosen.wholeLine);
+        expect(answer.utilitySide).toEqual(chosen.utilitySide);
+        expect(answer.homeSide).toEqual(chosen.homeSide);
+
+        // Raw values are the chosen row's own values, with null kept as null.
+        expect(Object.is(answer.wholeLine.raw, row[s.wholeLine.field])).toBe(true);
+        if (s.utilitySide) {
+          expect(answer.utilitySide).not.toBe('not-published');
+          if (answer.utilitySide !== 'not-published') {
+            expect(Object.is(answer.utilitySide.raw, row[s.utilitySide.field])).toBe(true);
+          }
+        } else {
+          expect(answer.utilitySide).toBe('not-published');
+        }
+        if (s.homeSide) {
+          expect(answer.homeSide).not.toBe('not-published');
+          if (answer.homeSide !== 'not-published') {
+            expect(Object.is(answer.homeSide.raw, row[s.homeSide.field])).toBe(true);
+          }
+        } else {
+          expect(answer.homeSide).toBe('not-published');
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
     );
   });
 });

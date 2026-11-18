@@ -1,5 +1,11 @@
 export type Class = 'lead' | 'galvanized-requiring-replacement' | 'unknown' | 'non-lead';
 
+// One published field and the map from its whole trimmed value to a class. Values not in the map read unknown (C1).
+export interface Part {
+  field: string;
+  classMap: Readonly<Record<string, Class>>;
+}
+
 export interface SourceSpec {
   key: string;
   name: string;
@@ -8,12 +14,11 @@ export interface SourceSpec {
   endpoint: string;
   locality: { city: string; state: string };
   addressField: string;
-  wholeLineField: string;
-  utilitySideField: string;
-  homeSideField: string;
   excludeField: string;
   excludeValue: string;
-  classMap: Readonly<Record<string, Class>>;
+  wholeLine: Part;
+  utilitySide?: Part;
+  homeSide?: Part;
 }
 
 export type NonAnswerState =
@@ -28,14 +33,29 @@ export interface NonAnswer {
   readonly state: NonAnswerState;
 }
 
+// raw is the Feed JSON value untouched. A null stays null.
+export interface PartResult {
+  raw: unknown;
+  class: Class;
+}
+
+// 'not-published' means the city's spec declares no such side, which is different from an unknown value.
+export type SideResult = PartResult | 'not-published';
+
+export interface RecordResult {
+  overall: Class;
+  wholeLine: PartResult;
+  utilitySide: SideResult;
+  homeSide: SideResult;
+}
+
 export interface Answer {
   state: 'answer';
   matchedAddress: string;
   class: Class;
-  // Feed JSON values passed through untouched. A null stays null.
-  wholeLineRaw: unknown;
-  utilitySideRaw: unknown;
-  homeSideRaw: unknown;
+  wholeLine: PartResult;
+  utilitySide: SideResult;
+  homeSide: SideResult;
   recordCount: number;
   sourceName: string;
   sourceUrl: string;

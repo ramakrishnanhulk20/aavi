@@ -35,6 +35,27 @@ function censusRoute(count: unknown = countReply): Route {
   return (url) => ({ json: isCountOnly(url) ? count : censusReply });
 }
 
+function scriptsOf(url: URL): Record<string, string> {
+  return JSON.parse(readFileSync(url, 'utf8')).scripts;
+}
+
+describe('package scripts', () => {
+  const packageScripts = scriptsOf(new URL('../package.json', import.meta.url));
+  const rootScripts = scriptsOf(new URL('../../../package.json', import.meta.url));
+
+  it('defines crosscheck in the package and at the repo root', () => {
+    expect(packageScripts.crosscheck).toBe('node dist/scripts/crosscheck.js');
+    expect(rootScripts.crosscheck).toBe('npm run crosscheck -w @aavi/sources');
+  });
+
+  it('keeps the census, lookup and sample scripts in both files', () => {
+    for (const name of ['census', 'lookup', 'sample']) {
+      expect(packageScripts[name]).toBe(`node dist/scripts/${name}.js`);
+      expect(rootScripts[name]).toContain(`npm run ${name} -w @aavi/sources`);
+    }
+  });
+});
+
 describe('census script', () => {
   it('prints the census JSON and the yes line when the totals match', async () => {
     const fake = createFakeFetch(censusRoute());
