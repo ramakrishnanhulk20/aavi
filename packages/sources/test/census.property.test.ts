@@ -4,10 +4,10 @@ import { describe, it, expect, vi } from 'vitest';
 import fc from 'fast-check';
 import { census, CensusError } from '../src/census.js';
 import { classify } from '../src/classify.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
-import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 // The package.json on disk is real and valid, so the only way to reach a bad version
 // value is to replace what packageVersion returns. Unset, it reads the real file.
@@ -27,7 +27,14 @@ vi.mock('../src/version.js', async (importOriginal) => {
   };
 });
 
-const keys = Object.keys(detroitSpec.wholeLine.classMap);
+// A function, so the narrowed type also reaches feedWith below.
+function detroitWholeLine(): NonNullable<typeof detroitSpec.wholeLine> {
+  if (!detroitSpec.wholeLine) throw new Error('the Detroit spec must declare a whole-line class');
+  return detroitSpec.wholeLine;
+}
+const wholeLine = detroitWholeLine();
+
+const keys = Object.keys(wholeLine.classMap);
 const CLASSES = ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -52,22 +59,22 @@ const groups = fc.array(fc.record({ value: rawValue, n: fc.nat() }), { maxLength
 
 function feedWith(list: { value: string | null; n: number }[]) {
   const features = list.map(({ value, n }) => ({
-    attributes: { [detroitSpec.wholeLine.field]: value, n },
+    attributes: { [wholeLine.field]: value, n },
   }));
   return createFakeFetch(() => ({ json: { features } }));
 }
 
 describe('census whole-line only', () => {
-  it('Property 13: The census counts the whole-line value only', async () => {
-    // Feature: classifier, Property 13: The census counts the whole-line value only
-    // **Validates: Requirements 6.8, 13.6**
+  it('Property 18: Whole-line census counts add up', async () => {
+    // Feature: source-shapes, Property 18: Whole-line census counts add up
+    // **Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5, 8.7, 8.8, 8.9, 12.10**
     await fc.assert(
       fc.asyncProperty(groups, async (list) => {
         const fake = feedWith(list);
         const result = await census(detroitSpec, { fetch: fake.fetch });
 
         expect(Object.keys(result).sort()).toEqual(
-          ['counts', 'rawCounts', 'source', 'takenAt', 'total', 'version'],
+          ['basis', 'counts', 'rawCounts', 'source', 'takenAt', 'total', 'version'],
         );
 
         const perClass: Record<string, number> = {
@@ -78,12 +85,18 @@ describe('census whole-line only', () => {
         };
         let sum = 0;
         for (const { value, n } of list) {
-          perClass[classify(value, detroitSpec.wholeLine.classMap)] += n;
+          perClass[classify(value, wholeLine.classMap)] += n;
           sum += n;
         }
         expect(result.counts).toEqual(perClass);
         expect(Object.values(result.counts).reduce((a, b) => a + b, 0)).toBe(result.total);
         expect(result.total).toBe(sum);
+        expect(Object.values(result.rawCounts).reduce((a, b) => a + b, 0)).toBe(result.total);
+        expect(result.basis).toBe('city class');
+        expect(result.version).toBe(packageJsonVersion);
+        for (const { value } of list) {
+          expect(Object.hasOwn(result.rawCounts, value === null ? '' : value)).toBe(true);
+        }
       }),
       { numRuns: RUNS_HEAVY },
     );
@@ -100,7 +113,7 @@ describe('census arithmetic', () => {
         const result = await census(detroitSpec, { fetch: fake.fetch, now: () => when });
 
         expect(Object.keys(result).sort()).toEqual(
-          ['counts', 'rawCounts', 'source', 'takenAt', 'total', 'version'],
+          ['basis', 'counts', 'rawCounts', 'source', 'takenAt', 'total', 'version'],
         );
 
         const expected = new Map<string, number>();
@@ -127,7 +140,7 @@ describe('census arithmetic', () => {
           unknown: 0,
           'non-lead': 0,
         };
-        for (const [key, n] of expected) perClass[classify(key, detroitSpec.wholeLine.classMap)] += n;
+        for (const [key, n] of expected) perClass[classify(key, wholeLine.classMap)] += n;
         expect(result.counts).toEqual(perClass);
         expect(Object.values(result.counts).reduce((a, b) => a + b, 0)).toBe(result.total);
 
@@ -136,15 +149,15 @@ describe('census arithmetic', () => {
         expect(result.takenAt).toMatch(ISO_UTC);
         expect(result.takenAt).toBe(when.toISOString());
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
   it('Property 14: census version equals the package.json version', async () => {
     const fake = feedWith([]);
     const result = await census(detroitSpec, { fetch: fake.fetch });
+    expect(packageJsonVersion).toBe('0.3.0');
     expect(result.version).toBe(packageJsonVersion);
-    expect(result.version).toBe('0.2.0');
     expect(result.total).toBe(0);
   });
 });
@@ -160,13 +173,13 @@ const badCount = fc.oneof(
 // A group whose count is bad. The second form leaves `n` out of the attributes altogether.
 const badGroup = fc.oneof(
   fc.record({ value: rawValue, n: badCount }).map(({ value, n }) => ({
-    attributes: { [detroitSpec.wholeLine.field]: value, n },
+    attributes: { [wholeLine.field]: value, n },
   })),
-  rawValue.map((value) => ({ attributes: { [detroitSpec.wholeLine.field]: value } })),
+  rawValue.map((value) => ({ attributes: { [wholeLine.field]: value } })),
 );
 
 const goodFeature = goodGroup.map(({ value, n }) => ({
-  attributes: { [detroitSpec.wholeLine.field]: value, n },
+  attributes: { [wholeLine.field]: value, n },
 }));
 
 const badCountReply = fc
@@ -193,7 +206,7 @@ describe('bad census replies', () => {
         expect(out.error).toBeInstanceOf(CensusError);
         expect((out.error as CensusError).kind).toBe('bad-count');
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -223,7 +236,7 @@ describe('bad census replies', () => {
         expect(out.error).toBeInstanceOf(CensusError);
         expect((out.error as CensusError).kind).toBe(kind);
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -250,7 +263,7 @@ describe('bad census replies', () => {
           expect((out.error as CensusError).kind).toBe('no-version');
           expect(fake.calls()).toBe(0);
         }),
-        { numRuns: RUNS },
+        { numRuns: RUNS_HEAVY },
       );
     } finally {
       versionOverride.active = false;

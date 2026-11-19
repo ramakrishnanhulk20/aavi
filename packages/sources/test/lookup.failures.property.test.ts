@@ -80,9 +80,9 @@ vi.mock('../src/answer.js', async (original) => {
 });
 
 import { lookup } from '../src/lookup.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { createFakeFetch, type Fault, type Scripted } from './helpers/fakeFetch.js';
-import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
@@ -227,7 +227,7 @@ describe('lookup failures', () => {
           expect(startedAfterFailure).toBe(0);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -257,7 +257,7 @@ describe('lookup failures', () => {
           inject.at = null;
         }
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -297,6 +297,66 @@ describe('lookup failures', () => {
           }
         },
       ),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  // Feature: source-shapes, Property 22: A failure is a non-answer with no class
+  // **Validates: Requirements 6.4, 6.5, 6.7, 6.8, 7.6, 12.13, 13.5**
+  it('Property 22: a failed layer read keeps the answer with asOf set to date unavailable', async () => {
+    vi.useFakeTimers();
+    const layerSpec = { ...spec, asOf: { kind: 'layer-edit' as const } };
+    const layerPath = new URL(layerSpec.endpoint).pathname;
+    const editMs = Date.UTC(2024, 4, 17, 12);
+
+    async function runLayer(layer: Scripted) {
+      const fake = createFakeFetch((url): Scripted | undefined => {
+        if (url.host === GEOCODER_HOST) {
+          const asked = url.searchParams.get('address') ?? '';
+          return { json: asked === typed ? geocodeReply : candidateReply };
+        }
+        if (url.host === FEED_HOST) return url.pathname === layerPath ? layer : { json: feedWithRows(1) };
+        return undefined;
+      });
+      const result = await settle(lookup(layerSpec, typed, { fetch: fake.fetch }));
+      const layerReads = fake.urls.filter((u) => new URL(u).pathname === layerPath).length;
+      return { result, layerReads };
+    }
+
+    const good = await runLayer({ json: { editingInfo: { dataLastEditDate: editMs } } });
+    expect(good.result).toMatchObject({ state: 'answer', asOf: { date: '2024-05-17', basis: 'layer last edited' } });
+    expect(good.layerReads).toBe(1);
+
+    const layerFaults: Kind[] = faultKinds.filter((k) => k !== 'bad-shape');
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom<Kind>(...layerFaults, 'feed-error-object'), async (kind) => {
+        const { result, layerReads } = await runLayer(failure(kind, 'feed'));
+        expect(layerReads).toBe(1);
+        expect(result).toEqual({ ...(good.result as object), asOf: 'date unavailable' });
+        expect((result as { state: string }).state).toBe('answer');
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  // Feature: source-shapes, Property 22: A failure is a non-answer with no class
+  // **Validates: Requirements 6.4, 6.5, 6.7, 6.8, 7.6, 12.13, 13.5**
+  it('Property 22: a failure before the answer makes no layer read and carries only state', async () => {
+    vi.useFakeTimers();
+    const layerSpec = { ...spec, asOf: { kind: 'layer-edit' as const } };
+    const layerPath = new URL(layerSpec.endpoint).pathname;
+    await fc.assert(
+      fc.asyncProperty(fc.constantFrom<Kind>(...faultKinds), async (kind) => {
+        const fake = createFakeFetch((url): Scripted | undefined => {
+          if (url.host === GEOCODER_HOST) return { json: geocodeReply };
+          if (url.host === FEED_HOST) return url.pathname === layerPath ? { json: {} } : failure(kind, 'feed');
+          return undefined;
+        });
+        const result = await settle(lookup(layerSpec, typed, { fetch: fake.fetch }));
+        expect(result).toEqual({ state: 'source-unavailable' });
+        expect(Object.getOwnPropertyNames(result)).toEqual(['state']);
+        expect(fake.urls.filter((u) => new URL(u).pathname === layerPath)).toHaveLength(0);
+      }),
       { numRuns: RUNS_HEAVY },
     );
   });

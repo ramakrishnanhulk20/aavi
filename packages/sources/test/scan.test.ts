@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { specs } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 
 interface Scanned {
@@ -95,6 +96,37 @@ describe('static scans', () => {
     }
   });
 
+  it('scans asof.ts, parts.ts and specs.ts', () => {
+    for (const rel of ['src/asof.ts', 'src/parts.ts', 'src/specs.ts']) {
+      expect(SRC.map((f) => f.rel), rel).toContain(rel);
+    }
+  });
+
+  it('every file in sources/ is registered in src/specs.ts, and every entry has a file', () => {
+    const files = readdirSync(join(PACKAGE_FOLDER, 'sources'))
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => name.slice(0, -'.json'.length))
+      .sort();
+    expect(files.length).toBeGreaterThan(0);
+    expect([...specs.keys()].sort()).toEqual(files);
+  });
+
+  it('asof.ts never reads the clock', () => {
+    const file = SRC.find((f) => f.rel === 'src/asof.ts');
+    expect(file).toBeDefined();
+    const code = file?.code ?? '';
+    expect(code).not.toMatch(/\bDate\s*\.\s*now\b/);
+    expect(code).not.toMatch(/\bnew\s+Date\s*\(\s*\)/);
+    expect(code).not.toMatch(/\bdeps\s*\.\s*now\b|\bnow\s*\(\s*\)/);
+  });
+
+  it('only asof.ts makes a Date among the new files', () => {
+    for (const rel of ['src/parts.ts', 'src/specs.ts']) {
+      const file = SRC.find((f) => f.rel === rel);
+      expect(file?.code, rel).not.toMatch(/\bDate\b/);
+    }
+  });
+
   it('no second upper-casing helper in src or scripts', () => {
     expect(filesMatching(ALL, /\btoUpperCase\b|\btoLocaleUpperCase\b/)).toEqual([]);
   });
@@ -130,7 +162,7 @@ describe('static scans', () => {
     for (const f of outside) {
       for (const m of f.code.matchAll(/\bguardedJson\(\s*([^,)]*)/g)) {
         const arg = (m[1] as string).trim();
-        expect(/^`\$\{GEOCODER_URL\}|^url$/.test(arg), `${f.rel}: ${arg}`).toBe(true);
+        expect(/^`\$\{GEOCODER_URL\}|^`\$\{spec\.endpoint\}|^url$/.test(arg), `${f.rel}: ${arg}`).toBe(true);
       }
     }
     // Every `url` handed to the helper is built from spec.endpoint.
@@ -194,14 +226,14 @@ describe('static scans', () => {
     expect(filesMatching(SCRIPTS, /\bclassify\s*\(/)).toEqual([]);
   });
 
-  it('every numRuns in a property test is RUNS or RUNS_HEAVY', () => {
+  it('every numRuns in a property test is RUNS_HEAVY', () => {
     const offenders: string[] = [];
     for (const name of readdirSync(join(PACKAGE_FOLDER, 'test')).sort()) {
       if (!name.endsWith('.property.test.ts')) continue;
       const { code } = scan(readFileSync(join(PACKAGE_FOLDER, 'test', name), 'utf8'));
       for (const m of code.matchAll(/\bnumRuns\s*:\s*([^,}\n]*)/g)) {
         const value = (m[1] as string).trim();
-        if (value !== 'RUNS' && value !== 'RUNS_HEAVY') offenders.push(`test/${name}: numRuns: ${value}`);
+        if (value !== 'RUNS_HEAVY') offenders.push(`test/${name}: numRuns: ${value}`);
       }
     }
     expect(offenders).toEqual([]);

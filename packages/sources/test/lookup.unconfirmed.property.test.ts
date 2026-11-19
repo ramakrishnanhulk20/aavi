@@ -3,12 +3,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { detroitSpec, lookup } from '../src/index.js';
-import { classifyRecord, overallClass, SEVERITY_ORDER } from '../src/classify.js';
+import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
 import { unconfirmedIsMoreSevere } from '../src/confirm.js';
 import type { Class, Part } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
-import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type Kind = 'kept' | 'other' | 'null' | 'empty' | 'zero' | 'two';
 type Row = Record<string, unknown>;
@@ -26,9 +26,17 @@ const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const FEED_HOST = new URL(spec.endpoint).host;
 const UNCONFIRMED: readonly Kind[] = ['null', 'empty', 'zero', 'two'];
 
+// Detroit publishes each side as one raise-only part.
 const sideParts = (): [Part, Part] => {
-  if (!spec.utilitySide || !spec.homeSide) throw new Error('the Detroit spec declares both sides');
-  return [spec.utilitySide, spec.homeSide];
+  const utility = spec.utilitySide?.raiseOnly?.[0];
+  const home = spec.homeSide?.raiseOnly?.[0];
+  if (!utility || !home) throw new Error('the Detroit spec declares both sides');
+  return [utility, home];
+};
+
+const wholePart = (): Part => {
+  if (!spec.wholeLine) throw new Error('the Detroit spec declares a whole-line part');
+  return spec.wholeLine;
 };
 
 // A class with no key in the part's map is written as an unlisted marker, which reads unknown.
@@ -42,14 +50,22 @@ const rowFor = (plan: RowPlan, index: number): Row => {
   // Kept rows share one marker so dropping other rows does not change a kept row's text.
   const tag = plan.kind === 'kept' ? 'MARK-kept' : `MARK-${index}`;
   return {
-    [spec.wholeLine.field]: rawFor(spec.wholeLine, plan.whole, plan.pick, `${tag}-whole`),
+    [wholePart().field]: rawFor(wholePart(), plan.whole, plan.pick, `${tag}-whole`),
     [utility.field]: rawFor(utility, plan.utility, plan.pick, `${tag}-utility`),
     [home.field]: rawFor(home, plan.home, plan.pick, `${tag}-home`),
   };
 };
 
 const rank = (cls: Class): number => SEVERITY_ORDER.indexOf(cls);
-const overallOf = (plan: RowPlan): Class => overallClass([plan.whole, plan.utility, plan.home]);
+// The whole-line class is the base. A side can only raise it: lead always, galvanized only over unknown.
+const overallOf = (plan: RowPlan): Class => {
+  const sides = [plan.utility, plan.home];
+  if (plan.whole === 'lead' || sides.includes('lead')) return 'lead';
+  if (plan.whole === 'unknown' && sides.includes('galvanized-requiring-replacement')) {
+    return 'galvanized-requiring-replacement';
+  }
+  return plan.whole;
+};
 
 const anyClass = fc.constantFrom<Class>(...SEVERITY_ORDER);
 const pickIndex = fc.nat({ max: 20 });
@@ -146,7 +162,7 @@ describe('lookup with unconfirmed candidates', () => {
           });
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -185,7 +201,7 @@ describe('lookup with unconfirmed candidates', () => {
         pickIndex,
         fc.boolean(),
         async (visitor, typed, kind, whole, utility, pick, unconfirmedFirst) => {
-          const homePb = spec.homeSide?.classMap['PB'];
+          const homePb = spec.homeSide?.raiseOnly?.[0]?.classMap['PB'];
           expect(homePb).toBe('lead');
           // pick 0 selects the first lead key, which is PB in the Detroit map.
           const blocked: RowPlan = { kind, whole, utility, home: 'lead', pick: 0 };
@@ -197,7 +213,7 @@ describe('lookup with unconfirmed candidates', () => {
             pick,
           };
           const rows = unconfirmedFirst ? [blocked, confirmed] : [confirmed, blocked];
-          expect((rowFor(blocked, 0)[spec.homeSide!.field])).toBe('PB');
+          expect(rowFor(blocked, 0)[sideParts()[1].field]).toBe('PB');
 
           const result = await run(visitor, typed, rows);
           expect(result).toEqual({ state: 'could-not-confirm-unique-match' });

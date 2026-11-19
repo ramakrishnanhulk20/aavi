@@ -3,26 +3,41 @@ import type { HomeKey } from './address.js';
 import { quoteLiteral } from './quote.js';
 import type { SourceSpec } from './types.js';
 
+// The quoted literal always starts and ends with one quote, so the text between them is the escaped value.
+function inner(quoted: string): string {
+  return quoted.slice(1, -1);
+}
+
+function exclusionFor(field: string, quotedValue: string): string {
+  return `(${field} IS NULL OR ${field} <> ${quotedValue})`;
+}
+
 // Built only from the Geocoder's parts and the spec, never from the typed text,
 // so the filter can only narrow the candidates (the exact match is decided later).
 // Returns null when quoting refuses a value: no clause exists, so no query runs.
 export function buildCandidateWhere(spec: SourceSpec, key: HomeKey): string | null {
-  const quotedKey = quoteLiteral(asciiUpper(`${key.houseNumber} ${key.streetPart}`));
-  const quotedExclude = quoteLiteral(spec.excludeValue);
-  if (quotedKey === null || quotedExclude === null) return null;
+  const number = quoteLiteral(asciiUpper(key.houseNumber));
+  const street = quoteLiteral(asciiUpper(key.streetPart));
+  if (number === null || street === null) return null;
 
-  // The one wildcard is added here, after quoting accepted the value. The quoted
-  // literal always ends in a single closing quote, so dropping it and writing
-  // "%'" puts the % last inside the literal. quoteLiteral never adds a wildcard.
-  const likePattern = quotedKey.slice(0, -1) + "%'";
+  let quotedExclude: string | null = null;
+  if (spec.exclude !== undefined) {
+    quotedExclude = quoteLiteral(spec.exclude.value);
+    if (quotedExclude === null) return null;
+  }
 
-  return (
-    `UPPER(${spec.addressField}) LIKE ${likePattern}` +
-    ` AND (${spec.excludeField} IS NULL OR ${spec.excludeField} <> ${quotedExclude})`
-  );
+  // Every % is written here, after quoteLiteral accepted the text. quoteLiteral refuses % and _.
+  const middle = spec.addressPattern === 'spaced' ? ' %' : ' ';
+  const pattern = `'${inner(number)}${middle}${inner(street)}%'`;
+  const base = `UPPER(${spec.addressField}) LIKE ${pattern}`;
+
+  if (spec.exclude === undefined || quotedExclude === null) return base;
+  return `${base} AND ${exclusionFor(spec.exclude.field, quotedExclude)}`;
 }
 
+// Always true when the spec declares no exclusion. Null only when quoting refuses the value.
 export function buildExclusionClause(spec: SourceSpec): string | null {
-  const quoted = quoteLiteral(spec.excludeValue);
-  return quoted === null ? null : `(${spec.excludeField} IS NULL OR ${spec.excludeField} <> ${quoted})`;
+  if (spec.exclude === undefined) return '1=1';
+  const quoted = quoteLiteral(spec.exclude.value);
+  return quoted === null ? null : exclusionFor(spec.exclude.field, quoted);
 }

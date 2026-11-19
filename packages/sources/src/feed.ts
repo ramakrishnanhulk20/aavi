@@ -1,11 +1,15 @@
 import { guardedJson } from './net.js';
 import type { FailReason } from './net.js';
+import { declaredParts } from './parts.js';
 import type { Deps, SourceSpec } from './types.js';
 import { buildExclusionClause } from './where.js';
 
 // ArcGIS dialect constant, verified for the Detroit layer. Rows are ordered by it so
 // "the first candidate in Feed order" is the same row on every run.
 export const OBJECT_ID_FIELD = 'OBJECTID';
+
+// A grouped reply with more groups than this is treated as cut short (C21).
+export const MAX_GROUPS = 1000;
 
 // A reply with the wrong shape is not a Feed error object, so it gets its own reason.
 export type FeedFailReason = FailReason | 'bad-shape';
@@ -20,6 +24,7 @@ export type FeedOutcome =
 
 export type GroupOutcome =
   | { kind: 'groups'; groups: { value: unknown; n: unknown }[] }
+  | { kind: 'truncated' }
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
@@ -32,6 +37,11 @@ export type CountOutcome =
 export type AddressOutcome =
   | { kind: 'address'; address: string | null }
   | { kind: 'none' }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+export type LayerDateOutcome =
+  | { kind: 'value'; value: unknown }
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
@@ -61,10 +71,13 @@ function attributesOf(features: unknown): Record<string, unknown>[] | null {
   return out;
 }
 
+function partFields(spec: SourceSpec): string[] {
+  return [...new Set(declaredParts(spec).map((d) => d.part.field))];
+}
+
 function candidateFields(spec: SourceSpec): string {
-  const names = [spec.addressField, spec.wholeLine.field];
-  if (spec.utilitySide !== undefined) names.push(spec.utilitySide.field);
-  if (spec.homeSide !== undefined) names.push(spec.homeSide.field);
+  const names = [spec.addressField, ...partFields(spec)];
+  if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
   return [...new Set(names)].join(',');
 }
 
@@ -113,6 +126,7 @@ type GroupedReply =
   | { kind: 'failed'; reason: FeedFailReason };
 
 // One statistics query: a count of OBJECTID per distinct combination of the given fields.
+// No resultRecordCount is sent, because it would cap the groups without saying so.
 async function groupedStatistics(spec: SourceSpec, fields: string[], deps: Deps): Promise<GroupedReply> {
   const url = queryUrl(spec, {
     f: 'json',
@@ -131,25 +145,24 @@ async function groupedStatistics(spec: SourceSpec, fields: string[], deps: Deps)
 
   const rows = attributesOf(body.features);
   if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
-  return { kind: 'rows', rows, truncated: body.exceededTransferLimit === true };
+  return { kind: 'rows', rows, truncated: body.exceededTransferLimit === true || rows.length > MAX_GROUPS };
 }
 
 export async function queryGroupedCounts(spec: SourceSpec, deps: Deps = {}): Promise<GroupOutcome> {
-  const reply = await groupedStatistics(spec, [spec.wholeLine.field], deps);
+  const field = spec.wholeLine?.field;
+  if (field === undefined) return { kind: 'error' };
+  const reply = await groupedStatistics(spec, [field], deps);
   if (reply.kind !== 'rows') return reply;
+  if (reply.truncated) return { kind: 'truncated' };
   return {
     kind: 'groups',
-    groups: reply.rows.map((attributes) => ({ value: attributes[spec.wholeLine.field], n: attributes.n })),
+    groups: reply.rows.map((attributes) => ({ value: attributes[field], n: attributes.n })),
   };
 }
 
 // Groups by every declared Part field. A group list the server cut short would give wrong totals (C21).
-export async function queryGroupedParts(spec: SourceSpec, deps: Deps = {}): Promise<PartGroupOutcome> {
-  const names = [spec.wholeLine.field];
-  if (spec.utilitySide !== undefined) names.push(spec.utilitySide.field);
-  if (spec.homeSide !== undefined) names.push(spec.homeSide.field);
-  const fields = [...new Set(names)];
-
+export async function queryPartGroups(spec: SourceSpec, deps: Deps = {}): Promise<PartGroupOutcome> {
+  const fields = partFields(spec);
   const reply = await groupedStatistics(spec, fields, deps);
   if (reply.kind !== 'rows') return reply;
   if (reply.truncated) return { kind: 'truncated' };
@@ -177,6 +190,17 @@ export async function queryCount(spec: SourceSpec, where?: string, deps: Deps = 
   const count = body.count;
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return { kind: 'bad-count' };
   return { kind: 'count', count };
+}
+
+// A body without editingInfo gives an undefined value, which the caller reads as no date.
+export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Promise<LayerDateOutcome> {
+  const result = await guardedJson(`${spec.endpoint}?f=json`, deps);
+  if (!result.ok) return { kind: 'failed', reason: result.reason };
+  const body = result.value;
+  if (!isObject(body)) return { kind: 'value', value: undefined };
+  if (hasErrorObject(body)) return { kind: 'error' };
+  const info = body.editingInfo;
+  return { kind: 'value', value: isObject(info) ? info.dataLastEditDate : undefined };
 }
 
 // The sample reads one address by position. exceededTransferLimit is ignored on purpose:

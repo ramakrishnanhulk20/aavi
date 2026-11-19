@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { quoteLiteral } from '../src/quote.js';
 import { buildCandidateWhere } from '../src/where.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 
 const houseNumber = fc.integer({ min: 1, max: 99999 }).map(String);
 

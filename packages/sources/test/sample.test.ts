@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { formatSummary, runSample, SAMPLE_STATES } from '../src/sample.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 
 const spec = detroitSpec;
@@ -49,7 +49,9 @@ describe('sample row requests', () => {
       (u) => u.href.startsWith(spec.endpoint) && u.searchParams.get('returnCountOnly') !== 'true',
     );
     expect(rowUrls).toHaveLength(3);
-    const exclusion = `(${spec.excludeField} IS NULL OR ${spec.excludeField} <> '${spec.excludeValue}')`;
+    if (!spec.exclude) throw new Error('the Detroit spec must declare an exclusion');
+    const { field, value } = spec.exclude;
+    const exclusion = `(${field} IS NULL OR ${field} <> '${value}')`;
     for (const u of rowUrls) {
       expect(u.searchParams.get('outFields')).toBe('PROPERTYADDRESS');
       expect(u.searchParams.get('orderByFields')).toBe('OBJECTID');

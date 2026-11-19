@@ -1,8 +1,9 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { classifyRecord, detroitSpec, SEVERITY_ORDER } from '../src/index.js';
-import { queryGroupedParts } from '../src/feed.js';
-import type { Deps, SideResult, SourceSpec } from '../src/types.js';
+import { classifyRecord, specFor, SEVERITY_ORDER } from '../src/index.js';
+import type { Class, ClassifiedRecord, SourceSpec } from '../src/index.js';
+import { queryPartGroups } from '../src/feed.js';
+import type { Deps } from '../src/types.js';
 
 export interface Io {
   out: (line: string) => void;
@@ -14,7 +15,8 @@ export type CrosscheckFailureKind =
   | 'bad-json'
   | 'transport-limit'
   | 'bad-count'
-  | 'too-many-groups';
+  | 'too-many-groups'
+  | 'unknown-source';
 
 export interface Summary {
   lines: string[];
@@ -22,6 +24,8 @@ export interface Summary {
   more: number;
   equal: number;
   less: number;
+  hasWholeLine: boolean;
+  byClass: Record<Class, number>;
 }
 
 const MAX_GROUPS = 1000;
@@ -35,8 +39,14 @@ function printable(raw: unknown): string {
   return asciiOnly(JSON.stringify(raw));
 }
 
-function printableSide(side: SideResult): string {
-  return side === 'not-published' ? side : printable(side.raw);
+function printableParts(record: ClassifiedRecord): string[] {
+  const out: string[] = [];
+  if (record.wholeLine !== 'not-published') out.push(printable(record.wholeLine.raw));
+  for (const side of [record.utilitySide, record.homeSide]) {
+    if (side === 'not-published') continue;
+    for (const part of side.parts) out.push(printable(part.raw));
+  }
+  return out;
 }
 
 // Every group is checked before any line is built, so a bad reply prints nothing from it.
@@ -63,47 +73,56 @@ export function summarizeGroups(
   let more = 0;
   let equal = 0;
   let less = 0;
+  const byClass = Object.fromEntries(SEVERITY_ORDER.map((c) => [c, 0])) as Record<Class, number>;
+  const hasWholeLine = spec.wholeLine !== undefined;
   for (const group of groups) {
     const record = classifier(group.values, spec);
-    const cityRank = SEVERITY_ORDER.indexOf(record.wholeLine.class);
-    const overallRank = SEVERITY_ORDER.indexOf(record.overall);
     const n = group.n as number;
-    if (overallRank < cityRank) more += n;
-    else if (overallRank === cityRank) equal += n;
-    else less += n;
+    byClass[record.overall] += n;
+    if (record.wholeLine !== 'not-published') {
+      const cityRank = SEVERITY_ORDER.indexOf(record.wholeLine.class);
+      const overallRank = SEVERITY_ORDER.indexOf(record.overall);
+      if (overallRank < cityRank) more += n;
+      else if (overallRank === cityRank) equal += n;
+      else less += n;
+    }
     lines.push(
       [
         'group',
-        printable(record.wholeLine.raw),
-        printableSide(record.utilitySide),
-        printableSide(record.homeSide),
+        ...printableParts(record),
         record.overall,
         String(n),
       ].join('\t'),
     );
   }
-  return { lines, total, more, equal, less };
+  return { lines, total, more, equal, less, hasWholeLine, byClass };
 }
 
 // Prints only a failure kind. Any text from the Feed could carry an address.
-export async function main(_argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
+export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
   const fail = (kind: CrosscheckFailureKind): number => {
     io.err(`error: ${kind}`);
     return 1;
   };
   try {
-    const outcome = await queryGroupedParts(detroitSpec, deps);
+    const spec = specFor(argv[0] ?? 'detroit');
+    if (spec === undefined) return fail('unknown-source');
+    const outcome = await queryPartGroups(spec, deps);
     if (outcome.kind === 'error') return fail('feed-error');
     if (outcome.kind === 'truncated') return fail('too-many-groups');
     if (outcome.kind === 'failed') {
       return fail(outcome.reason === 'bad-json' || outcome.reason === 'bad-shape' ? 'bad-json' : 'transport-limit');
     }
 
-    const summary = summarizeGroups(outcome.groups, detroitSpec);
+    const summary = summarizeGroups(outcome.groups, spec);
     if (typeof summary === 'string') return fail(summary);
 
     for (const line of summary.lines) io.out(line);
     io.out(`rows total ${summary.total}`);
+    if (!summary.hasWholeLine) {
+      for (const cls of SEVERITY_ORDER) io.out(`rows ${cls} ${summary.byClass[cls]}`);
+      return 0;
+    }
     io.out(`rows more-severe ${summary.more}`);
     io.out(`rows equal ${summary.equal}`);
     io.out(`rows less-severe ${summary.less}`);

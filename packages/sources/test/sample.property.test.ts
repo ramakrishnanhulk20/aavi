@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { parseCount, selectIndices, SAMPLE_STATES } from '../src/sample.js';
 import { main } from '../scripts/sample.js';
 import { createFakeFetch, type Fault } from './helpers/fakeFetch.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 // Small seeded generator (mulberry32) so the same seed always gives the same draws.
 function seededRandomInt(seed: number): (maxExclusive: number) => number {
@@ -40,7 +40,7 @@ describe('sample index selection', () => {
           expect(selectIndices(N, k, seededRandomInt(seed))).toEqual(result);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });
@@ -72,7 +72,7 @@ describe('sample count argument', () => {
           expect(result).toBeNull();
         }
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });
@@ -152,7 +152,7 @@ describe('sample output privacy', () => {
           }
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });

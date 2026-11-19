@@ -10,7 +10,7 @@ docs/security           the public threat model
 
 The Crew App lives in its own repo, `aavi-watch`. It installs a packed copy of `packages/sources`, so both always run the same normalizer and classifier.
 
-City specs are data that reviewed code reads. Adding a city means adding one JSON file and its test fixtures, and touching nothing else.
+City specs are data that reviewed code reads. Adding a city means adding its JSON file, its test fixtures, and one import line plus one entry in `src/specs.ts`. The scan test fails if a file in `sources/` is missing from that registry.
 
 Test files open with a short comment saying what the file does not cover.
 

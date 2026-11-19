@@ -4,29 +4,37 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { summarizeGroups, type Summary } from '../scripts/crosscheck.js';
 import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
+import { declaredParts } from '../src/parts.js';
+import type { SourceSpec } from '../src/types.js';
+import { sourceSpec } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const keysOf = (map: Record<string, unknown>): string[] => Object.keys(map);
 
-// Mostly listed keys, so every class shows up, with some unlisted text and nulls.
+// Mostly listed keys so every class shows up, with unlisted text (any characters) and nulls.
 const valueFor = (map: Record<string, unknown>): fc.Arbitrary<string | null> =>
   fc.oneof(
-    { weight: 6, arbitrary: fc.constantFrom(...keysOf(map)) },
-    { weight: 1, arbitrary: fc.string({ maxLength: 12 }) },
+    ...(keysOf(map).length > 0 ? [{ weight: 6, arbitrary: fc.constantFrom(...keysOf(map)) }] : []),
+    { weight: 2, arbitrary: fc.string({ unit: 'binary', maxLength: 12 }) },
     { weight: 1, arbitrary: fc.constant(null) },
   );
 
-const group = fc.record({
-  values: fc.record({
-    [detroitSpec.wholeLine.field]: valueFor(detroitSpec.wholeLine.classMap),
-    [detroitSpec.utilitySide?.field ?? 'PUBLICMATERIAL']: valueFor(detroitSpec.utilitySide?.classMap ?? {}),
-    [detroitSpec.homeSide?.field ?? 'PRIVATEMATERIAL']: valueFor(detroitSpec.homeSide?.classMap ?? {}),
-  }),
-  n: fc.integer({ min: 0, max: 1_000_000 }),
-});
+const groupsFor = (spec: SourceSpec) =>
+  fc.array(
+    fc.record({
+      values: fc
+        .tuple(...declaredParts(spec).map((d) => valueFor(d.part.classMap)))
+        .map((vals) => Object.fromEntries(declaredParts(spec).map((d, i) => [d.part.field, vals[i]]))),
+      n: fc.integer({ min: 0, max: 1_000_000 }),
+    }),
+    { minLength: 0, maxLength: 40 },
+  );
 
-const groups = fc.array(group, { minLength: 0, maxLength: 1000 });
+const specAndGroups = (hasWhole: boolean) =>
+  sourceSpec
+    .filter((spec) => (spec.wholeLine !== undefined) === hasWhole)
+    .chain((spec) => groupsFor(spec).map((list) => ({ spec, list })));
 
 function asSummary(result: Summary | string): Summary {
   if (typeof result === 'string') throw new Error(`expected a summary, got ${result}`);
@@ -34,41 +42,58 @@ function asSummary(result: Summary | string): Summary {
 }
 
 describe('crosscheck totals and group lines', () => {
+  // Feature: source-shapes, Property 21: Crosscheck totals add up and the rule is never milder
   /**
-   * Property 16: Crosscheck totals add up and every group has one line
-   * **Validates: Requirements 10.3, 10.4, 10.5, 10.12, 10.13**
+   * **Validates: Requirements 10.3, 10.4, 10.5, 10.9**
    */
-  it('has one line per group in order and totals that add up with no less-severe rows', () => {
+  it('adds up the three row totals and finds no less-severe row when a whole-line class is declared', () => {
     fc.assert(
-      fc.property(groups, (list) => {
-        const summary = asSummary(summarizeGroups(list, detroitSpec));
-
-        expect(summary.lines).toHaveLength(list.length);
-        summary.lines.forEach((line, i) => {
-          const fields = line.split('\t');
-          const expected = classifyRecord(list[i]?.values, detroitSpec);
-          expect(fields[0]).toBe('group');
-          expect(fields).toHaveLength(6);
-          expect(fields[4]).toBe(expected.overall);
-          expect(SEVERITY_ORDER).toContain(fields[4]);
-          expect(fields[5]).toBe(String(list[i]?.n));
-        });
-
+      fc.property(specAndGroups(true), ({ spec, list }) => {
+        const summary = asSummary(summarizeGroups(list, spec));
         const sum = list.reduce((acc, g) => acc + g.n, 0);
+        expect(summary.hasWholeLine).toBe(true);
         expect(summary.total).toBe(sum);
         expect(summary.more + summary.equal + summary.less).toBe(summary.total);
         expect(summary.less).toBe(0);
+        expect(summary.lines).toHaveLength(list.length);
       }),
       { numRuns: RUNS_HEAVY },
     );
   });
 
-  it('gives four totals of 0 and no group lines for an empty list', () => {
+  // Feature: source-shapes, Property 21: Crosscheck totals add up and the rule is never milder
+  /**
+   * **Validates: Requirements 10.3, 10.4, 10.5, 10.9**
+   */
+  it('adds up the per-class totals and prints only printable ASCII when no whole-line class is declared', () => {
+    fc.assert(
+      fc.property(specAndGroups(false), ({ spec, list }) => {
+        const summary = asSummary(summarizeGroups(list, spec));
+        const sum = list.reduce((acc, g) => acc + g.n, 0);
+        expect(summary.hasWholeLine).toBe(false);
+        expect(summary.total).toBe(sum);
+        expect(SEVERITY_ORDER.reduce((acc, c) => acc + summary.byClass[c], 0)).toBe(summary.total);
+        expect(summary.lines).toHaveLength(list.length);
+        const width = declaredParts(spec).length + 3;
+        summary.lines.forEach((line, i) => {
+          expect(line).toMatch(/^[\t\u0020-\u007e]*$/);
+          const fields = line.split('\t');
+          const expected = classifyRecord(list[i]?.values, spec);
+          expect(fields[0]).toBe('group');
+          expect(fields[fields.length - 2]).toBe(expected.overall);
+          expect(fields[fields.length - 1]).toBe(String(list[i]?.n));
+          expect(fields.length).toBeGreaterThanOrEqual(width);
+        });
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('gives totals of 0 and no group lines for an empty list', () => {
     const summary = asSummary(summarizeGroups([], detroitSpec));
-    expect(summary).toEqual({ lines: [], total: 0, more: 0, equal: 0, less: 0 });
+    expect(summary).toMatchObject({ lines: [], total: 0, more: 0, equal: 0, less: 0 });
   });
 });
-
 // The bad-reply property below does not cover the escaping of good values or the privacy of good output.
 import { afterEach, vi } from 'vitest';
 import { main } from '../scripts/crosscheck.js';
@@ -90,9 +115,9 @@ interface BadReply {
   kind: FailureKind;
 }
 
-const WHOLE_FIELD = detroitSpec.wholeLine.field;
-const UTILITY_FIELD = detroitSpec.utilitySide?.field ?? 'PUBLICMATERIAL';
-const HOME_FIELD = detroitSpec.homeSide?.field ?? 'PRIVATEMATERIAL';
+const WHOLE_FIELD = (detroitSpec.wholeLine?.field ?? 'FEDERALCLASSIFICATION');
+const UTILITY_FIELD = 'PUBLICMATERIAL';
+const HOME_FIELD = 'PRIVATEMATERIAL';
 const FIELD_NAMES = [WHOLE_FIELD, UTILITY_FIELD, HOME_FIELD];
 
 type Attributes = Record<string, unknown>;

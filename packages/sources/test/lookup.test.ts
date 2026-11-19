@@ -22,7 +22,7 @@ vi.mock('../src/classify.js', async (importOriginal) => {
   return {
     ...real,
     classifyRecord: (row: any, spec: any) => {
-      if (row?.[spec.wholeLine.field] === 'THROW-IN-CLASSIFY') throw new TypeError('forced');
+      if (row?.[spec.wholeLine!.field] === 'THROW-IN-CLASSIFY') throw new TypeError('forced');
       return real.classifyRecord(row, spec);
     },
   };
@@ -160,8 +160,8 @@ describe('lookup with recorded fixtures', () => {
     // reply is changed in memory, so the worse record cannot be ruled out.
     function setup(changeLeadReply: (reply: any) => void) {
       const rows = structuredClone(feedCandidates.features.slice(0, 2));
-      rows[0].attributes[spec.wholeLine.field] = 'Non-Lead';
-      rows[1].attributes[spec.wholeLine.field] = 'Lead';
+      rows[0].attributes[spec.wholeLine!.field] = 'Non-Lead';
+      rows[1].attributes[spec.wholeLine!.field] = 'Lead';
       const geocoder = recordedGeocoderReplies();
       const leadReply = structuredClone(candidateGeocodes[1]);
       changeLeadReply(leadReply);
@@ -193,7 +193,7 @@ describe('lookup with recorded fixtures', () => {
   describe('a failure inside classification', () => {
     function twoRows(markIndex: number, emptyReplyIndex?: number) {
       const rows = structuredClone(feedCandidates.features.slice(0, 2));
-      rows[markIndex].attributes[spec.wholeLine.field] = THROW_MARK;
+      rows[markIndex].attributes[spec.wholeLine!.field] = THROW_MARK;
       const geocoder = recordedGeocoderReplies();
       if (emptyReplyIndex !== undefined) {
         const reply = structuredClone(candidateGeocodes[emptyReplyIndex]);
@@ -267,7 +267,7 @@ describe('lookup requests', () => {
     const where = buildCandidateWhere(spec, home!);
     expect(where).toBe(
       `UPPER(${spec.addressField}) LIKE '${home!.houseNumber} ${home!.streetPart}%'` +
-        ` AND (${spec.excludeField} IS NULL OR ${spec.excludeField} <> '${spec.excludeValue}')`,
+        ` AND (${spec.exclude!.field} IS NULL OR ${spec.exclude!.field} <> '${spec.exclude!.value}')`,
     );
 
     const [feedUrl] = feedUrls(fake.urls);
@@ -296,9 +296,15 @@ describe('lookup requests', () => {
     const firstRow = feedCandidates.features[0].attributes;
     expect(first).toMatchObject({
       state: 'answer',
-      wholeLine: { raw: firstRow[spec.wholeLine.field], class: 'unknown' },
-      utilitySide: { raw: firstRow[spec.utilitySide!.field], class: 'unknown' },
-      homeSide: { raw: firstRow[spec.homeSide!.field], class: 'unknown' },
+      wholeLine: { raw: firstRow[spec.wholeLine!.field], class: 'unknown' },
+      utilitySide: {
+        class: 'unknown',
+        parts: [{ raw: firstRow[spec.utilitySide!.raiseOnly![0]!.field], role: 'raise-only' }],
+      },
+      homeSide: {
+        class: 'unknown',
+        parts: [{ raw: firstRow[spec.homeSide!.raiseOnly![0]!.field], role: 'raise-only' }],
+      },
     });
   });
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { census, CensusError } from '../src/census.js';
 import { queryCount } from '../src/feed.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 
@@ -79,8 +79,42 @@ describe('census from recorded fixtures', () => {
     const fake = createFakeFetch(() => ({ json: censusReply }));
     const result = await census(detroitSpec, { fetch: fake.fetch });
     const onDisk = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) as { version: string };
+    expect(onDisk.version).toBe('0.3.0');
     expect(result.version).toBe(onDisk.version);
-    expect(result.version).toBe('0.2.0');
+  });
+});
+
+describe('census with a cut-short whole-line list', () => {
+  const groupFeature = (i: number) => ({ attributes: { FEDERALCLASSIFICATION: 'Value ' + i, n: 1 } });
+
+  it('gives too-many-groups and no counts when exceededTransferLimit is true', async () => {
+    const fake = createFakeFetch(() => ({ json: { features: [groupFeature(1)], exceededTransferLimit: true } }));
+    const error = await census(detroitSpec, { fetch: fake.fetch }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+    expect((error as CensusError).message).toBe('too-many-groups');
+  });
+
+  it('gives too-many-groups and no counts for more than 1000 groups', async () => {
+    const features = Array.from({ length: 1001 }, (_, i) => groupFeature(i));
+    const fake = createFakeFetch(() => ({ json: { features } }));
+    const error = await census(detroitSpec, { fetch: fake.fetch }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+    expect((error as CensusError).message).toBe('too-many-groups');
+  });
+
+  it('accepts exactly 1000 groups', async () => {
+    const features = Array.from({ length: 1000 }, (_, i) => groupFeature(i));
+    const fake = createFakeFetch(() => ({ json: { features } }));
+    const result = await census(detroitSpec, { fetch: fake.fetch });
+    expect(result.total).toBe(1000);
   });
 });
 

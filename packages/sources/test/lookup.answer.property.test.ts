@@ -3,19 +3,24 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { lookup } from '../src/lookup.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { classifyRecord, overallClass } from '../src/classify.js';
 import { buildAnswer } from '../src/answer.js';
+import { asOfFromEpoch } from '../src/asof.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, rawValue, sourceSpec, feedRow } from './helpers/generators.js';
-import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
 const MARKER = 'nonkept-marker';
 
+const wholeField = spec.wholeLine!.field;
+const utilityField = spec.utilitySide!.raiseOnly![0]!.field;
+const homeField = spec.homeSide!.raiseOnly![0]!.field;
+
 // Raw values drawn from the live vocabulary and from arbitrary junk, never holding a marker.
 const raw = fc.oneof(
-  fc.constantFrom(...Object.keys(spec.wholeLine.classMap)),
+  fc.constantFrom(...Object.keys(spec.wholeLine!.classMap)),
   rawValue.filter((v) => typeof v !== 'string' || !v.includes(MARKER)),
 );
 
@@ -46,9 +51,9 @@ describe('lookup Answer', () => {
           const attrs = rows.map((r) => ({
             attributes: {
               [spec.addressField]: r.address,
-              [spec.wholeLine.field]: r.kept ? r.triple.whole : r.marker,
-              [spec.utilitySide!.field]: r.kept ? r.triple.utility : r.marker,
-              [spec.homeSide!.field]: r.kept ? r.triple.home : r.marker,
+              [wholeField]: r.kept ? r.triple.whole : r.marker,
+              [utilityField]: r.kept ? r.triple.utility : r.marker,
+              [homeField]: r.kept ? r.triple.home : r.marker,
             },
           }));
           const other = {
@@ -70,7 +75,7 @@ describe('lookup Answer', () => {
 
           expect(Object.keys(result).sort()).toEqual(
             [
-              'asOf', 'class', 'homeSide', 'matchedAddress', 'recordCount',
+              'asOf', 'base', 'class', 'homeSide', 'matchedAddress', 'recordCount',
               'sourceName', 'sourceUrl', 'state', 'utilitySide', 'wholeLine',
             ].sort(),
           );
@@ -83,11 +88,11 @@ describe('lookup Answer', () => {
 
           const keptRows = rows.filter((r) => r.kept);
           const fromOneRow = keptRows.some((r) => {
-            const expected = classifyRecord({ [spec.wholeLine.field]: r.triple.whole, [spec.utilitySide!.field]: r.triple.utility, [spec.homeSide!.field]: r.triple.home }, spec);
+            const expected = classifyRecord({ [wholeField]: r.triple.whole, [utilityField]: r.triple.utility, [homeField]: r.triple.home }, spec);
             return (
               expected.overall === result.class &&
-              Object.is(result.wholeLine.raw, expected.wholeLine.raw) &&
-              result.wholeLine.class === expected.wholeLine.class &&
+              expected.base === result.base &&
+              JSON.stringify(result.wholeLine) === JSON.stringify(expected.wholeLine) &&
               JSON.stringify(result.utilitySide) === JSON.stringify(expected.utilitySide) &&
               JSON.stringify(result.homeSide) === JSON.stringify(expected.homeSide)
             );
@@ -99,7 +104,7 @@ describe('lookup Answer', () => {
           for (const r of rows.filter((x) => !x.kept)) expect(text).not.toContain(r.address);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -124,7 +129,7 @@ describe('lookup Answer', () => {
 
         expect(Object.keys(answer).sort()).toEqual(
           [
-            'state', 'matchedAddress', 'class', 'wholeLine', 'utilitySide', 'homeSide',
+            'state', 'matchedAddress', 'class', 'base', 'wholeLine', 'utilitySide', 'homeSide',
             'recordCount', 'sourceName', 'sourceUrl', 'asOf',
           ].sort(),
         );
@@ -134,28 +139,31 @@ describe('lookup Answer', () => {
         expect(answer.recordCount).toBe(rows.length);
         expect(answer.sourceName).toBe(s.name);
         expect(answer.sourceUrl).toBe(s.publisherPage);
-        expect(answer.asOf).toBe('date not published');
+        expect(answer.base).toBe(chosen.base);
+        // layer-edit gives the placeholder that lookup replaces. row-field reads the chosen row only.
+        if (s.asOf.kind === 'none') expect(answer.asOf).toBe('date not published');
+        else if (s.asOf.kind === 'layer-edit') expect(answer.asOf).toBe('date unavailable');
+        else expect(answer.asOf).toEqual(asOfFromEpoch(row[s.asOf.field], 'record date'));
         expect(answer.wholeLine).toEqual(chosen.wholeLine);
         expect(answer.utilitySide).toEqual(chosen.utilitySide);
         expect(answer.homeSide).toEqual(chosen.homeSide);
 
         // Raw values are the chosen row's own values, with null kept as null.
-        expect(Object.is(answer.wholeLine.raw, row[s.wholeLine.field])).toBe(true);
-        if (s.utilitySide) {
-          expect(answer.utilitySide).not.toBe('not-published');
-          if (answer.utilitySide !== 'not-published') {
-            expect(Object.is(answer.utilitySide.raw, row[s.utilitySide.field])).toBe(true);
-          }
+        const rawsOf = (side: typeof answer.utilitySide): unknown[] =>
+          side === 'not-published' ? [] : side.parts.map((p) => p.raw);
+        const fieldsOf = (side: typeof s.utilitySide): string[] =>
+          side === undefined ? [] : [...(side.official ? [side.official.field] : []), ...(side.raiseOnly ?? []).map((p) => p.field)];
+        if (answer.wholeLine !== 'not-published') {
+          expect(Object.is(answer.wholeLine.raw, row[s.wholeLine!.field])).toBe(true);
         } else {
-          expect(answer.utilitySide).toBe('not-published');
+          expect(s.wholeLine).toBeUndefined();
         }
-        if (s.homeSide) {
-          expect(answer.homeSide).not.toBe('not-published');
-          if (answer.homeSide !== 'not-published') {
-            expect(Object.is(answer.homeSide.raw, row[s.homeSide.field])).toBe(true);
-          }
-        } else {
-          expect(answer.homeSide).toBe('not-published');
+        for (const [side, declared] of [[answer.utilitySide, s.utilitySide], [answer.homeSide, s.homeSide]] as const) {
+          const fields = fieldsOf(declared);
+          expect(side === 'not-published').toBe(fields.length === 0);
+          const got = rawsOf(side);
+          expect(got).toHaveLength(fields.length);
+          fields.forEach((f, i) => expect(Object.is(got[i], row[f])).toBe(true));
         }
       }),
       { numRuns: RUNS_HEAVY },

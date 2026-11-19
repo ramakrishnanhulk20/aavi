@@ -9,8 +9,14 @@
     "state": "MI"
   },
   "addressField": "PROPERTYADDRESS",
-  "excludeField": "SERVICETYPE",
-  "excludeValue": "Fire Line",
+  "addressPattern": "prefix",
+  "exclude": {
+    "field": "SERVICETYPE",
+    "value": "Fire Line"
+  },
+  "asOf": {
+    "kind": "none"
+  },
   "wholeLine": {
     "field": "FEDERALCLASSIFICATION",
     "classMap": {
@@ -21,35 +27,43 @@
     }
   },
   "utilitySide": {
-    "field": "PUBLICMATERIAL",
-    "classMap": {
-      "PB": "lead",
-      "GI": "galvanized-requiring-replacement",
-      "COP": "non-lead",
-      "Copper": "non-lead",
-      "CI": "non-lead",
-      "DI": "non-lead",
-      "PVC": "non-lead",
-      "PE": "non-lead",
-      "HDPE": "non-lead",
-      "AC": "non-lead",
-      "BS": "non-lead"
-    }
+    "raiseOnly": [
+      {
+        "field": "PUBLICMATERIAL",
+        "classMap": {
+          "PB": "lead",
+          "GI": "galvanized-requiring-replacement",
+          "COP": "non-lead",
+          "Copper": "non-lead",
+          "CI": "non-lead",
+          "DI": "non-lead",
+          "PVC": "non-lead",
+          "PE": "non-lead",
+          "HDPE": "non-lead",
+          "AC": "non-lead",
+          "BS": "non-lead"
+        }
+      }
+    ]
   },
   "homeSide": {
-    "field": "PRIVATEMATERIAL",
-    "classMap": {
-      "PB": "lead",
-      "GI": "galvanized-requiring-replacement",
-      "COP": "non-lead",
-      "Copper": "non-lead",
-      "CI": "non-lead",
-      "DI": "non-lead",
-      "PVC": "non-lead",
-      "PE": "non-lead",
-      "HDPE": "non-lead",
-      "AC": "non-lead",
-      "BS": "non-lead"
-    }
+    "raiseOnly": [
+      {
+        "field": "PRIVATEMATERIAL",
+        "classMap": {
+          "PB": "lead",
+          "GI": "galvanized-requiring-replacement",
+          "COP": "non-lead",
+          "Copper": "non-lead",
+          "CI": "non-lead",
+          "DI": "non-lead",
+          "PVC": "non-lead",
+          "PE": "non-lead",
+          "HDPE": "non-lead",
+          "AC": "non-lead",
+          "BS": "non-lead"
+        }
+      }
+    ]
   }
 }

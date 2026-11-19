@@ -1,11 +1,92 @@
-// Does not cover classifyRecord, overallClass, lookup or census use of the classifier.
+// Does not cover overallClass, lookup or census use of the classifier.
 // The property tests in classify.property.test.ts cover generated inputs.
 import { describe, expect, it } from 'vitest';
-import { classify } from '../src/classify.js';
-import { detroitSpec } from '../src/spec.js';
+import { classify, classifyRecord } from '../src/classify.js';
+import { detroitSpec } from '../src/specs.js';
 
-const map = detroitSpec.wholeLine.classMap;
+const map = detroitSpec.wholeLine?.classMap ?? {};
 const keys = Object.keys(map);
+
+describe('classifyRecord examples', () => {
+  it('returns the five fields with raw values untouched', () => {
+    const row = {
+      FEDERALCLASSIFICATION: 'Lead Status Unknown',
+      PUBLICMATERIAL: 'COP',
+      PRIVATEMATERIAL: null,
+    };
+    const result = classifyRecord(row, detroitSpec);
+    expect(Object.keys(result).sort()).toEqual(['base', 'homeSide', 'overall', 'utilitySide', 'wholeLine']);
+    expect(result.base).toBe('unknown');
+    expect(result.overall).toBe('unknown');
+    expect(result.wholeLine).toEqual({
+      field: 'FEDERALCLASSIFICATION',
+      role: 'official',
+      raw: 'Lead Status Unknown',
+      class: 'unknown',
+    });
+    expect(result.homeSide).toEqual({
+      class: 'unknown',
+      parts: [{ field: 'PRIVATEMATERIAL', role: 'raise-only', raw: null, class: 'unknown' }],
+    });
+  });
+
+  it('lets a raise-only lead make the answer lead while base stays put', () => {
+    const result = classifyRecord(
+      { FEDERALCLASSIFICATION: 'Non-Lead', PUBLICMATERIAL: 'PB', PRIVATEMATERIAL: 'COP' },
+      detroitSpec,
+    );
+    expect(result.base).toBe('non-lead');
+    expect(result.overall).toBe('lead');
+  });
+
+  it('gives null for a property the row does not have, and ignores inherited ones', () => {
+    const result = classifyRecord({ FEDERALCLASSIFICATION: 'Non-Lead' }, detroitSpec);
+    expect(result.homeSide).toMatchObject({ parts: [{ field: 'PRIVATEMATERIAL', raw: null }] });
+    const inherited = Object.create({ FEDERALCLASSIFICATION: 'Lead' }) as object;
+    expect(classifyRecord(inherited, detroitSpec).wholeLine).toMatchObject({ raw: null, class: 'unknown' });
+  });
+
+  it('marks an undeclared side as not-published', () => {
+    const spec = { wholeLine: detroitSpec.wholeLine };
+    const result = classifyRecord({ FEDERALCLASSIFICATION: 'Lead' }, spec);
+    expect(result.utilitySide).toBe('not-published');
+    expect(result.homeSide).toBe('not-published');
+  });
+
+  it('throws one fixed error for any row that is not a plain object', () => {
+    const messages = new Set<string>();
+    for (const row of [null, undefined, 'Lead', 7, true, [], [{}]]) {
+      try {
+        classifyRecord(row, detroitSpec);
+        expect.unreachable();
+      } catch (error) {
+        messages.add((error as Error).message);
+      }
+    }
+    expect(messages.size).toBe(1);
+  });
+
+  it('throws when there is no official part, or a side official is missing without a whole line', () => {
+    expect(() => classifyRecord({}, {})).toThrow();
+    const part = { field: 'A', classMap: { x: 'lead' as const } };
+    expect(() => classifyRecord({ A: 'x' }, { utilitySide: { official: part } })).toThrow();
+  });
+});
+
+describe('whole-number reading', () => {
+  const numeric = { '2': 'lead', '0': 'non-lead' } as const;
+
+  it('reads a whole number by its decimal text', () => {
+    expect(classify(2, numeric)).toBe('lead');
+    expect(classify(0, numeric)).toBe('non-lead');
+  });
+
+  it('gives unknown for fractions, NaN, infinities, negative zero, booleans and "2.0"', () => {
+    for (const value of [2.5, NaN, Infinity, -Infinity, -0, true, '2.0']) {
+      expect(classify(value, numeric)).toBe('unknown');
+    }
+  });
+});
 
 describe('classify examples', () => {
   it('maps each listed key to its class', () => {

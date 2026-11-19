@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { splitMatched } from '../src/address.js';
 import type { GeocoderMatch } from '../src/types.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const word = fc.stringMatching(/^[A-Za-z0-9]{1,12}$/);
 const component = fc.oneof(fc.constant(undefined), fc.constant(''), word);
@@ -52,7 +52,7 @@ describe('street-part join', () => {
           expect(key!.zip).toBe(zipValue);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -70,7 +70,7 @@ describe('street-part join', () => {
           expect(splitMatched(match)).toBeNull();
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });

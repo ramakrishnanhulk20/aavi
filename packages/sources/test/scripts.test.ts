@@ -7,7 +7,7 @@ import { main as censusMain } from '../scripts/census.js';
 import { main as lookupMain } from '../scripts/lookup.js';
 import { main as sampleMain } from '../scripts/sample.js';
 import { GEOCODER_URL } from '../src/geocode.js';
-import { detroitSpec } from '../src/spec.js';
+import { detroitSpec } from '../src/specs.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 
 const spec = detroitSpec;

@@ -1,12 +1,13 @@
-// Does not cover record-level classes, lookup or census behaviour.
+// Does not cover which class a record gets (overall.property.test.ts), lookup or census behaviour.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { classify, SEVERITY_ORDER } from '../src/classify.js';
+import { classify, classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
 import type { Class } from '../src/types.js';
-import { detroitSpec } from '../src/spec.js';
-import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { detroitSpec } from '../src/specs.js';
+import { feedRow, sourceSpec } from './helpers/generators.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
-const bareMap = detroitSpec.wholeLine.classMap;
+const bareMap: Readonly<Record<string, Class>> = detroitSpec.wholeLine?.classMap ?? {};
 const keys = Object.keys(bareMap);
 const TRIM = new Set([' ', '\t', '\r', '\n']);
 
@@ -53,7 +54,7 @@ describe('Property 1: classifier returns unknown for anything that is not a list
       fc.property(unlistedInput, (value) => {
         expect(classify(value, bareMap)).toBe('unknown');
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -63,7 +64,7 @@ describe('Property 1: classifier returns unknown for anything that is not a list
       fc.property(fc.oneof(unlistedInput, fc.constantFrom(...keys), fc.anything()), (value) => {
         expect(SEVERITY_ORDER).toContain(classify(value, bareMap));
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -73,7 +74,7 @@ describe('Property 1: classifier returns unknown for anything that is not a list
       fc.property(fc.oneof(fc.anything(), fc.constantFrom(...keys)), (value) => {
         expect(classify(value, {})).toBe('unknown');
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });
@@ -88,14 +89,14 @@ describe('Property 2: whitespace around a listed key does not change its class',
         expect(classify(prefix + key + suffix, bareMap)).toBe(classify(key, bareMap));
         expect(classify(prefix + key + suffix, bareMap)).toBe(bareMap[key]);
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });
 
 function sideMap(name: 'utilitySide' | 'homeSide'): Readonly<Record<string, Class>> {
-  const part = detroitSpec[name];
-  if (!part) throw new Error(`Detroit spec has no ${name}`);
+  const part = detroitSpec[name]?.raiseOnly?.[0];
+  if (!part) throw new Error(`Detroit spec has no ${name} part`);
   return part.classMap;
 }
 
@@ -306,4 +307,89 @@ describe('Property 7: trimming removes only the four listed characters', () => {
       );
     });
   }
+});
+
+describe('Property 10: the classified record has one shape and keeps the city words', () => {
+  const specAndRow = sourceSpec.chain((spec) =>
+    feedRow(spec).map((row) => ({ spec, row })),
+  );
+
+  it('returns five fields, raw values untouched, parts in spec order, and leaves inputs alone', () => {
+    // Feature: source-shapes, Property 10: The classified record has one shape and keeps the city's words
+    // **Validates: Requirements 3.9, 3.10, 4.1, 4.2, 4.3, 4.4, 4.5, 4.9, 4.10, 4.11, 12.13**
+    fc.assert(
+      fc.property(specAndRow, ({ spec, row }) => {
+        const rowBefore = structuredClone(row);
+        const specBefore = structuredClone(spec);
+        const result = classifyRecord(row, spec);
+
+        expect(Object.keys(result).sort()).toEqual(['base', 'homeSide', 'overall', 'utilitySide', 'wholeLine']);
+
+        const rawOf = (field: string): unknown => (Object.hasOwn(row, field) ? row[field] : null);
+
+        if (spec.wholeLine) {
+          expect(result.wholeLine).toEqual({
+            field: spec.wholeLine.field,
+            role: 'official',
+            raw: rawOf(spec.wholeLine.field),
+            class: classify(rawOf(spec.wholeLine.field), spec.wholeLine.classMap),
+          });
+        } else {
+          expect(result.wholeLine).toBe('not-published');
+        }
+
+        for (const name of ['utilitySide', 'homeSide'] as const) {
+          const side = spec[name];
+          const got = result[name];
+          const declared = [
+            ...(side?.official ? [{ part: side.official, role: 'official' as const }] : []),
+            ...(side?.raiseOnly ?? []).map((part) => ({ part, role: 'raise-only' as const })),
+          ];
+          if (declared.length === 0) {
+            expect(got).toBe('not-published');
+            continue;
+          }
+          if (got === 'not-published') throw new Error('a declared side was reported as not published');
+          expect(got.parts).toEqual(
+            declared.map(({ part, role }) => ({
+              field: part.field,
+              role,
+              raw: rawOf(part.field),
+              class: classify(rawOf(part.field), part.classMap),
+            })),
+          );
+          if (side?.official) expect(got.parts[0]?.role).toBe('official');
+        }
+
+        expect(classifyRecord(row, spec)).toEqual(result);
+        expect(row).toEqual(rowBefore);
+        expect(spec).toEqual(specBefore);
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('throws the same error text for any row that is not a plain object', () => {
+    // **Validates: Requirements 4.10, 4.11**
+    const notRow: fc.Arbitrary<unknown> = fc.oneof(
+      fc.string(),
+      fc.double(),
+      fc.boolean(),
+      fc.constantFrom(null, undefined),
+      fc.array(fc.anything(), { maxLength: 4 }),
+    );
+    fc.assert(
+      fc.property(sourceSpec, notRow, (spec, row) => {
+        let message = '';
+        try {
+          classifyRecord(row, spec);
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message).not.toBe('');
+        expect(message).toBe('classifyRecord needs a row object');
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
 });

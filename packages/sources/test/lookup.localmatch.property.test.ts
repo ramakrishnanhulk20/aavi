@@ -6,7 +6,7 @@ import { detroitSpec, lookup } from '../src/index.js';
 import { runPool } from '../src/lookup.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type RowKind = 'equal' | 'case' | 'whitespace' | 'content' | 'zero' | 'two' | 'null' | 'empty';
 
@@ -20,6 +20,19 @@ const rowKind: fc.Arbitrary<RowKind> = fc.constantFrom(
 const spec = detroitSpec;
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const FEED_HOST = new URL(spec.endpoint).host;
+if (!spec.wholeLine) throw new Error('the Detroit spec must declare a whole-line class');
+const WHOLE_FIELD = spec.wholeLine.field;
+// Every side field the spec declares reads null, so only the whole-line value decides the class.
+const SIDE_FIELDS: readonly string[] = [spec.utilitySide, spec.homeSide].flatMap((side) => [
+  ...(side?.official ? [side.official.field] : []),
+  ...(side?.raiseOnly ?? []).map((p) => p.field),
+]);
+
+function feedAttributes(address: string | null): Record<string, unknown> {
+  const attributes: Record<string, unknown> = { [spec.addressField]: address, [WHOLE_FIELD]: 'Lead Status Unknown' };
+  for (const field of SIDE_FIELDS) attributes[field] = null;
+  return attributes;
+}
 
 function matchesFor(kind: RowKind, visitor: GeneratedMatch): GeneratedMatch[] {
   const withAddress = (matchedAddress: string): GeneratedMatch => ({ ...visitor, matchedAddress });
@@ -59,14 +72,7 @@ async function run(visitor: GeneratedMatch, typed: string, kinds: RowKind[]): Pr
       return { json: { result: { addressMatches: matchesFor(kind, visitor) } } };
     }
     if (url.host === FEED_HOST) {
-      const features = rowAddresses.map((address) => ({
-        attributes: {
-          [spec.addressField]: address,
-          [spec.wholeLine.field]: 'Lead Status Unknown',
-          [spec.utilitySide!.field]: null,
-          [spec.homeSide!.field]: null,
-        },
-      }));
+      const features = rowAddresses.map((address) => ({ attributes: feedAttributes(address) }));
       return { json: { features } };
     }
     return undefined;
@@ -115,7 +121,7 @@ describe('lookup local matching', () => {
           }
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -137,7 +143,7 @@ describe('lookup local matching', () => {
           if (result.state === 'answer') expect(result.recordCount).toBe(1);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -192,14 +198,7 @@ describe('candidate call concurrency', () => {
               return { latencyMs, json: { result: { addressMatches: [visitor] } } };
             }
             if (url.host === FEED_HOST) {
-              const features = rowAddresses.map((address) => ({
-                attributes: {
-                  [spec.addressField]: address,
-                  [spec.wholeLine.field]: 'Lead Status Unknown',
-                  [spec.utilitySide!.field]: null,
-                  [spec.homeSide!.field]: null,
-                },
-              }));
+              const features = rowAddresses.map((address) => ({ attributes: feedAttributes(address) }));
               return { json: { features } };
             }
             return undefined;
@@ -210,7 +209,7 @@ describe('candidate call concurrency', () => {
           expect(fake.peakInFlight()).toBeLessThanOrEqual(5);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -238,7 +237,7 @@ describe('candidate call concurrency', () => {
           expect(started).toBe(latencies.length);
         },
       ),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 });

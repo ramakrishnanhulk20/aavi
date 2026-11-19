@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { guardedFetch, MAX_REDIRECTS } from '../src/net.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
-import { RUNS } from './helpers/propertyConfig.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const HOST = 'feed.example.test';
 
@@ -71,7 +71,7 @@ describe('redirects', () => {
           expect(parsed.host).toBe(HOST);
         }
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 
@@ -101,7 +101,7 @@ describe('redirects', () => {
         expect(result).toEqual({ ok: false, reason: 'scheme' });
         expect(fake.calls()).toBe(0);
       }),
-      { numRuns: RUNS },
+      { numRuns: RUNS_HEAVY },
     );
   });
 

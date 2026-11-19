@@ -1,46 +1,40 @@
-// Does not cover network behaviour on a valid spec or how lookup uses one beyond refusing a bad one.
-// Does not cover how the classifier reads the Detroit maps.
+// Does not cover network use, how the classifier reads a valid spec, or the spec round trip.
+// Does not cover the Detroit class maps or the registry in src/specs.ts.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { classifyRecord } from '../src/classify.js';
-import { census, lookup } from '../src/index.js';
-import { SpecError, assertValidSpec, detroitSpec, parseSpec } from '../src/spec.js';
-import type { SourceSpec } from '../src/types.js';
+import { SpecError, assertValidSpec, parseSpec } from '../src/spec.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
-import { createFakeFetch } from './helpers/fakeFetch.js';
-import { CLASSES } from './helpers/generators.js';
-import { RUNS } from './helpers/propertyConfig.js';
 
 type Obj = Record<string, unknown>;
 
 const detroitText = readFileSync(join(PACKAGE_FOLDER, 'sources', 'detroit.json'), 'utf8');
 
-function mutated(change: (obj: Obj) => void): string {
-  const obj = JSON.parse(detroitText) as Obj;
-  change(obj);
-  return JSON.stringify(obj);
-}
+const map = (): Obj => ({ A: 'lead', B: 'non-lead' });
+const part = (field: string): Obj => ({ field, classMap: map() });
 
-function rejection(text: string): SpecError {
-  try {
-    parseSpec(text);
-  } catch (error) {
-    expect(error).toBeInstanceOf(SpecError);
-    return error as SpecError;
-  }
-  throw new Error('parseSpec accepted a spec it should reject');
-}
-
-/** A fresh Detroit spec object with one change applied, checked by assertValidSpec itself. */
-function detroitWith(change: (spec: Obj) => void): Obj {
+/** A whole-line spec: Detroit's file, with a second raise-only part on the utility side. */
+function wholeLineSpec(): Obj {
   const spec = JSON.parse(detroitText) as Obj;
-  change(spec);
+  (spec.utilitySide as { raiseOnly: Obj[] }).raiseOnly.push(part('POE_UTILITY'));
   return spec;
 }
 
-function thrownBy(spec: unknown): SpecError {
+/** A spec with no wholeLine: both sides have an official part and one raise-only part. */
+function sidesOnlySpec(): Obj {
+  const spec = JSON.parse(detroitText) as Obj;
+  delete spec.wholeLine;
+  spec.utilitySide = { official: part('UTIL_STATUS'), raiseOnly: [part('UTIL_MATERIAL')] };
+  spec.homeSide = { official: part('HOME_STATUS'), raiseOnly: [part('HOME_MATERIAL')] };
+  return spec;
+}
+
+function change(base: Obj, edit: (spec: Obj) => void): Obj {
+  edit(base);
+  return base;
+}
+
+function rejected(spec: unknown): SpecError {
   try {
     assertValidSpec(spec);
   } catch (error) {
@@ -50,477 +44,367 @@ function thrownBy(spec: unknown): SpecError {
   throw new Error('assertValidSpec accepted a spec it should reject');
 }
 
-function expectAccepted(spec: unknown): void {
-  expect(() => assertValidSpec(spec)).not.toThrow();
+/** Rejected, with the failing path as `field` and also inside the message. */
+function expectRejectedAt(spec: unknown, path: string): SpecError {
+  const error = rejected(spec);
+  expect(error.field).toBe(path);
+  expect(error.message).toContain(path);
+  return error;
 }
 
-const part = (spec: Obj, name: string): Obj => spec[name] as Obj;
-
-const SIDE_MAP = {
-  PB: 'lead',
-  GI: 'galvanized-requiring-replacement',
-  COP: 'non-lead',
-  Copper: 'non-lead',
-  CI: 'non-lead',
-  DI: 'non-lead',
-  PVC: 'non-lead',
-  PE: 'non-lead',
-  HDPE: 'non-lead',
-  AC: 'non-lead',
-  BS: 'non-lead',
-};
-
-describe('detroit.json', () => {
-  const parsed: unknown = JSON.parse(detroitText);
-
-  it('parses as a JSON object', () => {
-    expect(typeof parsed).toBe('object');
-    expect(parsed).not.toBeNull();
-    expect(Array.isArray(parsed)).toBe(false);
+describe('valid specs', () => {
+  it('accepts Detroit as shipped', () => {
+    expect(() => assertValidSpec(JSON.parse(detroitText))).not.toThrow();
+    expect(parseSpec(detroitText)).toStrictEqual(JSON.parse(detroitText));
   });
 
-  it('passes assertValidSpec without throwing', () => {
-    expectAccepted(parsed);
-    expectAccepted(detroitSpec);
+  it('accepts the helper specs the rejection tests start from', () => {
+    expect(() => assertValidSpec(wholeLineSpec())).not.toThrow();
+    expect(() => assertValidSpec(sidesOnlySpec())).not.toThrow();
   });
 
-  it('holds exactly the 12 listed top-level fields and none of the removed ones', () => {
-    expect(Object.keys(parsed as object).sort()).toEqual(
-      [
-        'key', 'name', 'publisherPage', 'dialect', 'endpoint', 'locality', 'addressField',
-        'excludeField', 'excludeValue', 'wholeLine', 'utilitySide', 'homeSide',
-      ].sort(),
-    );
-  });
-
-  it('2.1: wholeLine reads FEDERALCLASSIFICATION with exactly four entries', () => {
-    expect(detroitSpec.wholeLine.field).toBe('FEDERALCLASSIFICATION');
-    expect(detroitSpec.wholeLine.classMap).toStrictEqual({
-      Lead: 'lead',
-      Galvanized: 'galvanized-requiring-replacement',
-      'Lead Status Unknown': 'unknown',
-      'Non-Lead': 'non-lead',
-    });
-    expect(Object.keys(detroitSpec.wholeLine.classMap)).toHaveLength(4);
-  });
-
-  it('2.2: the sides read PUBLICMATERIAL and PRIVATEMATERIAL', () => {
-    expect(detroitSpec.utilitySide?.field).toBe('PUBLICMATERIAL');
-    expect(detroitSpec.homeSide?.field).toBe('PRIVATEMATERIAL');
-  });
-
-  it('2.3: each side holds exactly the 11 listed entries', () => {
-    for (const side of [detroitSpec.utilitySide, detroitSpec.homeSide]) {
-      expect(side?.classMap).toStrictEqual(SIDE_MAP);
-      expect(Object.keys(side?.classMap ?? {})).toHaveLength(11);
-    }
-  });
-
-  it('2.8: keeps the existing top-level values unchanged', () => {
-    const { wholeLine, utilitySide, homeSide, ...rest } = detroitSpec;
-    expect(wholeLine).toBeDefined();
-    expect(utilitySide).toBeDefined();
-    expect(homeSide).toBeDefined();
-    expect(rest).toStrictEqual({
-      key: 'detroit',
-      name: 'Detroit Water and Sewerage Department',
-      publisherPage: 'https://detroitmi.gov/LSLR',
-      dialect: 'arcgis',
-      endpoint:
-        'https://utility.arcgis.com/usrsvcs/servers/785ae3fe403c46e48434c9f3108f9c10/rest/services/Service_Lines_Public/FeatureServer/0',
-      locality: { city: 'Detroit', state: 'MI' },
-      addressField: 'PROPERTYADDRESS',
-      excludeField: 'SERVICETYPE',
-      excludeValue: 'Fire Line',
-    });
-  });
-
-  it('uses https for endpoint and publisherPage', () => {
-    for (const value of [detroitSpec.endpoint, detroitSpec.publisherPage]) {
-      expect(new URL(value).protocol).toBe('https:');
-    }
-  });
-
-  it('loads through detroitSpec to the same data', () => {
-    expect(detroitSpec).toStrictEqual(parsed);
-  });
-});
-
-describe('assertValidSpec checks', () => {
-  it('1.3: rejects a spec without wholeLine and names it', () => {
-    const error = thrownBy(detroitWith((s) => delete s.wholeLine));
-    expect(error.field).toBe('wholeLine');
-    expect(error.message).toContain('wholeLine');
-  });
-
-  it('1.3: accepts a spec with wholeLine and no sides', () => {
-    expectAccepted(
-      detroitWith((s) => {
-        delete s.utilitySide;
-        delete s.homeSide;
-      }),
-    );
-  });
-
-  it('1.4: rejects a Part field that is not a plain name and names the Part', () => {
-    const bad: unknown[] = ['', '1abc', 'has space', 'a-b', "x'y", 'a;b', 42, null, undefined, 'a'.repeat(2049)];
-    for (const value of bad) {
-      for (const name of ['wholeLine', 'utilitySide', 'homeSide']) {
-        const spec = detroitWith((s) => (part(s, name).field = value));
-        expect(thrownBy(spec).field).toBe(`${name}.field`);
-      }
-    }
-  });
-
-  it('1.4: accepts the shortest and longest allowed Part field', () => {
-    for (const field of ['A', `A${'b'.repeat(2047)}`, 'a_1']) {
-      expectAccepted(detroitWith((s) => (part(s, 'wholeLine').field = field)));
-    }
-  });
-
-  it('1.5: rejects a classMap that is not a plain object and names the Part', () => {
-    for (const value of [null, [], ['lead'], 'lead', 7, true, undefined]) {
-      const spec = detroitWith((s) => (part(s, 'homeSide').classMap = value));
-      expect(thrownBy(spec).field).toBe('homeSide.classMap');
-    }
-  });
-
-  it('1.5: accepts an empty classMap', () => {
-    expectAccepted(detroitWith((s) => (part(s, 'wholeLine').classMap = {})));
-  });
-
-  it('1.6: rejects a classMap value outside the four Classes and names the Part and key', () => {
-    for (const value of ['safe', 'Lead', 'LEAD', '', 'non-lead ', 3, null]) {
-      const spec = detroitWith((s) => ((part(s, 'utilitySide').classMap as Obj).PB = value));
-      const error = thrownBy(spec);
-      expect(error.field).toBe('utilitySide.classMap.PB');
-      expect(error.message).toContain('utilitySide.classMap.PB');
-    }
-  });
-
-  it('1.6: accepts each of the four Classes as a classMap value', () => {
-    for (const cls of CLASSES) {
-      expectAccepted(detroitWith((s) => ((part(s, 'wholeLine').classMap as Obj).Lead = cls)));
-    }
-  });
-
-  it('1.7: rejects an extra key in a Part and names the Part and key', () => {
-    for (const name of ['wholeLine', 'utilitySide', 'homeSide']) {
-      const spec = detroitWith((s) => (part(s, name).note = 'x'));
-      const error = thrownBy(spec);
-      expect(error.field).toBe(`${name}.note`);
-      expect(error.message).toContain(`${name}.note`);
-    }
-  });
-
-  it('1.7: accepts a Part with only field and classMap', () => {
-    for (const name of ['wholeLine', 'utilitySide', 'homeSide']) {
-      const spec = detroitWith(() => undefined);
-      expect(Object.keys(part(spec, name)).sort()).toEqual(['classMap', 'field']);
-      expectAccepted(spec);
-    }
-  });
-
-  it('1.8: rejects each removed field as not known', () => {
-    const removed: [string, unknown][] = [
-      ['wholeLineField', 'FEDERALCLASSIFICATION'],
-      ['utilitySideField', 'PUBLICMATERIAL'],
-      ['homeSideField', 'PRIVATEMATERIAL'],
-      ['classMap', { Lead: 'lead' }],
-    ];
-    for (const [name, value] of removed) {
-      const error = thrownBy(detroitWith((s) => (s[name] = value)));
-      expect(error.field).toBe(name);
-      expect(error.message).toContain('not a known field');
-    }
-  });
-
-  it('1.8: accepts a spec that has none of the removed fields', () => {
-    const spec = detroitWith(() => undefined);
-    for (const name of ['wholeLineField', 'utilitySideField', 'homeSideField', 'classMap']) {
-      expect(Object.hasOwn(spec, name)).toBe(false);
-    }
-    expectAccepted(spec);
-  });
-
-  it('1.9: rejects a side that is present but not an object and names it', () => {
-    for (const side of ['utilitySide', 'homeSide']) {
-      for (const value of ['PUBLICMATERIAL', 42, true, null, [], undefined]) {
-        const error = thrownBy(detroitWith((s) => (s[side] = value)));
-        expect(error.field).toBe(side);
-      }
-    }
-  });
-
-  it('1.9: accepts a side that is a valid object', () => {
-    for (const side of ['utilitySide', 'homeSide']) {
-      expectAccepted(detroitWith((s) => (s[side] = { field: 'MATERIAL', classMap: { PB: 'lead' } })));
-    }
-  });
-
-  it('1.10: accepts all four side combinations', () => {
-    const combos: [boolean, boolean][] = [
-      [false, false],
-      [true, false],
-      [false, true],
-      [true, true],
-    ];
-    for (const [utility, home] of combos) {
-      const spec = detroitWith((s) => {
-        if (!utility) delete s.utilitySide;
-        if (!home) delete s.homeSide;
+  it('accepts one and twenty raise-only parts', () => {
+    for (const count of [1, 20]) {
+      const spec = change(wholeLineSpec(), (s) => {
+        (s.homeSide as Obj).raiseOnly = Array.from({ length: count }, (_, i) => part(`HOME_${i}`));
       });
-      expect(Object.hasOwn(spec, 'utilitySide')).toBe(utility);
-      expect(Object.hasOwn(spec, 'homeSide')).toBe(home);
-      expectAccepted(spec);
+      expect(() => assertValidSpec(spec)).not.toThrow();
     }
-  });
-
-  it('1.10: a combination still fails when a declared Part is broken', () => {
-    const spec = detroitWith((s) => {
-      delete s.utilitySide;
-      (part(s, 'homeSide').classMap as Obj).PB = 'safe';
-    });
-    expect(thrownBy(spec).field).toBe('homeSide.classMap.PB');
   });
 });
 
-describe('assertValidSpec keeps the existing checks (1.11)', () => {
-  it('rejects a non-https endpoint and publisherPage, and accepts https', () => {
+describe('1.1: required fields', () => {
+  const required = [
+    'key', 'name', 'publisherPage', 'dialect', 'endpoint', 'locality', 'addressField', 'addressPattern', 'asOf',
+  ];
+  it.each(required)('rejects a spec without %s and names it', (field) => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => delete s[field]), field);
+  });
+
+  it('rejects a value that is not an object', () => {
+    for (const value of [null, [], 'spec', 7, undefined]) expectRejectedAt(value, 'spec');
+  });
+});
+
+describe('1.2: addressPattern', () => {
+  it.each(['Prefix', 'PREFIX', 'suffix', '', 'prefix ', 7, null, true, ['prefix']])(
+    'rejects %j',
+    (value) => {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.addressPattern = value)), 'addressPattern');
+    },
+  );
+
+  it('accepts prefix and spaced', () => {
+    for (const value of ['prefix', 'spaced']) {
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s.addressPattern = value)))).not.toThrow();
+    }
+  });
+});
+
+describe('1.3: exclude', () => {
+  it('rejects an exclude that is not an object', () => {
+    for (const value of ['SERVICETYPE', 7, null, []]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.exclude = value)), 'exclude');
+    }
+  });
+
+  it('rejects an extra field in exclude', () => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => ((s.exclude as Obj).note = 'x')), 'exclude.note');
+  });
+
+  it('rejects a missing or bad exclude.field', () => {
+    for (const value of [undefined, '', '1abc', 'has space', "x'y", 'a;b', 4, null]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.exclude as Obj).field = value)), 'exclude.field');
+    }
+  });
+
+  it('rejects a missing, empty, long or non-string exclude.value', () => {
+    for (const value of [undefined, '', 'a'.repeat(2049), 4, null]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.exclude as Obj).value = value)), 'exclude.value');
+    }
+  });
+
+  it('accepts exclude.value of 1 and 2048 characters, and no exclude at all', () => {
+    for (const value of ['x', 'a'.repeat(2048)]) {
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => ((s.exclude as Obj).value = value)))).not.toThrow();
+    }
+    expect(() => assertValidSpec(change(wholeLineSpec(), (s) => delete s.exclude))).not.toThrow();
+  });
+});
+
+describe('1.4: asOf', () => {
+  it('rejects an asOf that is not an object', () => {
+    for (const value of ['none', 7, null, []]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.asOf = value)), 'asOf');
+    }
+  });
+
+  it('rejects an unknown or missing kind', () => {
+    for (const kind of ['row_field', 'None', '', 3, null, undefined]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.asOf = { kind })), 'asOf.kind');
+    }
+  });
+
+  it('rejects an extra field on each kind and names it', () => {
+    const bad: Obj[] = [
+      { kind: 'none', extra: 1 },
+      { kind: 'layer-edit', extra: 1 },
+      { kind: 'row-field', field: 'EDITED', extra: 1 },
+    ];
+    for (const asOf of bad) expectRejectedAt(change(wholeLineSpec(), (s) => (s.asOf = asOf)), 'asOf.extra');
+  });
+
+  it('rejects a row-field kind with a missing or bad field', () => {
+    for (const field of [undefined, '', '1abc', 'a b', 5, null]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.asOf = { kind: 'row-field', field })), 'asOf.field');
+    }
+  });
+
+  it('accepts the three kinds', () => {
+    for (const asOf of [{ kind: 'none' }, { kind: 'layer-edit' }, { kind: 'row-field', field: 'EDITED' }]) {
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s.asOf = asOf)))).not.toThrow();
+    }
+  });
+});
+
+describe('1.5: wholeLine', () => {
+  it('rejects a wholeLine that is not an object', () => {
+    for (const value of ['F', 7, null, []]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.wholeLine = value)), 'wholeLine');
+    }
+  });
+
+  it('rejects an extra field on the part', () => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => ((s.wholeLine as Obj).note = 'x')), 'wholeLine.note');
+  });
+
+  it('rejects a missing or bad field', () => {
+    for (const value of [undefined, '', '1abc', 'has space', "x'y", 7, null, 'a'.repeat(2049)]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.wholeLine as Obj).field = value)), 'wholeLine.field');
+    }
+  });
+
+  it('rejects a classMap that is not a plain object', () => {
+    for (const value of [undefined, null, [], ['lead'], 'lead', 7]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.wholeLine as Obj).classMap = value)), 'wholeLine.classMap');
+    }
+  });
+});
+
+describe('1.6: sides', () => {
+  const slots = ['utilitySide', 'homeSide'] as const;
+
+  it('rejects a side that is not an object', () => {
+    for (const slot of slots) {
+      for (const value of ['MATERIAL', 7, null, []]) {
+        expectRejectedAt(change(wholeLineSpec(), (s) => (s[slot] = value)), slot);
+      }
+    }
+  });
+
+  it('rejects a side with neither official nor raiseOnly', () => {
+    for (const slot of slots) expectRejectedAt(change(wholeLineSpec(), (s) => (s[slot] = {})), slot);
+  });
+
+  it('rejects an extra field on a side', () => {
+    for (const slot of slots) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s[slot] as Obj).note = 'x')), `${slot}.note`);
+    }
+  });
+
+  it('rejects an empty raiseOnly list', () => {
+    for (const slot of slots) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s[slot] as Obj).raiseOnly = [])), `${slot}.raiseOnly`);
+    }
+  });
+
+  it('rejects a raiseOnly list of 21 parts', () => {
+    for (const slot of slots) {
+      const spec = change(wholeLineSpec(), (s) => {
+        (s[slot] as Obj).raiseOnly = Array.from({ length: 21 }, (_, i) => part(`RAISE_${i}`));
+      });
+      expectRejectedAt(spec, `${slot}.raiseOnly`);
+    }
+  });
+
+  it('rejects a raiseOnly that is not a list', () => {
+    for (const value of [part('X'), 'X', 7, null]) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.homeSide as Obj).raiseOnly = value)), 'homeSide.raiseOnly');
+    }
+  });
+
+  it('names the failing raise-only part by index', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      (s.utilitySide as { raiseOnly: Obj[] }).raiseOnly[1] = { field: 'POE_UTILITY', classMap: map(), note: 'x' };
+    });
+    expectRejectedAt(spec, 'utilitySide.raiseOnly[1].note');
+  });
+
+  it('rejects an official part with a bad field', () => {
+    expectRejectedAt(
+      change(sidesOnlySpec(), (s) => ((s.homeSide as { official: Obj }).official.field = 'a b')),
+      'homeSide.official.field',
+    );
+  });
+});
+
+describe('1.7: sides needed when there is no wholeLine', () => {
+  it('rejects a missing homeSide.official', () => {
+    expectRejectedAt(change(sidesOnlySpec(), (s) => delete (s.homeSide as Obj).official), 'homeSide.official');
+  });
+
+  it('rejects a missing utilitySide.official', () => {
+    expectRejectedAt(change(sidesOnlySpec(), (s) => delete (s.utilitySide as Obj).official), 'utilitySide.official');
+  });
+
+  it('rejects a missing side', () => {
+    for (const slot of ['utilitySide', 'homeSide']) {
+      expectRejectedAt(change(sidesOnlySpec(), (s) => delete s[slot]), slot);
+    }
+  });
+
+  it('accepts a side with only an official part', () => {
+    expect(() => assertValidSpec(change(sidesOnlySpec(), (s) => delete (s.homeSide as Obj).raiseOnly))).not.toThrow();
+  });
+});
+
+describe('1.8: repeated field names', () => {
+  it('names the field and the paths of its first two uses', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      (s.utilitySide as { raiseOnly: Obj[] }).raiseOnly[1] = part('FEDERALCLASSIFICATION');
+    });
+    const error = expectRejectedAt(spec, 'utilitySide.raiseOnly[1].field');
+    expect(error.message).toContain('FEDERALCLASSIFICATION');
+    expect(error.message).toContain('wholeLine.field');
+  });
+
+  it('catches a repeat between addressField, exclude, asOf and a part', () => {
+    const cases: [(s: Obj) => void, string][] = [
+      [(s) => ((s.exclude as Obj).field = 'PROPERTYADDRESS'), 'exclude.field'],
+      [(s) => (s.asOf = { kind: 'row-field', field: 'PROPERTYADDRESS' }), 'asOf.field'],
+      [(s) => ((s.wholeLine as Obj).field = 'SERVICETYPE'), 'wholeLine.field'],
+      [(s) => ((s.homeSide as { raiseOnly: Obj[] }).raiseOnly[0]!.field = 'PUBLICMATERIAL'), 'homeSide.raiseOnly[0].field'],
+    ];
+    for (const [edit, path] of cases) expectRejectedAt(change(wholeLineSpec(), edit), path);
+  });
+
+  it('compares names case-sensitively', () => {
+    const spec = change(wholeLineSpec(), (s) => ((s.wholeLine as Obj).field = 'propertyaddress'));
+    expect(() => assertValidSpec(spec)).not.toThrow();
+  });
+});
+
+describe('1.9: class map values', () => {
+  it('names the part and the key for a raise-only part', () => {
+    for (const value of ['safe', 'Lead', 'LEAD', '', 'non-lead ', 3, null]) {
+      const spec = change(wholeLineSpec(), (s) => {
+        ((s.utilitySide as { raiseOnly: Obj[] }).raiseOnly[1]!.classMap as Obj).PB = value;
+      });
+      expectRejectedAt(spec, 'utilitySide.raiseOnly[1].classMap.PB');
+    }
+  });
+
+  it('names the part and the key for the wholeLine and an official part', () => {
+    expectRejectedAt(
+      change(wholeLineSpec(), (s) => ((s.wholeLine as { classMap: Obj }).classMap.Lead = 'safe')),
+      'wholeLine.classMap.Lead',
+    );
+    expectRejectedAt(
+      change(sidesOnlySpec(), (s) => ((s.homeSide as { official: { classMap: Obj } }).official.classMap.A = 'x')),
+      'homeSide.official.classMap.A',
+    );
+  });
+
+  it('accepts each of the four classes', () => {
+    for (const cls of ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead']) {
+      const spec = change(wholeLineSpec(), (s) => ((s.wholeLine as { classMap: Obj }).classMap.Lead = cls));
+      expect(() => assertValidSpec(spec)).not.toThrow();
+    }
+  });
+});
+
+describe('1.10: unknown fields and wrong types', () => {
+  it('rejects a field the schema does not define', () => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.extra = 1)), 'extra');
+    expectRejectedAt(change(wholeLineSpec(), (s) => ((s.locality as Obj).county = 'x')), 'locality.county');
+  });
+
+  it('rejects the old single-field names as unknown fields', () => {
+    for (const name of ['wholeLineField', 'utilitySideField', 'homeSideField', 'classMap']) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s[name] = 'x')), name);
+    }
+  });
+
+  it('rejects a wrong type or empty value in a text field', () => {
+    for (const field of ['key', 'name', 'publisherPage', 'dialect', 'endpoint', 'addressField']) {
+      for (const value of [7, null, true, ['x'], '']) {
+        expectRejectedAt(change(wholeLineSpec(), (s) => (s[field] = value)), field);
+      }
+    }
+    for (const part of ['city', 'state']) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => ((s.locality as Obj)[part] = 7)), `locality.${part}`);
+    }
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.locality = 'Detroit')), 'locality');
+  });
+});
+
+describe('1.11: one failure, with a path', () => {
+  it('reports only the first of two broken rules', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      s.addressPattern = 'nope';
+      s.asOf = { kind: 'nope' };
+    });
+    const error = expectRejectedAt(spec, 'addressPattern');
+    expect(error.message).not.toContain('asOf');
+  });
+
+  it('uses dot and bracket notation in the path', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      ((s.utilitySide as { raiseOnly: Obj[] }).raiseOnly[1]!.classMap as Obj).PB = 'maybe';
+    });
+    expect(rejected(spec).field).toBe('utilitySide.raiseOnly[1].classMap.PB');
+  });
+
+  it('parseSpec rejects the same way and refuses invalid JSON', () => {
+    const text = JSON.stringify(change(wholeLineSpec(), (s) => (s.addressPattern = 'nope')));
+    expect(() => parseSpec(text)).toThrow(SpecError);
+    expect(() => parseSpec('{ not json')).toThrow(/not valid JSON/);
+  });
+});
+
+describe('1.12: https and length checks', () => {
+  it('rejects a non-https endpoint and publisherPage', () => {
     for (const field of ['endpoint', 'publisherPage']) {
-      const error = thrownBy(detroitWith((s) => (s[field] = 'http://example.org/a')));
-      expect(error.field).toBe(field);
-      expect(error.message).toContain('https');
-      expectAccepted(detroitWith((s) => (s[field] = 'https://example.org/a')));
+      for (const value of ['http://example.org/a', 'ftp://example.org/a', 'example.org/a', 'not a url']) {
+        expectRejectedAt(change(wholeLineSpec(), (s) => (s[field] = value)), field);
+      }
     }
   });
 
-  it('rejects a text value of 2,049 characters and accepts 2,048', () => {
-    for (const field of ['key', 'name', 'excludeValue']) {
-      const error = thrownBy(detroitWith((s) => (s[field] = 'a'.repeat(2049))));
-      expect(error.field).toBe(field);
-      expectAccepted(detroitWith((s) => (s[field] = 'a'.repeat(2048))));
+  it('rejects a text value of 2049 characters and accepts 2048', () => {
+    for (const field of ['key', 'name']) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s[field] = 'a'.repeat(2049))), field);
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s[field] = 'a'.repeat(2048))))).not.toThrow();
     }
-    const city = thrownBy(detroitWith((s) => ((s.locality as Obj).city = 'a'.repeat(2049))));
-    expect(city.field).toBe('locality.city');
-    expectAccepted(detroitWith((s) => ((s.locality as Obj).city = 'a'.repeat(2048))));
-  });
-
-  it('rejects an endpoint over 2,048 characters', () => {
-    const long = `https://example.org/${'a'.repeat(2040)}`;
-    expect(long.length).toBeGreaterThan(2048);
-    expect(thrownBy(detroitWith((s) => (s.endpoint = long))).field).toBe('endpoint');
-  });
-});
-
-describe('parseSpec rejections', () => {
-  it('accepts the Detroit text', () => {
-    expect(parseSpec(detroitText)).toStrictEqual(detroitSpec);
-  });
-
-  it('rejects invalid JSON', () => {
-    expect(rejection('{ not json').message).toContain('not valid JSON');
-  });
-
-  it('rejects a top-level value that is not an object', () => {
-    expect(rejection('[]').field).toBe('spec');
-  });
-
-  it('rejects a missing field and names it', () => {
-    const error = rejection(mutated((o) => delete o.endpoint));
-    expect(error.field).toBe('endpoint');
-    expect(error.message).toContain('endpoint');
-  });
-
-  it('rejects an empty string and names the field', () => {
-    expect(rejection(mutated((o) => (o.name = ''))).field).toBe('name');
-  });
-
-  it('rejects a non-https endpoint and names the field', () => {
-    const error = rejection(mutated((o) => (o.endpoint = 'http://example.org/FeatureServer/0')));
-    expect(error.field).toBe('endpoint');
-    expect(error.message).toContain('https');
-  });
-
-  it('rejects a classMap value outside the four classes', () => {
-    expect(
-      rejection(mutated((o) => ((part(o, 'wholeLine').classMap as Record<string, string>).Lead = 'safe'))).field,
-    ).toBe('wholeLine.classMap.Lead');
-  });
-});
-
-// Feature: core-slice, Property 16: Invalid specs are rejected and cause zero Network_Calls
-// Validates: Requirements 2.7
-describe('Property 16: invalid specs are rejected and cause zero Network_Calls', () => {
-  interface Mutation {
-    apply: (obj: Obj) => void;
-    field: string;
-  }
-
-  const topFields = [
-    'key', 'name', 'publisherPage', 'dialect', 'endpoint', 'locality', 'addressField',
-    'excludeField', 'excludeValue', 'wholeLine',
-  ];
-  const textFields = topFields.filter((f) => f !== 'locality' && f !== 'wholeLine');
-  const classKeys = Object.keys(detroitSpec.wholeLine.classMap);
-  const wrongTypes: unknown[] = [42, null, true, ['x'], { a: 1 }];
-
-  const removed = fc.constantFrom(...topFields).map(
-    (field): Mutation => ({ field, apply: (o) => void delete o[field] }),
-  );
-  const added = fc.stringMatching(/^[a-z]{1,12}$/).map(
-    (tail): Mutation => ({ field: `extra${tail}`, apply: (o) => void (o[`extra${tail}`] = 'x') }),
-  );
-  const wrongTyped = fc
-    .tuple(fc.constantFrom(...textFields, 'locality', 'wholeLine'), fc.constantFrom(...wrongTypes))
-    .map(([field, value]): Mutation => ({ field, apply: (o) => void (o[field] = value) }));
-  const wrongLocality = fc
-    .tuple(fc.constantFrom('city', 'state'), fc.constantFrom(...wrongTypes, ''))
-    .map(
-      ([part, value]): Mutation => ({
-        field: `locality.${part}`,
-        apply: (o) => void ((o.locality as Obj)[part] = value),
-      }),
-    );
-  const emptied = fc.constantFrom(...textFields).map(
-    (field): Mutation => ({ field, apply: (o) => void (o[field] = '') }),
-  );
-  const tooLong = fc
-    .tuple(fc.constantFrom(...textFields), fc.integer({ min: 2049, max: 4000 }))
-    .map(([field, length]): Mutation => ({ field, apply: (o) => void (o[field] = 'a'.repeat(length)) }));
-  const badClass = fc
-    .tuple(fc.constantFrom(...classKeys), fc.constantFrom('safe', 'Lead', '', 'non-lead ', 'LEAD'))
-    .map(
-      ([key, value]): Mutation => ({
-        field: `wholeLine.classMap.${key}`,
-        apply: (o) => void ((part(o, 'wholeLine').classMap as Obj)[key] = value),
-      }),
-    );
-  const notHttps = fc
-    .tuple(
-      fc.constantFrom('endpoint', 'publisherPage'),
-      fc.constantFrom('http://example.org/a', 'ftp://example.org/a', 'example.org/a', 'file:///a', 'not a url'),
-    )
-    .map(([field, value]): Mutation => ({ field, apply: (o) => void (o[field] = value) }));
-
-  const mutation = fc.oneof(removed, added, wrongTyped, wrongLocality, emptied, tooLong, badClass, notHttps);
-
-  it('parseSpec names the field, and lookup and census make no call', async () => {
-    await fc.assert(
-      fc.asyncProperty(mutation, async ({ apply, field }) => {
-        const obj = JSON.parse(detroitText) as Obj;
-        apply(obj);
-
-        let error: unknown;
-        try {
-          parseSpec(JSON.stringify(obj));
-        } catch (e) {
-          error = e;
-        }
-        expect(error).toBeInstanceOf(SpecError);
-        // Replacing a whole object (locality, wholeLine) with another object can fail on
-        // one of its parts, so the named field may be the mutated field or a path under it.
-        const named = (error as SpecError).field;
-        expect(named === field || named.startsWith(`${field}.`)).toBe(true);
-        expect((error as SpecError).message).toContain(named);
-
-        const transport = createFakeFetch(() => ({ json: {} }));
-        const bad = obj as unknown as SourceSpec;
-        const looked = await lookup(bad, 'Main Street', { fetch: transport.fetch });
-        expect(looked).toStrictEqual({ state: 'source-unavailable' });
-        await expect(census(bad, { fetch: transport.fetch, now: () => new Date(0) })).rejects.toMatchObject({
-          kind: 'bad-spec',
-        });
-        expect(transport.calls()).toBe(0);
-      }),
-      { numRuns: RUNS },
+    expectRejectedAt(
+      change(wholeLineSpec(), (s) => ((s.locality as Obj).city = 'a'.repeat(2049))),
+      'locality.city',
     );
   });
 });
 
-// Requirements 2.4, 2.5, 2.6, 2.7, 12.3: values left out of the Detroit maps on purpose.
-describe('omitted values read unknown', () => {
-  const OMITTED: readonly (readonly [value: string, reason: string])[] = [
-    ['UNK', "the utility's record says unknown"],
-    ['NA', "the utility's record says unknown"],
-    ['STL', 'steel may be galvanized'],
-    ['SC', 'spun cast names how a pipe was made, not what it is made of'],
-    ['EP', 'a lining or coating that can sit inside a lead pipe'],
-    ['PU', 'a lining or coating that can sit inside a lead pipe'],
-    ['PO', 'a lining or coating that can sit inside a lead pipe'],
-    ['CP', 'concrete is not a service line material, so the value is likely an entry error'],
-    ['PCCP', 'concrete is not a service line material, so the value is likely an entry error'],
-    ['RCP', 'concrete is not a service line material, so the value is likely an entry error'],
-    ['BR', 'brick is not a service line material, so the value is likely an entry error'],
-  ];
-
-  const sideKeys = Object.keys(SIDE_MAP);
-
-  function sideClass(result: ReturnType<typeof classifyRecord>, side: 'utilitySide' | 'homeSide'): string {
-    const read = result[side];
-    if (read === 'not-published') throw new Error(`${side} should be published for Detroit`);
-    return read.class;
-  }
-
-  it.each(OMITTED)('%s is not in either side map (%s)', (value) => {
-    expect(Object.hasOwn(detroitSpec.utilitySide?.classMap ?? {}, value)).toBe(false);
-    expect(Object.hasOwn(detroitSpec.homeSide?.classMap ?? {}, value)).toBe(false);
+describe('1.13: excludeField and excludeValue', () => {
+  it.each(['excludeField', 'excludeValue'])('rejects %s and names it', (field) => {
+    const error = expectRejectedAt(change(wholeLineSpec(), (s) => (s[field] = 'x')), field);
+    expect(error.message).toContain('exclude');
   });
 
-  it.each(OMITTED)('%s reads unknown on both sides (%s)', (value) => {
-    const result = classifyRecord({ PUBLICMATERIAL: value, PRIVATEMATERIAL: value }, detroitSpec);
-    expect(sideClass(result, 'utilitySide')).toBe('unknown');
-    expect(sideClass(result, 'homeSide')).toBe('unknown');
-  });
-
-  it.each(OMITTED)('%s reads unknown on one side while the other side is copper (%s)', (value) => {
-    const utility = classifyRecord({ PUBLICMATERIAL: value, PRIVATEMATERIAL: 'COP' }, detroitSpec);
-    expect(sideClass(utility, 'utilitySide')).toBe('unknown');
-    expect(sideClass(utility, 'homeSide')).toBe('non-lead');
-    const home = classifyRecord({ PUBLICMATERIAL: 'COP', PRIVATEMATERIAL: value }, detroitSpec);
-    expect(sideClass(home, 'utilitySide')).toBe('non-lead');
-    expect(sideClass(home, 'homeSide')).toBe('unknown');
-  });
-
-  it('the whole-line map holds the four listed keys with the right classes', () => {
-    expect(detroitSpec.wholeLine.classMap).toStrictEqual({
-      Lead: 'lead',
-      Galvanized: 'galvanized-requiring-replacement',
-      'Lead Status Unknown': 'unknown',
-      'Non-Lead': 'non-lead',
+  it('rejects the old Detroit shape', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      delete s.exclude;
+      s.excludeField = 'SERVICETYPE';
+      s.excludeValue = 'Fire Line';
     });
-  });
-
-  it('both side maps hold the eleven listed keys with the right classes', () => {
-    for (const side of [detroitSpec.utilitySide, detroitSpec.homeSide]) {
-      expect(side?.classMap).toStrictEqual(SIDE_MAP);
-    }
-    expect(SIDE_MAP.PB).toBe('lead');
-    expect(SIDE_MAP.GI).toBe('galvanized-requiring-replacement');
-    for (const key of sideKeys.filter((k) => k !== 'PB' && k !== 'GI')) {
-      expect(SIDE_MAP[key as keyof typeof SIDE_MAP]).toBe('non-lead');
-    }
-  });
-
-  it('a value in neither list reads unknown on the whole line and on both sides', () => {
-    for (const value of ['Lead Free', 'Err:508', '#REF!', 'XYZ', 'pb']) {
-      const result = classifyRecord(
-        { FEDERALCLASSIFICATION: value, PUBLICMATERIAL: value, PRIVATEMATERIAL: value },
-        detroitSpec,
-      );
-      expect(result.wholeLine.class).toBe('unknown');
-      expect(sideClass(result, 'utilitySide')).toBe('unknown');
-      expect(sideClass(result, 'homeSide')).toBe('unknown');
-    }
-  });
-
-  it('a whole-line label is unknown on a side and a side code is unknown on the whole line', () => {
-    const result = classifyRecord(
-      { FEDERALCLASSIFICATION: 'PB', PUBLICMATERIAL: 'Lead', PRIVATEMATERIAL: 'Non-Lead' },
-      detroitSpec,
-    );
-    expect(result.wholeLine.class).toBe('unknown');
-    expect(sideClass(result, 'utilitySide')).toBe('unknown');
-    expect(sideClass(result, 'homeSide')).toBe('unknown');
+    expectRejectedAt(spec, 'excludeField');
   });
 });

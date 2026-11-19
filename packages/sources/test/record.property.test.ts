@@ -1,13 +1,40 @@
-// Does not cover the severity order of a mixed row, the raw values kept in the result, or throwing rows.
-// Those belong to the other properties in this file and to record.test.ts.
+// Does not cover raise-only parts or specs without a whole-line class. overall.property.test.ts covers those.
+// Every spec here has a whole-line part and official side parts only.
 import fc from 'fast-check';
 import { describe, it, expect } from 'vitest';
-import { classifyRecord } from '../src/classify.js';
-import type { Class, SourceSpec } from '../src/types.js';
-import { classValue, fieldNames } from './helpers/generators.js';
+import { classify, classifyRecord } from '../src/classify.js';
+import type { Class, Part, SideResult, SourceSpec } from '../src/types.js';
+import { classValue, fieldNames, rawValue } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type Spec = Pick<SourceSpec, 'wholeLine' | 'utilitySide' | 'homeSide'>;
+
+/** A whole-line part and up to one official part per side, all with distinct field names. */
+interface OfficialFields {
+  wholeLine: Part;
+  utility?: Part;
+  home?: Part;
+}
+
+const officialFields: fc.Arbitrary<OfficialFields> = fieldNames
+  .filter((f) => f.wholeLine !== undefined)
+  .map((f) => {
+    const out: OfficialFields = { wholeLine: f.wholeLine as Part };
+    if (f.utilitySide?.official) out.utility = f.utilitySide.official;
+    if (f.homeSide?.official) out.home = f.homeSide.official;
+    return out;
+  });
+
+function toSpec(f: OfficialFields): Spec {
+  const spec: Spec = { wholeLine: f.wholeLine };
+  if (f.utility) spec.utilitySide = { official: f.utility };
+  if (f.home) spec.homeSide = { official: f.home };
+  return spec;
+}
+
+function sideClass(side: SideResult): Class | 'not-published' {
+  return side === 'not-published' ? side : side.class;
+}
 
 interface Case {
   spec: Spec;
@@ -19,8 +46,8 @@ interface Case {
 const KEY = 'MAPPED';
 // Rows here are built with plain assignment, which cannot make an own property named __proto__.
 const RESERVED_NAMES = new Set(['__proto__', 'constructor']);
-const plainFieldNames = fieldNames.filter(
-  (f) => ![f.wholeLine.field, f.utilitySide?.field, f.homeSide?.field].some((n) => n !== undefined && RESERVED_NAMES.has(n)),
+const plainFieldNames = officialFields.filter(
+  (f) => ![f.wholeLine.field, f.utility?.field, f.home?.field].some((n) => n !== undefined && RESERVED_NAMES.has(n)),
 );
 
 /** One part's choice: the class its map gives to KEY, and whether the row holds KEY or a value the map does not list. */
@@ -32,14 +59,14 @@ const choice = fc.record({
 const cases: fc.Arbitrary<Case> = fc.tuple(plainFieldNames, choice, choice, choice).map(([f, w, u, h]) => {
   const row: Record<string, unknown> = {};
   const expected: Class[] = [];
-  const build = (field: string, c: { cls: Class; listed: boolean }) => {
+  const build = (field: string, c: { cls: Class; listed: boolean }): Part => {
     row[field] = c.listed ? KEY : 'NOT-IN-THE-MAP';
     expected.push(c.listed ? c.cls : 'unknown');
     return { field, classMap: { [KEY]: c.cls } };
   };
   const spec: Spec = { wholeLine: build(f.wholeLine.field, w) };
-  if (f.utilitySide) spec.utilitySide = build(f.utilitySide.field, u);
-  if (f.homeSide) spec.homeSide = build(f.homeSide.field, h);
+  if (f.utility) spec.utilitySide = { official: build(f.utility.field, u) };
+  if (f.home) spec.homeSide = { official: build(f.home.field, h) };
   return { spec, row, expected };
 });
 
@@ -49,7 +76,8 @@ describe('classifyRecord overall non-lead', () => {
     fc.assert(
       fc.property(cases, ({ spec, row, expected }) => {
         const r = classifyRecord(row, spec);
-        const read: Class[] = [r.wholeLine.class];
+        const read: Class[] = [];
+        if (r.wholeLine !== 'not-published') read.push(r.wholeLine.class);
         if (r.utilitySide !== 'not-published') read.push(r.utilitySide.class);
         if (r.homeSide !== 'not-published') read.push(r.homeSide.class);
 
@@ -76,7 +104,7 @@ describe('classifyRecord overall severity', () => {
         const wholeLine = expected[0] as Class;
         const worst = MOST_SEVERE_FIRST.find((c) => expected.includes(c));
 
-        expect(r.wholeLine.class).toBe(wholeLine);
+        expect(r.wholeLine !== 'not-published' && r.wholeLine.class).toBe(wholeLine);
         expect(r.overall).toBe(worst);
         expect(rank(r.overall)).toBeLessThanOrEqual(rank(wholeLine));
         if (expected.includes('unknown') && !expected.some((c) => c === 'lead' || c === 'galvanized-requiring-replacement')) {
@@ -98,7 +126,7 @@ const leadCases = fc
   .tuple(plainFieldNames, fc.constantFrom('utilitySide', 'homeSide'), fc.boolean(), otherPart, otherPart, otherPart)
   .map(([f, leadKey, otherDeclared, whole, utility, home]) => {
     const row: Record<string, unknown> = {};
-    const fill = (field: string, p: { cls: Class; how: string }) => {
+    const fill = (field: string, p: { cls: Class; how: string }): Part => {
       if (p.how === 'listed') row[field] = KEY;
       else if (p.how === 'unlisted') row[field] = 'NOT-IN-THE-MAP';
       return { field, classMap: { [KEY]: p.cls } };
@@ -106,13 +134,15 @@ const leadCases = fc
     const spec: Spec = { wholeLine: fill(f.wholeLine.field, whole) };
     // A side the generator left undeclared gets a fresh name that cannot collide with the other fields.
     const names = {
-      utilitySide: f.utilitySide?.field ?? `u_${f.wholeLine.field}`,
-      homeSide: f.homeSide?.field ?? `h_${f.wholeLine.field}`,
+      utilitySide: f.utility?.field ?? `u_${f.wholeLine.field}`,
+      homeSide: f.home?.field ?? `h_${f.wholeLine.field}`,
     };
     const otherKey = leadKey === 'utilitySide' ? 'homeSide' : 'utilitySide';
     row[names[leadKey]] = KEY;
-    spec[leadKey] = { field: names[leadKey], classMap: { [KEY]: 'lead' } };
-    if (otherDeclared) spec[otherKey] = fill(names[otherKey], otherKey === 'utilitySide' ? utility : home);
+    spec[leadKey] = { official: { field: names[leadKey], classMap: { [KEY]: 'lead' } } };
+    if (otherDeclared) {
+      spec[otherKey] = { official: fill(names[otherKey], otherKey === 'utilitySide' ? utility : home) };
+    }
     return { spec, row, leadKey };
   });
 
@@ -122,17 +152,14 @@ describe('classifyRecord lead on any side', () => {
     fc.assert(
       fc.property(leadCases, ({ spec, row, leadKey }) => {
         const r = classifyRecord(row, spec);
-        const side = r[leadKey];
-        expect(side === 'not-published' ? side : side.class).toBe('lead');
+        expect(sideClass(r[leadKey])).toBe('lead');
         expect(r.overall).toBe('lead');
       }),
       { numRuns: RUNS_HEAVY },
     );
   });
 });
-import { classify } from '../src/classify.js';
-import type { Part } from '../src/types.js';
-import { rawValue } from './helpers/generators.js';
+
 const RESERVED = new Set(['__proto__', 'constructor']);
 /** For one part: a row value that is a listed key, any raw value, or no own property at all. */
 const slot = (p: Part): fc.Arbitrary<{ present: boolean; value: unknown }> => {
@@ -144,42 +171,44 @@ const slot = (p: Part): fc.Arbitrary<{ present: boolean; value: unknown }> => {
     { weight: 1, arbitrary: fc.constant({ present: false, value: undefined as unknown }) },
   );
 };
-const recordCases = fieldNames
-  .filter((f) => ![f.wholeLine.field, f.utilitySide?.field, f.homeSide?.field].some((n) => n !== undefined && RESERVED.has(n)))
+const recordCases = officialFields
+  .filter((f) => ![f.wholeLine.field, f.utility?.field, f.home?.field].some((n) => n !== undefined && RESERVED.has(n)))
   .chain((f) =>
-    fc.tuple(slot(f.wholeLine), slot(f.utilitySide ?? f.wholeLine), slot(f.homeSide ?? f.wholeLine), fc.jsonValue()).map(([w, u, h, extra]) => {
+    fc.tuple(slot(f.wholeLine), slot(f.utility ?? f.wholeLine), slot(f.home ?? f.wholeLine), fc.jsonValue()).map(([w, u, h, extra]) => {
       const row: Record<string, unknown> = {};
       const put = (field: string, s: { present: boolean; value: unknown }) => {
         if (s.present) row[field] = s.value;
       };
       put(f.wholeLine.field, w);
-      if (f.utilitySide) put(f.utilitySide.field, u);
-      if (f.homeSide) put(f.homeSide.field, h);
-      const spec: Spec = { wholeLine: f.wholeLine };
-      if (f.utilitySide) spec.utilitySide = f.utilitySide;
-      if (f.homeSide) spec.homeSide = f.homeSide;
-      return { spec, row, extra };
+      if (f.utility) put(f.utility.field, u);
+      if (f.home) put(f.home.field, h);
+      return { fields: f, spec: toSpec(f), row, extra };
     }),
   );
 describe('classifyRecord parts', () => {
   it('Property 8: each part is reported from its own map and the row', () => {
     // **Validates: Requirements 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.10**
     fc.assert(
-      fc.property(recordCases, ({ spec, row, extra }) => {
+      fc.property(recordCases, ({ fields, spec, row, extra }) => {
         const r = classifyRecord(row, spec);
-        const check = (part: Part | undefined, got: unknown) => {
+        const expectedPart = (part: Part) => {
+          const own = Object.hasOwn(row, part.field);
+          const raw = own ? row[part.field] : null;
+          const cls = classify(raw, part.classMap);
+          if (!own) expect(cls).toBe('unknown');
+          return { field: part.field, role: 'official', raw, class: cls };
+        };
+        const checkSide = (part: Part | undefined, got: SideResult) => {
           if (part === undefined) {
             expect(got).toBe('not-published');
             return;
           }
-          const own = Object.hasOwn(row, part.field);
-          const raw = own ? row[part.field] : null;
-          expect(got).toEqual({ raw, class: classify(raw, part.classMap) });
-          if (!own) expect(got).toEqual({ raw: null, class: 'unknown' });
+          const p = expectedPart(part);
+          expect(got).toEqual({ class: p.class, parts: [p] });
         };
-        check(spec.wholeLine, r.wholeLine);
-        check(spec.utilitySide, r.utilitySide);
-        check(spec.homeSide, r.homeSide);
+        expect(r.wholeLine).toEqual(expectedPart(fields.wholeLine));
+        checkSide(fields.utility, r.utilitySide);
+        checkSide(fields.home, r.homeSide);
 
         const viaDefine: Record<string, unknown> = { ...row };
         Object.defineProperty(viaDefine, '__proto__', { value: extra, enumerable: true, configurable: true, writable: true });
@@ -212,10 +241,8 @@ describe('classifyRecord rows that are not objects', () => {
   it('Property 9: a row that is not an object has no class', () => {
     // **Validates: Requirements 4.11**
     fc.assert(
-      fc.property(fieldNames, notAnObject, (f, row) => {
-        const spec: Spec = { wholeLine: f.wholeLine };
-        if (f.utilitySide) spec.utilitySide = f.utilitySide;
-        if (f.homeSide) spec.homeSide = f.homeSide;
+      fc.property(officialFields, notAnObject, (f, row) => {
+        const spec = toSpec(f);
 
         let result: unknown = 'not-called';
         let thrown: unknown;

@@ -1,7 +1,7 @@
 // fast-check arbitraries shared by the property tests.
 // Street text with a house number is always built here at run time and never stored in a file.
 import fc from 'fast-check';
-import type { Class, Part, SourceSpec } from '../../src/types.js';
+import type { Class, Part, Side, SourceSpec } from '../../src/types.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const DIGITS = '0123456789';
@@ -129,49 +129,147 @@ export const fieldName: fc.Arbitrary<string> = fc.string({
 export const part = (opts: { minKeys?: number; maxKeys?: number } = {}): fc.Arbitrary<Part> =>
   fc.record({ field: fieldName, classMap: partMap(opts) });
 
-/** The field names a Feed_Row is keyed by. `wholeLine` is always present. Each side may be absent. */
-export type FieldNames = Pick<SourceSpec, 'addressField' | 'wholeLine' | 'utilitySide' | 'homeSide'>;
+/** What one slot of a spec can hold in the option lists: nothing declared, or a part that reads this class. */
+export type PartOption = 'absent' | Class;
 
-/**
- * Parts with distinct field names, so a row cannot have two parts share one key.
- * Each side is present or absent with equal chance.
- */
-export const fieldNames: fc.Arbitrary<FieldNames> = fc
+/** The five whole-line options. */
+export const WHOLE_LINE_OPTIONS: readonly PartOption[] = ['absent', 'lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
+/** The five options for one side's official part. */
+export const OFFICIAL_OPTIONS: readonly PartOption[] = ['absent', 'lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
+/** The five options for one side's raise-only part. */
+export const RAISE_ONLY_OPTIONS: readonly PartOption[] = ['absent', 'lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
+
+/** The raw value that reads each class under `partForOption`'s map. */
+export const OPTION_RAW: Readonly<Record<Class, string>> = {
+  lead: 'L',
+  'galvanized-requiring-replacement': 'G',
+  unknown: 'U',
+  'non-lead': 'N',
+};
+
+/** A Part whose map reads every raw value in `OPTION_RAW`, or undefined for `absent`. */
+export const partForOption = (field: string, option: PartOption): Part | undefined =>
+  option === 'absent'
+    ? undefined
+    : {
+        field,
+        classMap: {
+          L: 'lead',
+          G: 'galvanized-requiring-replacement',
+          U: 'unknown',
+          N: 'non-lead',
+        },
+      };
+
+/** A field name the spec validator accepts: a letter first, then letters, digits and underscore. */
+export const specFieldName: fc.Arbitrary<string> = fc
+  .tuple(
+    fc.constantFrom(...[...LETTERS]),
+    fc.string({ unit: fc.constantFrom(...[...(LETTERS + DIGITS + '_')]), minLength: 0, maxLength: 20 }),
+  )
+  .map(([head, tail]) => head + tail);
+
+/** The fields of a spec that a Feed_Row is keyed by. */
+export type FieldNames = Pick<SourceSpec, 'addressField' | 'wholeLine' | 'utilitySide' | 'homeSide' | 'asOf'>;
+
+/** Every declared Part of a spec, in the validator's order. */
+const declaredPartsOf = (f: Pick<SourceSpec, 'wholeLine' | 'utilitySide' | 'homeSide'>): Part[] => [
+  ...(f.wholeLine ? [f.wholeLine] : []),
+  ...(f.utilitySide?.official ? [f.utilitySide.official] : []),
+  ...(f.utilitySide?.raiseOnly ?? []),
+  ...(f.homeSide?.official ? [f.homeSide.official] : []),
+  ...(f.homeSide?.raiseOnly ?? []),
+];
+
+/** The shape of one side before names are drawn: official or not, and how many raise-only parts (0 to 3). */
+interface SideShape {
+  official: boolean;
+  raise: number;
+}
+
+/** A side that is absent, or has an official part, raise-only parts, or both. */
+const sideShape = (needsOfficial: boolean): fc.Arbitrary<SideShape | undefined> =>
+  needsOfficial
+    ? fc.record({ official: fc.constant(true), raise: fc.integer({ min: 0, max: 3 }) })
+    : fc
+        .record({ official: fc.boolean(), raise: fc.integer({ min: 0, max: 3 }) })
+        .map((s) => (s.official || s.raise > 0 ? s : undefined));
+
+const asOfShape = fc.constantFrom<'none' | 'row-field' | 'layer-edit'>('none', 'row-field', 'layer-edit');
+
+/** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. */
+export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
   .record({
-    addressField: fieldName,
-    wholeLine: part(),
-    utilitySide: fc.option(part(), { nil: undefined }),
-    homeSide: fc.option(part(), { nil: undefined }),
+    hasWhole: fc.boolean(),
+    hasExclude: fc.boolean(),
+    asOfKind: asOfShape,
+    pattern: fc.constantFrom<'prefix' | 'spaced'>('prefix', 'spaced'),
   })
-  .filter((f) => {
-    const names = [f.addressField, f.wholeLine.field, f.utilitySide?.field, f.homeSide?.field].filter(
-      (n): n is string => n !== undefined,
-    );
-    return new Set(names).size === names.length;
-  })
-  .map((f) => {
-    const out: FieldNames = { addressField: f.addressField, wholeLine: f.wholeLine };
-    if (f.utilitySide !== undefined) out.utilitySide = f.utilitySide;
-    if (f.homeSide !== undefined) out.homeSide = f.homeSide;
-    return out;
-  });
+  .chain((top) =>
+    fc
+      .record({
+        utility: sideShape(!top.hasWhole),
+        home: sideShape(!top.hasWhole),
+      })
+      .chain((sides) => {
+        const partCount =
+          (top.hasWhole ? 1 : 0) +
+          [sides.utility, sides.home].reduce((n, s) => n + (s ? (s.official ? 1 : 0) + s.raise : 0), 0);
+        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + partCount;
+        return fc
+          .record({
+            names: fc.uniqueArray(specFieldName, { minLength: nameCount, maxLength: nameCount }),
+            maps: fc.array(partMap(), { minLength: partCount, maxLength: partCount }),
+            excludeValue: allowedText({ minLength: 1, maxLength: 12 }),
+          })
+          .map(({ names, maps, excludeValue }) => {
+            const queue = [...names];
+            const maps2 = [...maps];
+            const nextPart = (): Part => ({ field: queue.shift() as string, classMap: maps2.shift() as Record<string, Class> });
+            const addressField = queue.shift() as string;
+            const exclude = top.hasExclude ? { field: queue.shift() as string, value: excludeValue } : undefined;
+            const asOf: SourceSpec['asOf'] =
+              top.asOfKind === 'row-field'
+                ? { kind: 'row-field', field: queue.shift() as string }
+                : { kind: top.asOfKind };
+            const wholeLine = top.hasWhole ? nextPart() : undefined;
+            const buildSide = (s: SideShape | undefined): Side | undefined => {
+              if (!s) return undefined;
+              const side: Side = {};
+              if (s.official) side.official = nextPart();
+              if (s.raise > 0) side.raiseOnly = Array.from({ length: s.raise }, nextPart);
+              return side;
+            };
+            const utilitySide = buildSide(sides.utility);
+            const homeSide = buildSide(sides.home);
+            const spec: SourceSpec = {
+              key: 'testcity',
+              name: 'Test City Water',
+              publisherPage: 'https://example.org/lead',
+              dialect: 'arcgis',
+              endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
+              locality: { city: 'Testville', state: 'TS' },
+              addressField,
+              addressPattern: top.pattern,
+              asOf,
+              ...(exclude ? { exclude } : {}),
+              ...(wholeLine ? { wholeLine } : {}),
+              ...(utilitySide ? { utilitySide } : {}),
+              ...(homeSide ? { homeSide } : {}),
+            };
+            return spec;
+          });
+      }),
+  );
 
-/** A whole Source_Spec in the three-Part shape, with none, one or both sides. */
-export const sourceSpec: fc.Arbitrary<SourceSpec> = fieldNames.map((f) => ({
-  key: 'testcity',
-  name: 'Test City Water',
-  publisherPage: 'https://example.org/lead',
-  dialect: 'arcgis',
-  endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
-  locality: { city: 'Testville', state: 'TS' },
-  addressField: f.addressField,
-  excludeField: 'EXCLUDE_FLAG',
-  excludeValue: 'Y',
-  wholeLine: f.wholeLine,
-  ...(f.utilitySide ? { utilitySide: f.utilitySide } : {}),
-  ...(f.homeSide ? { homeSide: f.homeSide } : {}),
-}));
-
+/** Just the field-bearing parts of a generated spec, for row builders. */
+export const fieldNames: fc.Arbitrary<FieldNames> = sourceSpec.map((s) => {
+  const out: FieldNames = { addressField: s.addressField, asOf: s.asOf };
+  if (s.wholeLine) out.wholeLine = s.wholeLine;
+  if (s.utilitySide) out.utilitySide = s.utilitySide;
+  if (s.homeSide) out.homeSide = s.homeSide;
+  return out;
+});
 /** Raw values as a live Feed may send them: text, a number, or null. */
 export const rawValue: fc.Arbitrary<string | number | null> = fc.oneof(
   fc.string({ maxLength: 20 }),
@@ -187,7 +285,7 @@ const rawForPart = (p: Part): fc.Arbitrary<unknown> => {
 
 /**
  * One Feed_Row: the attributes object, keyed by the spec's field names. It holds a value for the address
- * and for every declared Part, and no key for an undeclared side.
+ * and for every declared Part, and no key for an undeclared side. A row-field date gets a value too.
  */
 export const feedRow = (
   fields: FieldNames,
@@ -202,10 +300,11 @@ export const feedRow = (
         { weight: 1, arbitrary: fc.constant('') },
       ),
     ],
-    [fields.wholeLine.field, opts.raw ?? rawForPart(fields.wholeLine)],
   ];
-  if (fields.utilitySide) entries.push([fields.utilitySide.field, opts.raw ?? rawForPart(fields.utilitySide)]);
-  if (fields.homeSide) entries.push([fields.homeSide.field, opts.raw ?? rawForPart(fields.homeSide)]);
+  for (const p of declaredPartsOf(fields)) entries.push([p.field, opts.raw ?? rawForPart(p)]);
+  if (fields.asOf.kind === 'row-field') {
+    entries.push([fields.asOf.field, fc.oneof(fc.integer({ min: 946684800000, max: 4102444800000 }), rawValue)]);
+  }
   return fc
     .tuple(...entries.map(([, arb]) => arb))
     .map((values) => Object.fromEntries(entries.map(([name], i) => [name, values[i]])));

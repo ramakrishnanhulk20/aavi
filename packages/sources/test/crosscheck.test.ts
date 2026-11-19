@@ -1,15 +1,30 @@
-// Does not cover failure replies, the 1,000 group cap, escaping of odd characters or the compiled output.
+// Does not cover the 1,000 group cap, escaping of odd characters, timeouts or the compiled output.
 // Main runs with the fake transport and fake io. A milder classifier can only be passed to summarizeGroups.
+// The side-only source is a test spec handed out by a replaced specFor, because no bundled city lacks a whole-line class yet.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { main, summarizeGroups } from '../scripts/crosscheck.js';
 import { classifyRecord } from '../src/classify.js';
-import { detroitSpec } from '../src/spec.js';
-import { createFakeFetch } from './helpers/fakeFetch.js';
+import { detroitSpec } from '../src/specs.js';
+import type { SourceSpec } from '../src/types.js';
+import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 
-const WHOLE = detroitSpec.wholeLine.field;
-const UTILITY = detroitSpec.utilitySide?.field ?? '';
-const HOME = detroitSpec.homeSide?.field ?? '';
+const WHOLE = detroitSpec.wholeLine?.field ?? '';
+const UTILITY = detroitSpec.utilitySide?.raiseOnly?.[0]?.field ?? '';
+const HOME = detroitSpec.homeSide?.raiseOnly?.[0]?.field ?? '';
+const NON_LEAD_MAP = { Plastic: 'non-lead', Lead: 'lead' } as const;
+const { wholeLine: _dropped, ...rest } = detroitSpec;
+const SIDE_ONLY: SourceSpec = {
+  ...rest,
+  key: 'side-only',
+  utilitySide: { official: { field: UTILITY, classMap: NON_LEAD_MAP } },
+  homeSide: { official: { field: HOME, classMap: NON_LEAD_MAP } },
+};
+
+vi.mock('../src/index.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/index.js')>();
+  return { ...real, specFor: (key: string) => (key === 'side-only' ? SIDE_ONLY : real.specFor(key)) };
+});
 
 function fakeIo() {
   const out: string[] = [];
@@ -80,6 +95,64 @@ describe('crosscheck main', () => {
       expect(line.split('\t')).toHaveLength(6);
       expect(line).not.toContain('undefined');
     }
+  });
+});
+
+describe('crosscheck main failures', () => {
+  async function run(argv: string[], scripted: Scripted) {
+    const fake = createFakeFetch(() => scripted);
+    const { io, out, err } = fakeIo();
+    const code = await main(argv, io, { fetch: fake.fetch });
+    return { code, out, err, calls: fake.calls() };
+  }
+
+  it.each(['', 'nowhere', 'constructor', '__proto__'])(
+    'makes no request and prints error: unknown-source for key %j',
+    async (key) => {
+      const r = await run([key], { json: { features: [] } });
+      expect(r.calls).toBe(0);
+      expect(r.err).toEqual(['error: unknown-source']);
+      expect(r.out).toEqual([]);
+      expect(r.code).toBe(1);
+    },
+  );
+
+  it('prints error: too-many-groups and no totals when the server cut the list short', async () => {
+    const r = await run([], { json: { features: [], exceededTransferLimit: true } });
+    expect(r.err).toEqual(['error: too-many-groups']);
+    expect(r.out).toEqual([]);
+    expect(r.code).toBe(1);
+  });
+
+  it.each([
+    ['feed-error', { json: { error: { code: 400, message: 'secret-text-1 Main St' } } }],
+    ['bad-json', { fault: 'malformed-json' }],
+    ['transport-limit', { fault: 'server-error', body: 'secret-text-1 Main St' }],
+    ['bad-count', { json: { features: [{ attributes: { [WHOLE]: 'Lead', [UTILITY]: null, [HOME]: null, n: -1 } }] } }],
+  ] as [string, Scripted][])('prints only error: %s and no totals', async (kind, scripted) => {
+    const r = await run([], scripted);
+    expect(r.err).toEqual([`error: ${kind}`]);
+    expect(r.out).toEqual([]);
+    expect(r.code).toBe(1);
+  });
+
+  it('prints per-class totals and exits 0 for a spec with no whole-line class', async () => {
+    const fake = createFakeFetch(() =>
+      reply([null, 'Lead', 'Plastic', 3], [null, 'Plastic', 'Plastic', 7], [null, 'Odd', 'Plastic', 2]),
+    );
+    const { io, out, err } = fakeIo();
+    const code = await main(['side-only'], io, { fetch: fake.fetch });
+
+    expect(code).toBe(0);
+    expect(err).toEqual([]);
+    expect(out.filter((l) => l.startsWith('rows '))).toEqual([
+      'rows total 12',
+      'rows lead 3',
+      'rows galvanized-requiring-replacement 0',
+      'rows unknown 2',
+      'rows non-lead 7',
+    ]);
+    expect(out.some((l) => l.includes('more-severe') || l.includes('less-severe'))).toBe(false);
   });
 });
 

@@ -2,8 +2,8 @@
 // Does not cover lookup, the live Feed or the real city specs beyond one Detroit row.
 import { describe, expect, it } from 'vitest';
 import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
-import { detroitSpec } from '../src/spec.js';
-import type { Class, Part } from '../src/types.js';
+import { detroitSpec } from '../src/specs.js';
+import type { Class, Part, PartResult, Side, SideRecord } from '../src/types.js';
 
 const CLASSES: readonly Class[] = ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
 
@@ -14,11 +14,19 @@ function part(field: string): Part {
 }
 
 const whole = part('whole');
-const utility = part('utility');
-const home = part('home');
+const utility: Side = { official: part('utility') };
+const home: Side = { official: part('home') };
 
 function value(field: string, c: Class): string {
   return `${field}:${c}`;
+}
+
+function official(field: string, raw: unknown, c: Class): PartResult {
+  return { field, role: 'official', raw, class: c };
+}
+
+function sideOf(field: string, raw: unknown, c: Class): SideRecord {
+  return { class: c, parts: [official(field, raw, c)] };
 }
 
 describe('classifyRecord examples', () => {
@@ -46,14 +54,14 @@ describe('classifyRecord examples', () => {
 
           const result = classifyRecord(row, spec);
           expect(result.overall).toBe(expected);
-          expect(result.wholeLine).toEqual({ raw: row.whole, class: w });
+          expect(result.wholeLine).toEqual(official('whole', row.whole, w));
           if (uClass) {
-            expect(result.utilitySide).toEqual({ raw: row.utility, class: uClass });
+            expect(result.utilitySide).toEqual(sideOf('utility', row.utility, uClass));
           } else {
             expect(result.utilitySide).toBe('not-published');
           }
           if (hClass) {
-            expect(result.homeSide).toEqual({ raw: row.home, class: hClass });
+            expect(result.homeSide).toEqual(sideOf('home', row.home, hClass));
           } else {
             expect(result.homeSide).toBe('not-published');
           }
@@ -73,7 +81,7 @@ describe('classifyRecord examples', () => {
   it('reads a declared side with a missing field as raw null and unknown', () => {
     const row = { whole: 'whole:non-lead', home: 'home:non-lead' };
     const result = classifyRecord(row, { wholeLine: whole, utilitySide: utility, homeSide: home });
-    expect(result.utilitySide).toEqual({ raw: null, class: 'unknown' });
+    expect(result.utilitySide).toEqual(sideOf('utility', null, 'unknown'));
     expect(result.overall).toBe('unknown');
   });
 
@@ -81,14 +89,14 @@ describe('classifyRecord examples', () => {
     const row = Object.create({ utility: 'utility:non-lead' }) as object;
     Object.assign(row, { whole: 'whole:non-lead' });
     const result = classifyRecord(row, { wholeLine: whole, utilitySide: utility });
-    expect(result.utilitySide).toEqual({ raw: null, class: 'unknown' });
+    expect(result.utilitySide).toEqual(sideOf('utility', null, 'unknown'));
     expect(result.overall).toBe('unknown');
   });
 
   it('keeps a null raw value as null', () => {
     const result = classifyRecord({ whole: null }, { wholeLine: whole });
-    expect(result.wholeLine).toEqual({ raw: null, class: 'unknown' });
-    expect(result.wholeLine.raw).toBeNull();
+    expect(result.wholeLine).toEqual(official('whole', null, 'unknown'));
+    expect(result.wholeLine !== 'not-published' && result.wholeLine.raw).toBeNull();
     expect(result.overall).toBe('unknown');
   });
 

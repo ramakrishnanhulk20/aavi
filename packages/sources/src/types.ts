@@ -6,6 +6,19 @@ export interface Part {
   classMap: Readonly<Record<string, Class>>;
 }
 
+// A side may declare the city's own status (official), fields that can only raise the answer (raiseOnly), or both.
+export interface Side {
+  official?: Part;
+  raiseOnly?: readonly Part[];
+}
+
+export type AsOfSpec =
+  | { kind: 'none' }
+  | { kind: 'row-field'; field: string }
+  | { kind: 'layer-edit' };
+
+export type AddressPattern = 'prefix' | 'spaced';
+
 export interface SourceSpec {
   key: string;
   name: string;
@@ -14,11 +27,12 @@ export interface SourceSpec {
   endpoint: string;
   locality: { city: string; state: string };
   addressField: string;
-  excludeField: string;
-  excludeValue: string;
-  wholeLine: Part;
-  utilitySide?: Part;
-  homeSide?: Part;
+  addressPattern: AddressPattern;
+  exclude?: { field: string; value: string };
+  asOf: AsOfSpec;
+  wholeLine?: Part;
+  utilitySide?: Side;
+  homeSide?: Side;
 }
 
 export type NonAnswerState =
@@ -35,32 +49,47 @@ export interface NonAnswer {
 
 // raw is the Feed JSON value untouched. A null stays null.
 export interface PartResult {
+  field: string;
+  role: 'official' | 'raise-only';
   raw: unknown;
   class: Class;
 }
 
-// 'not-published' means the city's spec declares no such side, which is different from an unknown value.
-export type SideResult = PartResult | 'not-published';
+// parts are in spec order, official first.
+export interface SideRecord {
+  class: Class;
+  parts: readonly PartResult[];
+}
 
-export interface RecordResult {
+// 'not-published' means the city's spec declares no such side, which is different from an unknown value.
+export type SideResult = SideRecord | 'not-published';
+
+export interface ClassifiedRecord {
   overall: Class;
-  wholeLine: PartResult;
+  base: Class;
+  wholeLine: PartResult | 'not-published';
   utilitySide: SideResult;
   homeSide: SideResult;
 }
+
+// date is YYYY-MM-DD in UTC. It is never our fetch time (C5).
+export type AsOf =
+  | { date: string; basis: 'record date' | 'layer last edited' }
+  | 'date not published'
+  | 'date unavailable';
 
 export interface Answer {
   state: 'answer';
   matchedAddress: string;
   class: Class;
-  wholeLine: PartResult;
+  base: Class;
+  wholeLine: PartResult | 'not-published';
   utilitySide: SideResult;
   homeSide: SideResult;
   recordCount: number;
   sourceName: string;
   sourceUrl: string;
-  // The feed publishes no record date, so this is fixed text and never our fetch time (C5).
-  asOf: 'date not published';
+  asOf: AsOf;
 }
 
 export type LookupResult = Answer | NonAnswer;
@@ -85,10 +114,13 @@ export interface GeocoderMatch {
   addressComponents: GeocoderAddressComponents;
 }
 
+export type CensusBasis = 'city class' | 'combined sides';
+
 export interface Census {
   source: string;
   takenAt: string;
   version: string;
+  basis: CensusBasis;
   total: number;
   counts: Record<Class, number>;
   rawCounts: Record<string, number>;

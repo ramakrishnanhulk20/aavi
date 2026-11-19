@@ -1,4 +1,5 @@
 import { buildAnswer } from './answer.js';
+import { layerEditAsOf } from './asof.js';
 import { splitMatched } from './address.js';
 import { confirmCandidates, unconfirmedIsMoreSevere } from './confirm.js';
 import { queryCandidates, readFeedReply } from './feed.js';
@@ -48,7 +49,11 @@ export async function lookup(spec: SourceSpec, typedAddress: unknown, deps: Deps
     if (confirmed.kept.length === 0) return nonAnswer('no-exact-match');
     if (unconfirmedIsMoreSevere(spec, confirmed)) return nonAnswer('could-not-confirm-unique-match');
 
-    return buildAnswer(spec, visitor.matchedAddress, confirmed.kept);
+    const answer = buildAnswer(spec, visitor.matchedAddress, confirmed.kept);
+    if (spec.asOf.kind !== 'layer-edit') return answer;
+    // The layer read runs only for an answer. layerEditAsOf never throws, so a
+    // failed read keeps the answer with an unavailable date.
+    return { ...answer, asOf: await layerEditAsOf(spec, deps) };
   } catch {
     return nonAnswer('source-unavailable');
   }
