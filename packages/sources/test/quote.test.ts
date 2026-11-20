@@ -43,7 +43,7 @@ describe('buildCandidateWhere exact clauses', () => {
   it('doubles the apostrophe in the street part', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: "ST JOHN'S", zip: '48226' });
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: "ST JOHN'S", zip: '48226', town: '' });
         expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} ST JOHN''S%'` + exclusion);
       }),
       { numRuns: 25 },
@@ -53,7 +53,7 @@ describe('buildCandidateWhere exact clauses', () => {
   it('keeps -- as plain text in the street part', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'MAIN -- ST', zip: '48226' });
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'MAIN -- ST', zip: '48226', town: '' });
         expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} MAIN -- ST%'` + exclusion);
       }),
       { numRuns: 25 },
@@ -63,7 +63,7 @@ describe('buildCandidateWhere exact clauses', () => {
   it('upper-cases the key and ends the literal with one percent', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'e main st', zip: '48226' });
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'e main st', zip: '48226', town: '' });
         expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} E MAIN ST%'` + exclusion);
       }),
       { numRuns: 25 },
@@ -80,8 +80,8 @@ describe('refused characters', () => {
   it.each(refused)('buildCandidateWhere returns null for %s', (_name, text) => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        expect(buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: `MAIN ${text} ST`, zip: '48226' })).toBeNull();
-        expect(buildCandidateWhere(detroitSpec, { houseNumber: `${n}${text}`, streetPart: 'MAIN ST', zip: '48226' })).toBeNull();
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: `MAIN ${text} ST`, zip: '48226', town: '' })).toBeNull();
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: `${n}${text}`, streetPart: 'MAIN ST', zip: '48226', town: '' })).toBeNull();
       }),
       { numRuns: 5 },
     );

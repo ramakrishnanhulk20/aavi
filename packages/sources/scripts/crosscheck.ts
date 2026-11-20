@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { classifyRecord, specFor, SEVERITY_ORDER } from '../src/index.js';
+import { classifyRecord, SEVERITY_ORDER } from '../src/index.js';
+import { resolveSource } from './resolveSource.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/index.js';
 import { queryPartGroups } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
@@ -49,6 +50,12 @@ function printableParts(record: ClassifiedRecord): string[] {
   return out;
 }
 
+// Some cities send status codes as JSON numbers. This is the same rule as the side-only census and the classifier: text, null or a safe integer. Number.isSafeInteger accepts -0, which has no decimal key, so it is refused here.
+function isGroupValue(value: unknown): boolean {
+  if (value === null || typeof value === 'string') return true;
+  return typeof value === 'number' && Number.isSafeInteger(value) && !Object.is(value, -0);
+}
+
 // Every group is checked before any line is built, so a bad reply prints nothing from it.
 export function summarizeGroups(
   groups: readonly { values: Record<string, unknown>; n: unknown }[],
@@ -63,7 +70,7 @@ export function summarizeGroups(
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) return 'bad-count';
     if (typeof group.values !== 'object' || group.values === null) return 'bad-json';
     for (const value of Object.values(group.values)) {
-      if (value !== null && typeof value !== 'string') return 'bad-json';
+      if (!isGroupValue(value)) return 'bad-json';
     }
     total += n;
     if (!Number.isSafeInteger(total)) return 'bad-count';
@@ -105,8 +112,12 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
     return 1;
   };
   try {
-    const spec = specFor(argv[0] ?? 'detroit');
-    if (spec === undefined) return fail('unknown-source');
+    if (argv.length > 1) {
+      io.err('usage: npm run crosscheck -w @aavi/sources -- [<source>]');
+      return 2;
+    }
+    const spec = resolveSource(argv.length === 1 ? argv[0] : 'detroit');
+    if (spec === 'unknown-source') return fail('unknown-source');
     const outcome = await queryPartGroups(spec, deps);
     if (outcome.kind === 'error') return fail('feed-error');
     if (outcome.kind === 'truncated') return fail('too-many-groups');

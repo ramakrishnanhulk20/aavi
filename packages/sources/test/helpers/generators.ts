@@ -204,6 +204,8 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
     hasExclude: fc.boolean(),
     asOfKind: asOfShape,
     pattern: fc.constantFrom<'prefix' | 'spaced'>('prefix', 'spaced'),
+    hasCity: fc.boolean(),
+    timeoutMs: fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }),
   })
   .chain((top) =>
     fc
@@ -215,7 +217,7 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
         const partCount =
           (top.hasWhole ? 1 : 0) +
           [sides.utility, sides.home].reduce((n, s) => n + (s ? (s.official ? 1 : 0) + s.raise : 0), 0);
-        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + partCount;
+        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + (top.hasCity ? 1 : 0) + partCount;
         return fc
           .record({
             names: fc.uniqueArray(specFieldName, { minLength: nameCount, maxLength: nameCount }),
@@ -232,6 +234,7 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
               top.asOfKind === 'row-field'
                 ? { kind: 'row-field', field: queue.shift() as string }
                 : { kind: top.asOfKind };
+            const cityField = top.hasCity ? (queue.shift() as string) : undefined;
             const wholeLine = top.hasWhole ? nextPart() : undefined;
             const buildSide = (s: SideShape | undefined): Side | undefined => {
               if (!s) return undefined;
@@ -252,6 +255,8 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
               addressField,
               addressPattern: top.pattern,
               asOf,
+              ...(cityField !== undefined ? { cityField } : {}),
+              ...(top.timeoutMs !== undefined ? { timeoutMs: top.timeoutMs } : {}),
               ...(exclude ? { exclude } : {}),
               ...(wholeLine ? { wholeLine } : {}),
               ...(utilitySide ? { utilitySide } : {}),

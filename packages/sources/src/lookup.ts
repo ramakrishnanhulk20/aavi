@@ -44,6 +44,8 @@ export async function lookup(spec: SourceSpec, typedAddress: unknown, deps: Deps
     if (feed.kind === 'incomplete') return nonAnswer('could-not-confirm-unique-match');
     if (feed.rows.length === 0) return nonAnswer('no-exact-match');
 
+    // home carries the Census town, which confirmCandidates checks against the
+    // spec's cityField before any Geocoder call.
     const confirmed = await confirmCandidates(spec, home, visitor.matchedAddress, feed.rows, deps);
     if (confirmed === 'failed') return nonAnswer('source-unavailable');
     if (confirmed.kept.length === 0) return nonAnswer('no-exact-match');
@@ -51,8 +53,8 @@ export async function lookup(spec: SourceSpec, typedAddress: unknown, deps: Deps
 
     const answer = buildAnswer(spec, visitor.matchedAddress, confirmed.kept);
     if (spec.asOf.kind !== 'layer-edit') return answer;
-    // The layer read runs only for an answer. layerEditAsOf never throws, so a
-    // failed read keeps the answer with an unavailable date.
+    // The layer read runs only for an answer, on the spec's own timeout. layerEditAsOf
+    // never throws, so a failed or slow read keeps the answer with an unavailable date.
     return { ...answer, asOf: await layerEditAsOf(spec, deps) };
   } catch {
     return nonAnswer('source-unavailable');

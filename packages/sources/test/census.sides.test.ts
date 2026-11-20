@@ -1,4 +1,4 @@
-// Does not cover feed-error and transport failures.
+﻿// Does not cover feed-error and transport failures.
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
@@ -179,6 +179,11 @@ describe('census side only', () => {
     const result = await census(sideSpec, { fetch: fake.fetch });
     expect(result.rawCounts).toEqual({ '[null,"PB"]': 3 });
     expect(result.counts.lead).toBe(3);
+  });
+  it('rejects a raw value of -0 with bad-json, because its key would read as 0', async () => {
+    const body = '{"features":[{"attributes":{"' + utilityRaise.field + '":-0,"' + homeRaise.field + '":"PB","n":3}}]}';
+    const fake = createFakeFetch(() => ({ body }));
+    await expect(census(sideSpec, { fetch: fake.fetch })).rejects.toMatchObject({ kind: 'bad-json' });
   });
 });
 

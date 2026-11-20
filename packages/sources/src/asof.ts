@@ -4,10 +4,20 @@ import type { AsOf, Deps, SourceSpec } from './types.js';
 export const DATE_MIN = 946684800000;
 export const DATE_MAX = 4102444800000;
 
+// Only a record's own day text is accepted. A layer edit date is always a number.
+function dayTextAsOf(text: string, basis: 'record date' | 'layer last edited'): AsOf {
+  if (basis !== 'record date' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return 'date unavailable';
+  const ms = Date.UTC(Number(text.slice(0, 4)), Number(text.slice(5, 7)) - 1, Number(text.slice(8, 10)));
+  if (!Number.isFinite(ms) || ms < DATE_MIN || ms > DATE_MAX) return 'date unavailable';
+  if (new Date(ms).toISOString().slice(0, 10) !== text) return 'date unavailable';
+  return { date: text, basis };
+}
+
 // This is the only file that makes a Date. It never reads the clock or deps.now,
 // because a record's date must never be our own fetch time (C5).
-export function asOfFromEpoch(value: unknown, basis: 'record date' | 'layer last edited'): AsOf {
+export function asOfFromValue(value: unknown, basis: 'record date' | 'layer last edited'): AsOf {
   try {
+    if (typeof value === 'string') return dayTextAsOf(value, basis);
     if (typeof value !== 'number' || !Number.isInteger(value)) return 'date unavailable';
     if (value < DATE_MIN || value > DATE_MAX) return 'date unavailable';
     return { date: new Date(value).toISOString().slice(0, 10), basis };
@@ -20,7 +30,7 @@ export async function layerEditAsOf(spec: SourceSpec, deps: Deps): Promise<AsOf>
   try {
     const outcome = await queryLayerEditDate(spec, deps);
     if (outcome.kind !== 'value') return 'date unavailable';
-    return asOfFromEpoch(outcome.value, 'layer last edited');
+    return asOfFromValue(outcome.value, 'layer last edited');
   } catch {
     return 'date unavailable';
   }

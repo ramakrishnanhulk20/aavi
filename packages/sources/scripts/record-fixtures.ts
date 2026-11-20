@@ -2,32 +2,49 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asciiUpper, splitMatched } from '../src/address.js';
-import { queryCandidates, queryCount, queryGroupedCounts } from '../src/feed.js';
+import { checkTown } from '../src/confirm.js';
+import {
+  queryCandidates,
+  queryCount,
+  queryGroupedCounts,
+  queryLayerEditDate,
+  queryPartGroups,
+} from '../src/feed.js';
 import { geocode } from '../src/geocode.js';
-import { detroitSpec } from '../src/index.js';
 import { buildCandidateWhere } from '../src/where.js';
-import type { Deps } from '../src/types.js';
+import { resolveSource } from './resolveSource.js';
+import type { Deps, SourceSpec } from '../src/types.js';
 
-// The only two addresses this recorder may ask about. Both are public buildings.
-const WOODWARD_QUERY = '2 Woodward Ave, Detroit, MI 48226';
-const BROADWAY_QUERY = '260 Broadway, New York, NY 10007';
+interface Building {
+  number: string;
+  typedStreet: string;
+  word: string;
+  tail: string;
+}
 
-// Every address that may be written to a file must begin with one of these, so a
-// change in the live Feed cannot put a family home into a fixture. The parts are kept
-// apart and joined at run time, so this file holds no house number next to a street word.
-const WOODWARD_NUMBER = '2';
-const WOODWARD_STREET = 'WOODWARD';
-const BROADWAY_NUMBER = '260';
-const BROADWAY_STREET = 'BROADWAY';
-const WOODWARD_PREFIX = `${WOODWARD_NUMBER} ${WOODWARD_STREET}`;
-// The Geocoder also returns a one-letter direction between the number and the street for
-// the second query. Those replies are kept as recorded, but any other street still aborts.
-const BROADWAY_ADDRESS = new RegExp(`^${BROADWAY_NUMBER} (?:[A-Z] )?${BROADWAY_STREET}$`);
+// One public or commercial building per city. The number and the street are kept apart
+// and joined at run time, so this file holds no full address. Detroit has no entry on
+// purpose: its fixtures are never rewritten.
+const BUILDINGS: Readonly<Record<string, Building>> = {
+  denver: { number: '10', typedStreet: 'W 14th Ave Pkwy', word: '14TH', tail: 'Denver, CO 80204' },
+  philadelphia: {
+    number: '1400',
+    typedStreet: 'John F Kennedy Blvd',
+    word: 'JOHN',
+    tail: 'Philadelphia, PA 19107',
+  },
+  dallas: { number: '1500', typedStreet: 'Marilla St', word: 'MARILLA', tail: 'Dallas, TX 75201' },
+  stlouis: { number: '1200', typedStreet: 'Market St', word: 'MARKET', tail: 'St. Louis, MO 63103' },
+  dc: { number: '2000', typedStreet: '14th St NW', word: '14TH', tail: 'Washington, DC 20009' },
+  akron: { number: '166', typedStreet: 'S High St', word: 'HIGH', tail: 'Akron, OH 44308' },
+};
 
 export interface Io {
   out: (line: string) => void;
   err: (line: string) => void;
 }
+
+export type RecordResult = { ok: true; files: string[] } | { ok: false; kind: string };
 
 class Abort extends Error {
   constructor(readonly kind: string) {
@@ -35,12 +52,14 @@ class Abort extends Error {
   }
 }
 
-// The prefix must end at a word edge, so a longer street name that starts with the same letters does not pass.
-function startsWithPrefix(address: string, prefix: string): boolean {
-  const text = asciiUpper(address);
-  if (!text.startsWith(prefix)) return false;
-  const next = text.charAt(prefix.length);
-  return next === '' || !/[A-Z0-9]/.test(next);
+// The word must end at a word edge, so a longer street name with the same first letters fails.
+// The Geocoder may put a one-letter direction between the number and the street.
+// St. Louis writes two spaces after the house number, so runs of plain spaces are allowed. Tabs are not.
+export function addressCheck(key: string): (address: string) => boolean {
+  const building = Object.hasOwn(BUILDINGS, key) ? BUILDINGS[key] : undefined;
+  if (building === undefined) return () => false;
+  const pattern = new RegExp(`^${building.number} +(?:[NSEW] +)?${building.word}(?![A-Z0-9])`);
+  return (address) => pattern.test(asciiUpper(address));
 }
 
 // Wraps the transport so the product's own functions run unchanged while the raw
@@ -68,94 +87,125 @@ interface Recorded {
   text: string;
 }
 
-// Everything is held in memory until every check has passed, then written in one go.
-async function collect(deps: Deps): Promise<Recorded[]> {
-  const spec = detroitSpec;
-  const transport = recordingTransport(deps.fetch ?? globalThis.fetch);
+function failKind(outcome: { kind: string; reason?: string }): string {
+  return outcome.kind === 'failed' && typeof outcome.reason === 'string' ? outcome.reason : outcome.kind;
+}
+
+// Everything is held in memory until every check has passed.
+async function collect(spec: SourceSpec, building: Building, real: typeof fetch): Promise<Recorded[]> {
+  const transport = recordingTransport(real);
   const calls: Deps = { fetch: transport.fetch };
+  const passes = addressCheck(spec.key);
   const out: Recorded[] = [];
 
-  const woodward = await geocode(WOODWARD_QUERY, calls);
-  if (!woodward.ok) throw new Abort(woodward.reason);
-  const woodwardText = transport.take();
-  const match = woodward.matches[0];
-  if (woodward.matches.length !== 1 || match === undefined) throw new Abort('woodward-match-count');
-  if (!startsWithPrefix(match.matchedAddress, WOODWARD_PREFIX)) throw new Abort('woodward-address');
+  const geo = await geocode(`${building.number} ${building.typedStreet}, ${building.tail}`, calls);
+  if (!geo.ok) throw new Abort(geo.reason);
+  const geoText = transport.take();
+  const match = geo.matches[0];
+  if (geo.matches.length !== 1 || match === undefined) throw new Abort('building-match-count');
+  if (!passes(match.matchedAddress)) throw new Abort('building-address');
   const home = splitMatched(match);
-  if (home === null) throw new Abort('woodward-components');
-  out.push({ name: 'geocode-2-woodward.json', text: woodwardText });
+  if (home === null) throw new Abort('building-components');
+  out.push({ name: 'geocode.json', text: geoText });
 
   const where = buildCandidateWhere(spec, home);
-  if (where === null) throw new Abort('woodward-where');
+  if (where === null) throw new Abort('building-where');
   const feed = await queryCandidates(spec, where, calls);
-  if (feed.kind !== 'rows') throw new Abort(feed.kind === 'failed' ? feed.reason : feed.kind);
+  if (feed.kind !== 'rows') throw new Abort(failKind(feed));
   const feedText = transport.take();
   if (feed.rows.length === 0) throw new Abort('no-candidates');
 
-  const candidateAddresses: string[] = [];
   for (const row of feed.rows) {
     const address = row[spec.addressField];
-    // The Feed reply is written only if every candidate is a Woodward row.
-    if (typeof address !== 'string' || !startsWithPrefix(address, WOODWARD_PREFIX)) {
-      throw new Abort('candidate-not-woodward');
-    }
-    candidateAddresses.push(address);
+    if (typeof address !== 'string' || !passes(address)) throw new Abort('candidate-not-building');
   }
-  out.push({ name: 'feed-candidates-2-woodward.json', text: feedText });
+  out.push({ name: 'feed-candidates.json', text: feedText });
 
-  for (const [index, address] of candidateAddresses.entries()) {
+  // Same rule as the lookup: rows of another town or with no usable address are not sent to the Geocoder.
+  let n = 0;
+  for (const row of feed.rows) {
+    const town = checkTown(spec, row, home.town);
+    if (town === 'differs' || town === 'unusable') continue;
+    const address = row[spec.addressField] as string;
     const reply = await geocode(`${address}, ${spec.locality.city}, ${spec.locality.state} ${home.zip}`, calls);
     if (!reply.ok) throw new Abort(reply.reason);
     const text = transport.take();
     for (const candidate of reply.matches) {
-      if (!startsWithPrefix(candidate.matchedAddress, WOODWARD_PREFIX)) throw new Abort('candidate-geocode-not-woodward');
+      if (!passes(candidate.matchedAddress)) throw new Abort('candidate-geocode-not-building');
     }
-    out.push({ name: `geocode-candidate-${index + 1}-2-woodward.json`, text });
+    n += 1;
+    out.push({ name: `geocode-candidate-${n}.json`, text });
   }
 
-  const broadway = await geocode(BROADWAY_QUERY, calls);
-  if (!broadway.ok) throw new Abort(broadway.reason);
-  const broadwayText = transport.take();
-  if (broadway.matches.length === 0) throw new Abort('broadway-no-match');
-  // This is the more-than-one-address fixture, so a single match is a change in the live reply.
-  if (broadway.matches.length < 2) throw new Abort('broadway-match-count');
-  for (const candidate of broadway.matches) {
-    if (!BROADWAY_ADDRESS.test(asciiUpper(candidate.matchedAddress.split(',')[0] ?? ''))) throw new Abort('broadway-address');
+  if (spec.wholeLine !== undefined) {
+    const groups = await queryGroupedCounts(spec, calls);
+    if (groups.kind !== 'groups') throw new Abort(failKind(groups));
+  } else {
+    const groups = await queryPartGroups(spec, calls);
+    if (groups.kind !== 'groups') throw new Abort(failKind(groups));
   }
-  out.push({ name: 'geocode-260-broadway.json', text: broadwayText });
-
-  const groups = await queryGroupedCounts(spec, calls);
-  if (groups.kind !== 'groups') throw new Abort(groups.kind === 'failed' ? groups.reason : groups.kind);
   out.push({ name: 'feed-census.json', text: transport.take() });
 
   const count = await queryCount(spec, undefined, calls);
-  if (count.kind !== 'count') throw new Abort(count.kind === 'failed' ? count.reason : count.kind);
+  if (count.kind !== 'count') throw new Abort(failKind(count));
   out.push({ name: 'feed-count.json', text: transport.take() });
+
+  if (spec.asOf.kind === 'layer-edit') {
+    const layer = await queryLayerEditDate(spec, calls);
+    if (layer.kind !== 'value') throw new Abort(failKind(layer));
+    out.push({ name: 'layer.json', text: transport.take() });
+  }
 
   return out;
 }
 
-// Takes no address argument on purpose: the set of addresses is fixed in this file.
+// Records one city into outDir. A key with no building, including detroit, makes no call and writes nothing.
+export async function recordFixtures(
+  key: string,
+  transport: typeof fetch,
+  outDir: string,
+  now: () => Date = () => new Date(),
+): Promise<RecordResult> {
+  const spec = resolveSource(key);
+  if (spec === 'unknown-source' || !Object.hasOwn(BUILDINGS, key)) return { ok: false, kind: 'unknown-source' };
+  const building = BUILDINGS[key];
+  if (building === undefined) return { ok: false, kind: 'unknown-source' };
+  try {
+    const recorded = await collect(spec, building, transport);
+    mkdirSync(outDir, { recursive: true });
+    for (const file of recorded) writeFileSync(join(outDir, file.name), file.text, 'utf8');
+    const names = recorded.map((file) => file.name);
+    const manifest = {
+      key: spec.key,
+      source: spec.name,
+      recorded: now().toISOString().slice(0, 10),
+      files: names,
+    };
+    writeFileSync(join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    return { ok: true, files: [...names, 'manifest.json'] };
+  } catch (error) {
+    return { ok: false, kind: error instanceof Abort ? error.kind : 'unexpected' };
+  }
+}
+
 // Prints only file names and failure kinds, never an address, URL or message.
-export async function main(argv: readonly string[], io: Io, deps: Deps = {}, outDir?: string): Promise<number> {
-  if (argv.length > 0) {
-    io.err('usage: record-fixtures takes no arguments');
+export async function main(argv: readonly string[], io: Io, deps: Deps = {}, outRoot?: string): Promise<number> {
+  const key = argv[0];
+  if (argv.length !== 1 || key === undefined) {
+    io.err('usage: record-fixtures <source>');
     return 2;
   }
-  try {
-    const recorded = await collect(deps);
-    const dir = outDir ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
-    mkdirSync(dir, { recursive: true });
-    for (const file of recorded) writeFileSync(join(dir, file.name), file.text, 'utf8');
-    const manifest = { files: recorded.map((file) => file.name) };
-    writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-    for (const file of recorded) io.out(`wrote ${file.name}`);
-    io.out('wrote manifest.json');
-    return 0;
-  } catch (error) {
-    io.err(`error: ${error instanceof Abort ? error.kind : 'unexpected'}`);
+  const root = outRoot ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
+  // The key is a table key before it becomes a path part, so it cannot add a segment.
+  const result = Object.hasOwn(BUILDINGS, key)
+    ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now)
+    : ({ ok: false, kind: 'unknown-source' } as const);
+  if (!result.ok) {
+    io.err(`error: ${result.kind}`);
     return 1;
   }
+  for (const name of result.files) io.out(`wrote ${name}`);
+  return 0;
 }
 
 function isEntryPoint(): boolean {

@@ -32,7 +32,10 @@ const REQUIRED_FIELDS = [
   'addressPattern',
   'asOf',
 ] as const;
-const OPTIONAL_FIELDS = ['exclude', 'wholeLine', 'utilitySide', 'homeSide'] as const;
+const OPTIONAL_FIELDS = ['exclude', 'wholeLine', 'utilitySide', 'homeSide', 'cityField', 'timeoutMs'] as const;
+// Slow city servers need more than the default, but an unbounded wait would break C21.
+const TIMEOUT_MIN_MS = 1000;
+const TIMEOUT_MAX_MS = 30000;
 const KNOWN_FIELDS: readonly string[] = [...REQUIRED_FIELDS, ...OPTIONAL_FIELDS];
 const SIDE_SLOTS = ['utilitySide', 'homeSide'] as const;
 
@@ -124,6 +127,7 @@ function checkDuplicateFields(spec: SourceSpec): void {
   note(spec.addressField, 'addressField');
   if (spec.exclude) note(spec.exclude.field, 'exclude.field');
   if (spec.asOf.kind === 'row-field') note(spec.asOf.field, 'asOf.field');
+  if (spec.cityField !== undefined) note(spec.cityField, 'cityField');
   for (const declared of declaredParts(spec)) note(declared.part.field, `${declared.path}.field`);
 }
 
@@ -169,6 +173,19 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
     if (typeof value !== 'string') throw new SpecError('exclude.value', 'must be a string');
     if (value.length < 1 || value.length > MAX_STRING) {
       throw new SpecError('exclude.value', `must be 1 to ${MAX_STRING} characters`);
+    }
+  }
+
+  if (Object.hasOwn(spec, 'cityField')) checkIdentifier(spec.cityField, 'cityField');
+  if (Object.hasOwn(spec, 'timeoutMs')) {
+    const timeout = spec.timeoutMs;
+    if (
+      typeof timeout !== 'number' ||
+      !Number.isInteger(timeout) ||
+      timeout < TIMEOUT_MIN_MS ||
+      timeout > TIMEOUT_MAX_MS
+    ) {
+      throw new SpecError('timeoutMs', `must be a whole number from ${TIMEOUT_MIN_MS} to ${TIMEOUT_MAX_MS}`);
     }
   }
 

@@ -1,0 +1,15 @@
+{
+  "key": "akron",
+  "name": "City of Akron",
+  "publisherPage": "https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493",
+  "dialect": "arcgis",
+  "endpoint": "https://services1.arcgis.com/8roChjXOF0iBhNoB/arcgis/rest/services/City_of_Akron_2024_Ohio_EPA_Service_Line_Inventory/FeatureServer/0",
+  "locality": {"city":"Akron","state":"OH"},
+  "addressField": "Address",
+  "addressPattern": "prefix",
+  "cityField": "City",
+  "timeoutMs": 30000,
+  "asOf": {"kind":"layer-edit"},
+  "utilitySide": {"official":{"field":"Material_S","classMap":{"PB":"lead","PBG":"lead","GAL":"galvanized-requiring-replacement","OT":"non-lead","CU":"non-lead","PL":"non-lead","LPB":"unknown","UPB":"unknown","MU":"unknown"}}},
+  "homeSide": {"official":{"field":"Material_HL","classMap":{"PB":"lead","PBG":"lead","GAL":"galvanized-requiring-replacement","OT":"non-lead","CU":"non-lead","PL":"non-lead","LPB":"unknown","UPB":"unknown","MU":"unknown"}}}
+}

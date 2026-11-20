@@ -74,3 +74,13 @@ describe('street-part join', () => {
     );
   });
 });
+
+describe('town from the Geocoder', () => {
+  it('trims tabs and spaces at the edges before upper-casing, like the row side', () => {
+    const match = {
+      matchedAddress: '10 W 14TH AVE, DENVER, CO, 80204',
+      addressComponents: { zip: '80204', streetName: '14TH', city: ' Denver\t' },
+    } as unknown as GeocoderMatch;
+    expect(splitMatched(match)?.town).toBe('DENVER');
+  });
+});

@@ -405,3 +405,56 @@ describe('Property 20: the typed address reaches the Geocoder only as an encoded
     );
   });
 });
+
+// Does not cover a live city layer. The town column is added to recorded rows in memory.
+describe('lookup on a layer that declares a town column', () => {
+  const townSpec = { ...spec, cityField: 'CITY' };
+  const wholeLine = spec.wholeLine!.field;
+
+  function townRow(town: unknown, line: string) {
+    const row = structuredClone(feedCandidates.features[0]);
+    row.attributes[wholeLine] = line;
+    row.attributes.CITY = town;
+    return row;
+  }
+
+  it('two towns with the same street address, both returned by the server, answer from the visitor town', async () => {
+    const rows = [townRow('HAMTRAMCK', 'Lead'), townRow('detroit ', 'Non-Lead')];
+    const fake = transport({ feed: withRows(rows) });
+    const result = await lookup(townSpec, woodwardTyped, { fetch: fake.fetch });
+    expect(result).toMatchObject({ state: 'answer', recordCount: 1, class: 'non-lead' });
+    // One call for the typed address and one for the visitor's row. The other town's row is dropped first.
+    expect(geocoderUrls(fake.urls)).toHaveLength(2);
+    const where = new URL(feedUrls(fake.urls)[0]!).searchParams.get('where');
+    expect(where).toContain("UPPER(CITY) = 'DETROIT'");
+  });
+
+  it('a Geocoder match with no town sends no Feed request and gives no-exact-match', async () => {
+    const noTown = structuredClone(woodwardGeocode);
+    delete noTown.result.addressMatches[0].addressComponents.city;
+    const geocoder = new Map<string, unknown>([[woodwardTyped, noTown]]);
+    const fake = transport({ geocoder });
+    expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(feedUrls(fake.urls)).toHaveLength(0);
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+
+  it.each([['empty text', ''], ['spaces', '   '], ['a number', 42], ['null', null], ['an object', {}]])(
+    'a row whose town is %s is unconfirmed, so it blocks a lesser answer',
+    async (_label, town) => {
+      const rows = [townRow('DETROIT', 'Non-Lead'), townRow(town, 'Lead')];
+      const fake = transport({ feed: withRows(rows) });
+      expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+        state: 'could-not-confirm-unique-match',
+      });
+      // The unusable row is never sent to the Geocoder.
+      expect(geocoderUrls(fake.urls)).toHaveLength(2);
+    },
+  );
+
+  it('a lone row with a blank town gives no-exact-match', async () => {
+    const fake = transport({ feed: withRows([townRow('  ', 'Lead')]) });
+    expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+});

@@ -1,0 +1,15 @@
+{
+  "key": "dallas",
+  "name": "Dallas Water Utilities",
+  "publisherPage": "https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx",
+  "dialect": "arcgis",
+  "endpoint": "https://services2.arcgis.com/rwnOSbfKSwyTBcwN/arcgis/rest/services/ServiceLine_viewing_270d198a2a4f44cdbc63b617e6c52ff2/FeatureServer/0",
+  "locality": {"city":"Dallas","state":"TX"},
+  "addressField": "address",
+  "addressPattern": "prefix",
+  "timeoutMs": 30000,
+  "asOf": {"kind":"layer-edit"},
+  "wholeLine": {"field":"bothsidesstatus","classMap":{"Unknown":"unknown","Lead":"lead","Non-Lead":"non-lead","Galvanized Requiring Replacement":"galvanized-requiring-replacement"}},
+  "utilitySide": {"official":{"field":"utilstatus","classMap":{"0":"unknown","1":"lead","2":"non-lead","3":"galvanized-requiring-replacement"}},"raiseOnly":[{"field":"utilmaterial","classMap":{"Non-Lead - Copper":"non-lead","Non-Lead - Plastic":"non-lead","Non-Lead - Other":"non-lead","Ductile":"non-lead","Galvanized":"galvanized-requiring-replacement","Lead":"lead","Lead-lined galvanized":"lead","Unknown - Material Unknown":"unknown","Unknown - Likely Lead":"unknown","Unknown - Unlikely Lead":"unknown"}}]},
+  "homeSide": {"official":{"field":"custstatus","classMap":{"0":"unknown","1":"lead","2":"non-lead","3":"galvanized-requiring-replacement"}},"raiseOnly":[{"field":"custmaterial","classMap":{"Non-Lead - Copper":"non-lead","Non-Lead - Plastic":"non-lead","Non-Lead - Other":"non-lead","Ductile":"non-lead","Galvanized":"galvanized-requiring-replacement","Lead":"lead","Lead-lined galvanized":"lead","Unknown - Material Unknown":"unknown","Unknown - Likely Lead":"unknown","Unknown - Unlikely Lead":"unknown"}}]}
+}

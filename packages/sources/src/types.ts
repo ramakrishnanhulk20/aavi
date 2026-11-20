@@ -28,6 +28,8 @@ export interface SourceSpec {
   locality: { city: string; state: string };
   addressField: string;
   addressPattern: AddressPattern;
+  cityField?: string;
+  timeoutMs?: number;
   exclude?: { field: string; value: string };
   asOf: AsOfSpec;
   wholeLine?: Part;
@@ -106,6 +108,7 @@ export interface GeocoderAddressComponents {
   preQualifier?: unknown;
   preDirection?: unknown;
   preType?: unknown;
+  city?: unknown;
   [key: string]: unknown;
 }
 

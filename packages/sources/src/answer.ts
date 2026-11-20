@@ -1,4 +1,4 @@
-import { asOfFromEpoch } from './asof.js';
+import { asOfFromValue } from './asof.js';
 import { classifyRecord, overallClass, recordDateValue } from './classify.js';
 import type { FeedRow } from './feed.js';
 import type { Answer, AsOf, SourceSpec } from './types.js';
@@ -7,7 +7,7 @@ function asOfFor(spec: SourceSpec, row: unknown): AsOf {
   if (spec.asOf.kind === 'none') return 'date not published';
   // lookup replaces this placeholder with the layer's edit date.
   if (spec.asOf.kind === 'layer-edit') return 'date unavailable';
-  return asOfFromEpoch(recordDateValue(row, spec), 'record date');
+  return asOfFromValue(recordDateValue(row, spec), 'record date');
 }
 
 function usable(value: unknown): value is string {

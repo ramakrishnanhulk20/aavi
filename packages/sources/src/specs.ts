@@ -1,4 +1,10 @@
 import detroit from '../sources/detroit.json' with { type: 'json' };
+import denver from '../sources/denver.json' with { type: 'json' };
+import philadelphia from '../sources/philadelphia.json' with { type: 'json' };
+import dallas from '../sources/dallas.json' with { type: 'json' };
+import stlouis from '../sources/stlouis.json' with { type: 'json' };
+import dc from '../sources/dc.json' with { type: 'json' };
+import akron from '../sources/akron.json' with { type: 'json' };
 import { assertValidSpec } from './spec.js';
 import type { SourceSpec } from './types.js';
 
@@ -14,7 +20,15 @@ function register(entries: ReadonlyArray<readonly [string, unknown]>): ReadonlyM
   return map;
 }
 
-export const specs: ReadonlyMap<string, SourceSpec> = register([['detroit', detroit]]);
+export const specs: ReadonlyMap<string, SourceSpec> = register([
+  ['detroit', detroit],
+  ['denver', denver],
+  ['philadelphia', philadelphia],
+  ['dallas', dallas],
+  ['stlouis', stlouis],
+  ['dc', dc],
+  ['akron', akron],
+]);
 
 export function specFor(key: string): SourceSpec | undefined {
   if (typeof key !== 'string') return undefined;

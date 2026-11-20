@@ -2,7 +2,7 @@
 // Every address is built at run time. None is written in this file.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
-import { formatSummary, runSample, SAMPLE_STATES } from '../src/sample.js';
+import { formatSummary, parseCount, runSample, SAMPLE_STATES } from '../src/sample.js';
 import { detroitSpec } from '../src/specs.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 
@@ -100,6 +100,45 @@ describe('sample selection against the row count', () => {
     expect(summary.selected).toBe(2);
     expect(Object.values(summary.counts).reduce((a, b) => a + b, 0)).toBe(2);
     expect(fake.urls.filter((u) => u.includes('resultOffset=')).length).toBe(3);
+  });
+});
+
+describe('sample with a town', () => {
+  const townSpec = { ...detroitSpec, cityField: 'CITYNAME', locality: { city: "O'Fallon", state: 'MO' } };
+
+  it('asks only for rows of the spec city, in the count and in every row request', async () => {
+    const fake = createFakeFetch(route(makeAddresses(2)));
+    await runSample(townSpec, 2, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    const feedUrls = fake.urls.map((u) => new URL(u)).filter((u) => u.href.startsWith(spec.endpoint));
+    expect(feedUrls).toHaveLength(3);
+    for (const u of feedUrls) {
+      expect(u.searchParams.get('where')).toMatch(/ AND UPPER\(CITYNAME\) = 'O''FALLON'$/);
+    }
+  });
+
+  it('refuses a city that cannot be quoted, sends no request and gives bad-spec', async () => {
+    const fake = createFakeFetch(route(makeAddresses(1)));
+    const refused = { ...townSpec, locality: { city: 'Bad%City', state: 'MO' } };
+
+    await expect(runSample(refused, 1, { fetch: fake.fetch })).rejects.toMatchObject({ kind: 'bad-spec' });
+    expect(fake.urls).toHaveLength(0);
+  });
+
+  it('keeps the count range of 1 to 100', () => {
+    expect(parseCount('1')).toBe(1);
+    expect(parseCount('100')).toBe(100);
+    for (const bad of ['0', '101', '-1', '05', '+5', '5.0', ' 5', '', 'abc']) expect(parseCount(bad)).toBeNull();
+  });
+
+  it('leaves the Detroit request without a city clause', async () => {
+    const fake = createFakeFetch(route(makeAddresses(1)));
+    await runSample(spec, 1, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    const { field, value } = spec.exclude!;
+    for (const u of fake.urls.map((x) => new URL(x)).filter((x) => x.href.startsWith(spec.endpoint))) {
+      expect(u.searchParams.get('where')).toBe(`(${field} IS NULL OR ${field} <> '${value}')`);
+    }
   });
 });
 

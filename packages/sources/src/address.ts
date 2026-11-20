@@ -4,6 +4,16 @@ export interface HomeKey {
   houseNumber: string;
   streetPart: string;
   zip: string;
+  town: string;
+}
+
+export function trimEdges(text: string): string {
+  const isEdge = (c: string): boolean => c === ' ' || c === '\t' || c === '\r' || c === '\n';
+  let start = 0;
+  let end = text.length;
+  while (start < end && isEdge(text[start] as string)) start++;
+  while (end > start && isEdge(text[end - 1] as string)) end--;
+  return text.slice(start, end);
 }
 
 // Maps only a-z. String.prototype.toUpperCase turns some non-ASCII characters
@@ -46,5 +56,7 @@ export function splitMatched(match: GeocoderMatch): HomeKey | null {
     components.streetName,
   ].filter(nonEmptyString);
 
-  return { houseNumber: firstToken, streetPart: parts.join(' '), zip: components.zip };
+  const town = typeof components.city === 'string' ? asciiUpper(trimEdges(components.city)) : '';
+
+  return { houseNumber: firstToken, streetPart: parts.join(' '), zip: components.zip, town };
 }

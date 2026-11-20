@@ -1,0 +1,14 @@
+{
+  "key": "denver",
+  "name": "Denver Water",
+  "publisherPage": "https://www.denverwater.org/your-water/water-quality/lead/lead-service-lines/investigative-process",
+  "dialect": "arcgis",
+  "endpoint": "https://services.arcgis.com/czCXlxn6hYtK4vdg/arcgis/rest/services/LRP_Inventory_LCRR_DEMO/FeatureServer/0",
+  "locality": {"city":"Denver","state":"CO"},
+  "addressField": "prem_full_addr",
+  "addressPattern": "prefix",
+  "cityField": "PREM_CITY",
+  "timeoutMs": 30000,
+  "asOf": {"kind":"row-field","field":"Published_Date"},
+  "wholeLine": {"field":"lsli_final_lead_cat","classMap":{"No lead service line. Not included in Lead Reduction Program.":"non-lead","Confirmed lead service line; included in the Lead Reduction Program.":"lead","Unknown; likely to have lead service line. Included in the Lead Reduction Program.":"unknown","Unknown; unlikely to have lead service line. Not included in the Lead Reduction Program.":"unknown"}}
+}

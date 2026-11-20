@@ -1,0 +1,13 @@
+{
+  "key": "stlouis",
+  "source": "St. Louis Water Division",
+  "recorded": "2026-11-19",
+  "files": [
+    "geocode.json",
+    "feed-candidates.json",
+    "geocode-candidate-1.json",
+    "feed-census.json",
+    "feed-count.json",
+    "layer.json"
+  ]
+}

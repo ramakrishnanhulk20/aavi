@@ -1,0 +1,16 @@
+{
+  "key": "philadelphia",
+  "name": "Philadelphia Water Department",
+  "publisherPage": "https://water.phila.gov/service-line/",
+  "dialect": "arcgis",
+  "endpoint": "https://services2.arcgis.com/POWz8dBwmjnei8fu/arcgis/rest/services/vwPublicFacingInventory/FeatureServer/0",
+  "locality": {"city":"Philadelphia","state":"PA"},
+  "addressField": "FullAddr",
+  "addressPattern": "prefix",
+  "cityField": "City",
+  "timeoutMs": 30000,
+  "asOf": {"kind":"layer-edit"},
+  "wholeLine": {"field":"SLClass","classMap":{"Lead":"lead","Galvanized":"galvanized-requiring-replacement","Unknown":"unknown","Non-Lead":"non-lead"}},
+  "utilitySide": {"raiseOnly":[{"field":"MainToCurb_Material","classMap":{"Lead":"lead","Galvanized":"galvanized-requiring-replacement","Non-Lead":"non-lead","No Record":"unknown"}}]},
+  "homeSide": {"raiseOnly":[{"field":"CurbToMeter_Material","classMap":{"Lead":"lead","Galvanized":"galvanized-requiring-replacement","Non-Lead":"non-lead","No Record":"unknown"}}]}
+}

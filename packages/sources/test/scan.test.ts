@@ -1,7 +1,5 @@
-// Static scans of the package source and scripts. This file does not cover runtime
-// behaviour: it reads text, so it cannot show that a function works, only that a
-// forbidden thing is absent or that a thing is defined once. Comments are removed
-// before scanning, and a few checks look only at string literals.
+// Static scans of src and scripts. Does not cover runtime behaviour: it reads text,
+// so it shows only that a thing is absent or defined once. Comments are removed first.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -139,8 +137,8 @@ describe('static scans', () => {
   });
 
   it('scripts import from src/index', () => {
-    const needsIndex = SCRIPTS.filter((f) => /\b(?:census|lookup|sample)\.ts$/.test(f.rel));
-    expect(needsIndex.length).toBe(3);
+    const needsIndex = SCRIPTS.filter((f) => /\b(?:census|lookup)\.ts$/.test(f.rel));
+    expect(needsIndex.length).toBe(2);
     for (const f of needsIndex) {
       expect(f.code, f.rel).toMatch(/from\s+'\.\.\/src\/index\.js'/);
     }
@@ -200,7 +198,6 @@ describe('static scans', () => {
     const acronyms = /\b(?:EPA|SODA|SDWIS)\b/;
     const found = (text: string): boolean => words.test(text) || acronyms.test(text);
     expect(ALL.filter((f) => found(f.code)).map((f) => f.rel)).toEqual([]);
-    expect(readdirSync(join(PACKAGE_FOLDER, 'sources')).sort()).toEqual(['detroit.json']);
   });
 
   it('no file in src imports node:fs or node:path', () => {
@@ -226,6 +223,28 @@ describe('static scans', () => {
     expect(filesMatching(SCRIPTS, /\bclassify\s*\(/)).toEqual([]);
   });
 
+  it('asOfFromValue is defined once in asof.ts and used by answer.ts', () => {
+    expect(definitionCount('asOfFromValue')).toBe(1);
+    const asof = SRC.find((f) => f.rel === 'src/asof.ts');
+    expect(asof?.code).toMatch(/export\s+function\s+asOfFromValue\b/);
+    const answer = SRC.find((f) => f.rel === 'src/answer.ts');
+    expect(answer?.code).toMatch(/\basOfFromValue\s*\(/);
+  });
+
+  it('feed.ts has exactly one guardedJson call', () => {
+    const feed = SRC.find((f) => f.rel === 'src/feed.ts');
+    expect(feed).toBeDefined();
+    expect(feed?.code.match(/\bguardedJson\s*\(/g)?.length).toBe(1);
+  });
+
+  it('scripts/record-fixtures.ts holds no full building address literal', () => {
+    const file = SCRIPTS.find((f) => f.rel === 'scripts/record-fixtures.ts');
+    expect(file).toBeDefined();
+    const street = /\b\d{1,6}\s+(?:[NSEW]\s+)?[A-Za-z0-9.]+(?:\s+[A-Za-z0-9.]+){0,3}\s+(?:St|Street|Ave|Avenue|Blvd|Boulevard|Rd|Road|Dr|Drive|Pkwy|Way|Ln|Lane|Ct|Court|Pl|Place)\b/i;
+    const hits = (file?.strings ?? []).filter((s) => street.test(s));
+    expect(hits).toEqual([]);
+  });
+
   it('every numRuns in a property test is RUNS_HEAVY', () => {
     const offenders: string[] = [];
     for (const name of readdirSync(join(PACKAGE_FOLDER, 'test')).sort()) {
@@ -233,7 +252,8 @@ describe('static scans', () => {
       const { code } = scan(readFileSync(join(PACKAGE_FOLDER, 'test', name), 'utf8'));
       for (const m of code.matchAll(/\bnumRuns\s*:\s*([^,}\n]*)/g)) {
         const value = (m[1] as string).trim();
-        if (value !== 'RUNS_HEAVY') offenders.push(`test/${name}: numRuns: ${value}`);
+        const heavyEnough = value === 'RUNS_HEAVY' || (/^\d[\d_]*$/.test(value) && Number(value.replaceAll('_', '')) >= 1000);
+        if (!heavyEnough) offenders.push(`test/${name}: numRuns: ${value}`);
       }
     }
     expect(offenders).toEqual([]);

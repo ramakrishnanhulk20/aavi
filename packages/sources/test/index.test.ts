@@ -24,4 +24,16 @@ describe('entry point', () => {
     expect(typeof entry.detroitSpec).toBe('object');
     expect(entry.detroitSpec).not.toBeNull();
   });
+
+  it('exports specs and specFor with all seven city keys', () => {
+    const keys = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron'];
+    expect(typeof entry.specFor).toBe('function');
+    expect(entry.specs).toBeInstanceOf(Map);
+    expect([...entry.specs.keys()].sort()).toEqual([...keys].sort());
+    for (const key of keys) {
+      expect(entry.specFor(key)?.key).toBe(key);
+    }
+    expect(entry.specFor('constructor')).toBeUndefined();
+    expect(entry.specFor('nowhere')).toBeUndefined();
+  });
 });

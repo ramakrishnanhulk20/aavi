@@ -26,6 +26,36 @@ describe('guardedFetch', () => {
     expect(await pending).toEqual({ ok: false, reason: 'timeout' });
   });
 
+  it('uses the given timeoutMs for the timer', async () => {
+    vi.useFakeTimers();
+    const fake = createFakeFetch(() => ({ fault: 'stalled-body', body: '{"a":' }));
+    const pending = guardedFetch(URL_A, { fetch: fake.fetch }, 2_500);
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ ok: false, reason: 'timeout' });
+  });
+
+  it('defaults the timeout to 10,000 ms', () => {
+    expect(TIMEOUT_MS).toBe(10_000);
+  });
+
+  it('still refuses an oversize body with a long timeout', async () => {
+    const fake = createFakeFetch(() => ({ body: bodyOfSize(MAX_BODY_BYTES + 1) }));
+    expect(await guardedFetch(URL_A, { fetch: fake.fetch }, 120_000)).toEqual({ ok: false, reason: 'too-large' });
+  });
+
+  it('still refuses a cross-host redirect with a long timeout', async () => {
+    const fake = createFakeFetch(() => ({ redirectTo: 'https://other.example.test/x' }));
+    const result = await guardedFetch(URL_A, { fetch: fake.fetch }, 120_000);
+    expect(result).toEqual({ ok: false, reason: 'redirect-host' });
+    expect(fake.urls).toEqual([URL_A]);
+  });
+
   it('accepts exactly 1,048,576 bytes', async () => {
     const fake = createFakeFetch(() => ({ body: bodyOfSize(MAX_BODY_BYTES) }));
     const result = await guardedFetch(URL_A, { fetch: fake.fetch });

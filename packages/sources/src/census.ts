@@ -1,4 +1,4 @@
-import { classify, classifyRecord, SEVERITY_ORDER } from './classify.js';
+﻿import { classify, classifyRecord, SEVERITY_ORDER } from './classify.js';
 import { queryGroupedCounts, queryPartGroups } from './feed.js';
 import { declaredParts } from './parts.js';
 import { assertValidSpec } from './spec.js';
@@ -102,7 +102,9 @@ export async function census(spec: SourceSpec, deps: Deps = {}): Promise<Census>
     for (const group of outcome.groups) {
       const raws = fields.map((f) => group.values[f]);
       for (const raw of raws) {
-        if (raw !== null && typeof raw !== 'string' && !(typeof raw === 'number' && Number.isSafeInteger(raw))) {
+        // JSON.stringify writes -0 as 0, so the key below would merge it with a real 0.
+        // JSON.stringify writes -0 as 0, so the key below would merge it with a real 0.
+        if (raw !== null && typeof raw !== 'string' && !(typeof raw === 'number' && Number.isSafeInteger(raw) && !Object.is(raw, -0))) {
           throw new CensusError('bad-json');
         }
       }

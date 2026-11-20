@@ -1,4 +1,4 @@
-import type { HomeKey } from './address.js';
+import { asciiUpper, trimEdges, type HomeKey } from './address.js';
 import { classifyRecord, SEVERITY_ORDER } from './classify.js';
 import type { FeedRow } from './feed.js';
 import { geocode } from './geocode.js';
@@ -11,6 +11,19 @@ export interface Confirmed {
 }
 
 const POOL_SIZE = 5;
+
+export type TownCheck = 'not-declared' | 'same' | 'differs' | 'unusable';
+
+// The city's filter only narrows. We decide locally, on the whole trimmed and
+// upper-cased value, never on a substring (C1, C9).
+export function checkTown(spec: SourceSpec, row: FeedRow, town: string): TownCheck {
+  if (spec.cityField === undefined) return 'not-declared';
+  const raw = row[spec.cityField];
+  if (typeof raw !== 'string') return 'unusable';
+  const trimmed = trimEdges(raw);
+  if (trimmed === '') return 'unusable';
+  return asciiUpper(trimmed) === town ? 'same' : 'differs';
+}
 
 // Runs task(0..count-1) with at most `limit` in flight. Workers check stop()
 // before starting each new task, so one failure ends the fan-out early.
@@ -52,7 +65,19 @@ export async function confirmCandidates(
     rows.length,
     POOL_SIZE,
     async (index) => {
-      const address = rows[index]?.[spec.addressField];
+      const row = rows[index];
+      // A missing row is never dropped quietly: it could hide a worse record (C7).
+      if (row === undefined) {
+        unsure[index] = true;
+        return;
+      }
+      const townCheck = checkTown(spec, row, home.town);
+      if (townCheck === 'differs') return;
+      if (townCheck === 'unusable') {
+        unsure[index] = true;
+        return;
+      }
+      const address = row[spec.addressField];
       if (typeof address !== 'string' || address.length === 0) {
         unsure[index] = true;
         return;

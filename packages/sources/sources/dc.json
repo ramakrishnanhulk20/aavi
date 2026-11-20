@@ -1,0 +1,14 @@
+{
+  "key": "dc",
+  "name": "DC Water",
+  "publisherPage": "https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out",
+  "dialect": "arcgis",
+  "endpoint": "https://geo.dcwater.com/arcgis/rest/services/Public/WaterServiceInfo/MapServer/0",
+  "locality": {"city":"Washington","state":"DC"},
+  "addressField": "PremiseAddress",
+  "addressPattern": "prefix",
+  "timeoutMs": 30000,
+  "asOf": {"kind":"none"},
+  "utilitySide": {"official":{"field":"PublicServiceMaterial","classMap":{"COPPER":"non-lead","NON-LEAD":"non-lead","BRASS":"non-lead","BRASS AND COPPER":"non-lead","BRASS_CU":"non-lead","DUCTILE":"non-lead","DUCTILE IRON":"non-lead","CASTIRON":"non-lead","CAST IRON":"non-lead","PLASTIC OR PVC TYPE":"non-lead","PLAST_CU":"non-lead","GALVANIZED IRON":"galvanized-requiring-replacement","GALVANIZED IRON AND COPPER":"galvanized-requiring-replacement","GALVANIZED IRON AND BRASS":"galvanized-requiring-replacement","LEAD":"lead","LEAD AND COPPER":"lead","LEAD AND BRASS":"lead","LEAD_BRASS":"lead","LEAD_CU":"lead","LEAD_GALV":"lead","IRON WITH LEAD":"lead","IRON AND LEAD":"lead","GALVANIZED IRON WITH LEAD":"lead","NO INFORMATION":"unknown","IRON AND COPPER":"unknown","BRASS AND IRON":"unknown","IRON AND BRASS":"unknown"}}},
+  "homeSide": {"official":{"field":"PrivateServiceMaterial","classMap":{"COPPER":"non-lead","NON-LEAD":"non-lead","BRASS":"non-lead","BRASS AND COPPER":"non-lead","BRASS_CU":"non-lead","DUCTILE":"non-lead","DUCTILE IRON":"non-lead","CASTIRON":"non-lead","CAST IRON":"non-lead","PLASTIC OR PVC TYPE":"non-lead","PLAST_CU":"non-lead","GALVANIZED IRON":"galvanized-requiring-replacement","GALVANIZED IRON AND COPPER":"galvanized-requiring-replacement","GALVANIZED IRON AND BRASS":"galvanized-requiring-replacement","LEAD":"lead","LEAD AND COPPER":"lead","LEAD AND BRASS":"lead","LEAD_BRASS":"lead","LEAD_CU":"lead","LEAD_GALV":"lead","IRON WITH LEAD":"lead","IRON AND LEAD":"lead","GALVANIZED IRON WITH LEAD":"lead","NO INFORMATION":"unknown","IRON AND COPPER":"unknown","BRASS AND IRON":"unknown","IRON AND BRASS":"unknown"}},"raiseOnly":[{"field":"POEServiceMaterialType","classMap":{"Copper":"non-lead","Brass":"non-lead","Plastic":"non-lead","Galvanized":"galvanized-requiring-replacement","Lead":"lead"}}]}
+}

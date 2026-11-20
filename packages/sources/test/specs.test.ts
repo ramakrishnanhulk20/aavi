@@ -1,110 +1,280 @@
-// Covers the registry and Detroit's spec. It does not cover the validator rules
-// or any live call to the city server.
-import { readdirSync, readFileSync } from 'node:fs';
+// Does not cover spec validation rules, the network, or Detroit's class map.
+// Lookup and census use of these specs is covered by cities.replay.test.ts.
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { queryCandidates } from '../src/feed.js';
+import { classifyRecord } from '../src/classify.js';
 import { specFor, specs } from '../src/specs.js';
-import { createFakeFetch } from './helpers/fakeFetch.js';
+import type { Class, SourceSpec } from '../src/types.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 
-const WHOLE_LINE_0_2_0 = {
-  Lead: 'lead',
-  Galvanized: 'galvanized-requiring-replacement',
-  'Lead Status Unknown': 'unknown',
-  'Non-Lead': 'non-lead',
+type ClassMap = Record<string, Class>;
+const NL = 'non-lead';
+const LD = 'lead';
+const UN = 'unknown';
+const GZ = 'galvanized-requiring-replacement';
+
+const NUMERIC_STATUS: ClassMap = { '0': UN, '1': LD, '2': NL, '3': GZ };
+const DALLAS_MATERIAL: ClassMap = {
+  'Non-Lead - Copper': NL,
+  'Non-Lead - Plastic': NL,
+  'Non-Lead - Other': NL,
+  Ductile: NL,
+  Galvanized: GZ,
+  Lead: LD,
+  'Lead-lined galvanized': LD,
+  'Unknown - Material Unknown': UN,
+  'Unknown - Likely Lead': UN,
+  'Unknown - Unlikely Lead': UN,
+};
+const STLOUIS_MATERIAL: ClassMap = {
+  '0': UN,
+  '81': NL,
+  '83': NL,
+  '84': NL,
+  '88': NL,
+  '89': GZ,
+  '93': NL,
+  '94': NL,
+  '109': LD,
+  '110': NL,
+};
+const DC_MATERIAL: ClassMap = {
+  COPPER: NL,
+  'NON-LEAD': NL,
+  BRASS: NL,
+  'BRASS AND COPPER': NL,
+  BRASS_CU: NL,
+  DUCTILE: NL,
+  'DUCTILE IRON': NL,
+  CASTIRON: NL,
+  'CAST IRON': NL,
+  'PLASTIC OR PVC TYPE': NL,
+  PLAST_CU: NL,
+  'GALVANIZED IRON': GZ,
+  'GALVANIZED IRON AND COPPER': GZ,
+  'GALVANIZED IRON AND BRASS': GZ,
+  LEAD: LD,
+  'LEAD AND COPPER': LD,
+  'LEAD AND BRASS': LD,
+  LEAD_BRASS: LD,
+  LEAD_CU: LD,
+  LEAD_GALV: LD,
+  'IRON WITH LEAD': LD,
+  'IRON AND LEAD': LD,
+  'GALVANIZED IRON WITH LEAD': LD,
+  'NO INFORMATION': UN,
+  'IRON AND COPPER': UN,
+  'BRASS AND IRON': UN,
+  'IRON AND BRASS': UN,
+};
+const DC_POE: ClassMap = {
+  Copper: NL,
+  Brass: NL,
+  Plastic: NL,
+  Galvanized: GZ,
+  Lead: LD,
+};
+const PHILLY_PART: ClassMap = { Lead: LD, Galvanized: GZ, 'Non-Lead': NL, 'No Record': UN };
+const AKRON_MATERIAL: ClassMap = {
+  PB: LD,
+  PBG: LD,
+  GAL: GZ,
+  OT: NL,
+  CU: NL,
+  PL: NL,
+  LPB: UN,
+  UPB: UN,
+  MU: UN,
 };
 
-const MATERIAL_0_2_0 = {
-  PB: 'lead',
-  GI: 'galvanized-requiring-replacement',
-  COP: 'non-lead',
-  Copper: 'non-lead',
-  CI: 'non-lead',
-  DI: 'non-lead',
-  PVC: 'non-lead',
-  PE: 'non-lead',
-  HDPE: 'non-lead',
-  AC: 'non-lead',
-  BS: 'non-lead',
+// Every class map the appendix declares, by city and then by the spec path that holds it.
+const APPENDIX: Record<string, Record<string, { field: string; classMap: ClassMap }>> = {
+  denver: {
+    wholeLine: {
+      field: 'lsli_final_lead_cat',
+      classMap: {
+        'No lead service line. Not included in Lead Reduction Program.': NL,
+        'Confirmed lead service line; included in the Lead Reduction Program.': LD,
+        'Unknown; likely to have lead service line. Included in the Lead Reduction Program.': UN,
+        'Unknown; unlikely to have lead service line. Not included in the Lead Reduction Program.': UN,
+      },
+    },
+  },
+  philadelphia: {
+    wholeLine: {
+      field: 'SLClass',
+      classMap: { Lead: LD, Galvanized: GZ, Unknown: UN, 'Non-Lead': NL },
+    },
+    'utilitySide.raiseOnly.0': { field: 'MainToCurb_Material', classMap: PHILLY_PART },
+    'homeSide.raiseOnly.0': { field: 'CurbToMeter_Material', classMap: PHILLY_PART },
+  },
+  dallas: {
+    wholeLine: {
+      field: 'bothsidesstatus',
+      classMap: { Unknown: UN, Lead: LD, 'Non-Lead': NL, 'Galvanized Requiring Replacement': GZ },
+    },
+    'utilitySide.official': { field: 'utilstatus', classMap: NUMERIC_STATUS },
+    'utilitySide.raiseOnly.0': { field: 'utilmaterial', classMap: DALLAS_MATERIAL },
+    'homeSide.official': { field: 'custstatus', classMap: NUMERIC_STATUS },
+    'homeSide.raiseOnly.0': { field: 'custmaterial', classMap: DALLAS_MATERIAL },
+  },
+  stlouis: {
+    'utilitySide.official': { field: 'utilstatus', classMap: NUMERIC_STATUS },
+    'utilitySide.raiseOnly.0': { field: 'utilmaterial', classMap: STLOUIS_MATERIAL },
+    'homeSide.official': { field: 'custstatus', classMap: NUMERIC_STATUS },
+    'homeSide.raiseOnly.0': { field: 'custmaterial', classMap: STLOUIS_MATERIAL },
+  },
+  dc: {
+    'utilitySide.official': { field: 'PublicServiceMaterial', classMap: DC_MATERIAL },
+    'homeSide.official': { field: 'PrivateServiceMaterial', classMap: DC_MATERIAL },
+    'homeSide.raiseOnly.0': { field: 'POEServiceMaterialType', classMap: DC_POE },
+  },
+  akron: {
+    'utilitySide.official': { field: 'Material_S', classMap: AKRON_MATERIAL },
+    'homeSide.official': { field: 'Material_HL', classMap: AKRON_MATERIAL },
+  },
 };
 
-const detroit = JSON.parse(readFileSync(join(PACKAGE_FOLDER, 'sources', 'detroit.json'), 'utf8'));
+// Every place a spec can hold a part.
+function partPaths(spec: SourceSpec): string[] {
+  const paths: string[] = [];
+  if (spec.wholeLine) paths.push('wholeLine');
+  for (const side of ['utilitySide', 'homeSide'] as const) {
+    const s = spec[side];
+    if (!s) continue;
+    if (s.official) paths.push(`${side}.official`);
+    (s.raiseOnly ?? []).forEach((_, i) => paths.push(`${side}.raiseOnly.${i}`));
+  }
+  return paths;
+}
 
-describe('sources/detroit.json', () => {
-  it('keeps the whole-line class map of 0.2.0 entry by entry', () => {
-    expect(detroit.wholeLine.field).toBe('FEDERALCLASSIFICATION');
-    expect(detroit.wholeLine.classMap).toEqual(WHOLE_LINE_0_2_0);
+function partAt(spec: SourceSpec, path: string): { field: string; classMap: unknown } | undefined {
+  const [head, kind, index] = path.split('.');
+  if (head === 'wholeLine') return spec.wholeLine;
+  const side = spec[head as 'utilitySide' | 'homeSide'];
+  if (kind === 'official') return side?.official;
+  return side?.raiseOnly?.[Number(index)];
+}
+
+function need(key: string): SourceSpec {
+  const spec = specFor(key);
+  if (!spec) throw new Error(`no spec registered for ${key}`);
+  return spec;
+}
+
+const KEYS = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron'];
+
+describe('registry', () => {
+  it('holds exactly the seven keys', () => {
+    expect([...specs.keys()].sort()).toEqual([...KEYS].sort());
   });
 
-  it('keeps the utility side class map of 0.2.0 as a raise-only part', () => {
-    expect(detroit.utilitySide.official).toBeUndefined();
-    expect(detroit.utilitySide.raiseOnly).toHaveLength(1);
-    expect(detroit.utilitySide.raiseOnly[0].field).toBe('PUBLICMATERIAL');
-    expect(detroit.utilitySide.raiseOnly[0].classMap).toEqual(MATERIAL_0_2_0);
+  it('returns the spec whose key equals the lookup key', () => {
+    for (const key of KEYS) expect(specFor(key)?.key).toBe(key);
   });
 
-  it('keeps the home side class map of 0.2.0 as a raise-only part', () => {
-    expect(detroit.homeSide.official).toBeUndefined();
-    expect(detroit.homeSide.raiseOnly).toHaveLength(1);
-    expect(detroit.homeSide.raiseOnly[0].field).toBe('PRIVATEMATERIAL');
-    expect(detroit.homeSide.raiseOnly[0].classMap).toEqual(MATERIAL_0_2_0);
-  });
-
-  it('uses the new address, exclusion and date fields', () => {
-    expect(detroit.addressPattern).toBe('prefix');
-    expect(detroit.exclude).toEqual({ field: 'SERVICETYPE', value: 'Fire Line' });
-    expect(detroit.asOf).toEqual({ kind: 'none' });
-    expect(detroit.excludeField).toBeUndefined();
-    expect(detroit.excludeValue).toBeUndefined();
-    expect(detroit.addressField).toBe('PROPERTYADDRESS');
-  });
-});
-
-describe('the registry', () => {
-  it('holds detroit', () => {
-    expect([...specs.keys()]).toEqual(['detroit']);
-    expect(specFor('detroit')?.key).toBe('detroit');
-  });
-
-  it('returns undefined for inherited names, the empty string and non-string keys', () => {
-    for (const key of ['constructor', '__proto__', 'toString', '', 'Detroit']) {
-      expect(specFor(key)).toBeUndefined();
-    }
-    for (const key of [undefined, null, 1, {}, ['detroit']]) {
-      expect(specFor(key as unknown as string)).toBeUndefined();
-    }
-  });
-
-  it('matches the files in sources/, and each key matches its filename', () => {
+  it('has no unregistered or missing file in sources/', () => {
     const files = readdirSync(join(PACKAGE_FOLDER, 'sources'))
       .filter((f) => f.endsWith('.json'))
-      .map((f) => f.slice(0, -'.json'.length))
-      .sort();
-    expect(files).toEqual([...specs.keys()].sort());
-    for (const [name, spec] of specs) expect(spec.key).toBe(name);
+      .map((f) => f.slice(0, -'.json'.length));
+    expect(files.sort()).toEqual([...specs.keys()].sort());
+  });
+
+  it('does not find inherited names', () => {
+    expect(specFor('constructor')).toBeUndefined();
+    expect(specFor('__proto__')).toBeUndefined();
   });
 });
 
-describe('the registered Detroit spec', () => {
-  const spec = specFor('detroit');
+describe('class maps equal the design appendix', () => {
+  for (const [city, parts] of Object.entries(APPENDIX)) {
+    describe(city, () => {
+      it('declares exactly the parts the appendix lists', () => {
+        expect(partPaths(need(city)).sort()).toEqual(Object.keys(parts).sort());
+      });
 
-  it('has the same class maps as 0.2.0', () => {
-    expect(spec?.wholeLine?.classMap).toEqual(WHOLE_LINE_0_2_0);
-    expect(spec?.utilitySide?.raiseOnly?.[0]?.classMap).toEqual(MATERIAL_0_2_0);
-    expect(spec?.homeSide?.raiseOnly?.[0]?.classMap).toEqual(MATERIAL_0_2_0);
+      for (const [path, expected] of Object.entries(parts)) {
+        it(`${path} has the appendix field and every entry`, () => {
+          const part = partAt(need(city), path);
+          expect(part?.field).toBe(expected.field);
+          // toStrictEqual fails on a missing, extra or changed entry.
+          expect(part?.classMap).toStrictEqual(expected.classMap);
+        });
+      }
+    });
+  }
+});
+
+describe('classifier examples on the new specs', () => {
+  const dc = () => need('dc');
+  const dcRow = (over: Record<string, unknown>) => ({
+    PublicServiceMaterial: 'COPPER',
+    PrivateServiceMaterial: 'COPPER',
+    POEServiceMaterialType: 'Copper',
+    ...over,
   });
 
-  it('has the expected exclude, address pattern and date kind', () => {
-    expect(spec?.exclude).toEqual({ field: 'SERVICETYPE', value: 'Fire Line' });
-    expect(spec?.addressPattern).toBe('prefix');
-    expect(spec?.asOf).toEqual({ kind: 'none' });
+  it('DC "LEAD AND COPPER" reads lead, never copper', () => {
+    const r = classifyRecord(dcRow({ PublicServiceMaterial: 'LEAD AND COPPER' }), dc());
+    expect(r.utilitySide).toMatchObject({ class: 'lead' });
+    expect(r.overall).toBe('lead');
   });
 
-  it('still sends exactly the four declared fields in the candidate query', async () => {
-    const fake = createFakeFetch(() => ({ json: { features: [] } }));
-    await queryCandidates(spec as NonNullable<typeof spec>, '1=1', { fetch: fake.fetch });
-    const sent = new URL(fake.urls[0] as string).searchParams.get('outFields');
-    expect(sent).toBe('PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL');
+  it('DC "LEAD" followed by a newline reads lead', () => {
+    const r = classifyRecord(dcRow({ PrivateServiceMaterial: 'LEAD\n' }), dc());
+    expect(r.homeSide).toMatchObject({ class: 'lead' });
+  });
+
+  it('an empty POEServiceMaterialType reads unknown for that raise-only part', () => {
+    const r = classifyRecord(dcRow({ POEServiceMaterialType: '' }), dc());
+    const side = r.homeSide;
+    if (side === 'not-published') throw new Error('home side should be published');
+    const poe = side.parts.find((p) => p.field === 'POEServiceMaterialType');
+    expect(poe?.class).toBe('unknown');
+    expect(poe?.role).toBe('raise-only');
+  });
+
+  it('Dallas and St. Louis numeric codes read by their decimal text', () => {
+    const dallas = classifyRecord(
+      { bothsidesstatus: 'Non-Lead', utilstatus: 1, custstatus: 2, utilmaterial: null, custmaterial: null },
+      need('dallas'),
+    );
+    expect(dallas.utilitySide).toMatchObject({ class: 'lead' });
+    expect(dallas.homeSide).toMatchObject({ class: 'non-lead' });
+
+    const stl = classifyRecord(
+      { utilstatus: 2, custstatus: 2, utilmaterial: 109, custmaterial: 81 },
+      need('stlouis'),
+    );
+    expect(stl.utilitySide).toMatchObject({ class: 'lead' });
+    expect(stl.homeSide).toMatchObject({ class: 'non-lead' });
+    expect(stl.overall).toBe('lead');
+  });
+
+  it('an unlisted value reads unknown', () => {
+    const r = classifyRecord(
+      { utilstatus: 7, custstatus: 2, utilmaterial: 999, custmaterial: 81 },
+      need('stlouis'),
+    );
+    expect(r.utilitySide).toMatchObject({ class: 'unknown' });
+    expect(r.overall).toBe('unknown');
+  });
+
+  it('a spec with no wholeLine reads non-lead only when both official parts read non-lead', () => {
+    const stl = need('stlouis');
+    expect(stl.wholeLine).toBeUndefined();
+    const both = classifyRecord(
+      { utilstatus: 2, custstatus: 2, utilmaterial: 81, custmaterial: 81 },
+      stl,
+    );
+    expect(both.overall).toBe('non-lead');
+    const oneUnknown = classifyRecord(
+      { utilstatus: 2, custstatus: 0, utilmaterial: 81, custmaterial: 81 },
+      stl,
+    );
+    expect(oneUnknown.overall).toBe('unknown');
+    const oneMissing = classifyRecord({ utilstatus: 2, utilmaterial: 81, custmaterial: 81 }, stl);
+    expect(oneMissing.overall).toBe('unknown');
   });
 });

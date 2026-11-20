@@ -1,8 +1,9 @@
-// Does not cover the date conversion rules (asof.property.test.ts) or a live layer. Replies come
-// from recorded fixtures, with a date field added in memory, through the fake transport.
+// Does not cover the date conversion rules for all inputs (asof.property.test.ts) or a live layer.
+// Replies come from recorded fixtures, with a date field added in memory, through the fake transport.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { asOfFromValue } from '../src/asof.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, lookup } from '../src/index.js';
 import type { SourceSpec } from '../src/types.js';
@@ -82,7 +83,7 @@ describe('asOf kind row-field', () => {
 
   it.each([
     ['null', null],
-    ['text', '2024-03-05'],
+    ['text that is not a day', 'March 5, 2024'],
     ['a fraction', RECORD_MS + 0.5],
     ['out of range', 1],
   ])('gives date unavailable and keeps the class when the value is %s', async (_name, rowDate) => {
@@ -157,5 +158,41 @@ describe('the clock', () => {
     const { fake } = transport(opts);
     const result = await lookup(spec, typed, deps(fake.fetch));
     expect(JSON.stringify(result)).not.toContain('2031');
+  });
+});
+
+describe('record date text', () => {
+  const UNAVAILABLE = 'date unavailable';
+
+  it.each([
+    ['an impossible day', '2026-02-30'],
+    ['unpadded parts', '2026-1-5'],
+    ['a leading space', ' 2026-11-10'],
+    ['a time of day', '2026-11-10T00:00:00Z'],
+    ['a day before the lower bound', '1999-12-31'],
+    ['a day after the upper bound', '2100-01-02'],
+    ['the empty string', ''],
+  ])('gives date unavailable for %s', (_name, text) => {
+    expect(asOfFromValue(text, 'record date')).toBe(UNAVAILABLE);
+  });
+
+  it.each(['2000-01-01', '2100-01-01'])('accepts the bound %s', (text) => {
+    expect(asOfFromValue(text, 'record date')).toEqual({ date: text, basis: 'record date' });
+  });
+
+  it('gives the same text under a non-UTC time zone', () => {
+    const saved = process.env.TZ;
+    try {
+      for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+        process.env.TZ = zone;
+        expect(asOfFromValue('2000-01-01', 'record date')).toEqual({ date: '2000-01-01', basis: 'record date' });
+        expect(asOfFromValue('2100-01-01', 'record date')).toEqual({ date: '2100-01-01', basis: 'record date' });
+        expect(asOfFromValue('2026-11-10', 'record date')).toEqual({ date: '2026-11-10', basis: 'record date' });
+        expect(asOfFromValue('2026-02-30', 'record date')).toBe(UNAVAILABLE);
+      }
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
   });
 });

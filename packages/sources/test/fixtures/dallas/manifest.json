@@ -1,0 +1,14 @@
+{
+  "key": "dallas",
+  "source": "Dallas Water Utilities",
+  "recorded": "2026-11-19",
+  "files": [
+    "geocode.json",
+    "feed-candidates.json",
+    "geocode-candidate-1.json",
+    "geocode-candidate-2.json",
+    "feed-census.json",
+    "feed-count.json",
+    "layer.json"
+  ]
+}

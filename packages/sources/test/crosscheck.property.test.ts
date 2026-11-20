@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { summarizeGroups, type Summary } from '../scripts/crosscheck.js';
 import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specs } from '../src/specs.js';
 import { declaredParts } from '../src/parts.js';
 import type { SourceSpec } from '../src/types.js';
 import { sourceSpec } from './helpers/generators.js';
@@ -228,10 +228,10 @@ const overflowReply = (s: string): fc.Arbitrary<BadReply> =>
 
 const badValue = (s: string): fc.Arbitrary<unknown> =>
   fc.oneof(
-    fc.integer(),
-    fc.double({ noNaN: true, noDefaultInfinity: true }),
+    // A safe integer is a valid group value now. JSON text turns -0 into 0, so -0 is tested on parsed values only.
+    fc.double({ noNaN: true, noDefaultInfinity: true }).filter((x) => !Number.isSafeInteger(x)),
     fc.boolean(),
-    fc.constantFrom<unknown>({ a: s }, [s], [], {}, undefined),
+    fc.constantFrom<unknown>({ a: s }, [s], [], {}, undefined, 2 ** 53),
   );
 
 const badValueReply = (s: string): fc.Arbitrary<BadReply> =>
@@ -385,6 +385,86 @@ describe('crosscheck privacy', () => {
             }
           }
         }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+});
+
+// The number properties below do not cover main or the exit code. Text values are covered above.
+const stlouisSpec = specs.get('stlouis') as SourceSpec;
+const stlouisFields = declaredParts(stlouisSpec).map((d) => d.part.field);
+
+// Listed codes so every class shows up, plus any safe integer. Negative zero is left to the other property.
+const integerFor = (map: Record<string, unknown>): fc.Arbitrary<number> =>
+  fc.oneof(
+    { weight: 6, arbitrary: fc.constantFrom(...Object.keys(map).map(Number)) },
+    { weight: 2, arbitrary: fc.integer({ min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER }) },
+  );
+
+const integerGroups = fc.array(
+  fc.record({
+    values: fc
+      .tuple(...declaredParts(stlouisSpec).map((d) => integerFor(d.part.classMap)))
+      .map((vals) => Object.fromEntries(stlouisFields.map((f, i) => [f, (vals[i] as number) + 0]))),
+    n: fc.integer({ min: 0, max: 1_000_000 }),
+  }),
+  { minLength: 1, maxLength: 30 },
+);
+
+describe('crosscheck number values', () => {
+  // Feature: arcgis-cities, Property 16: Safe-integer group values are accepted and classified by their decimal key
+  /**
+   * **Validates: Requirements 10.3, 10.4**
+   */
+  it('accepts safe integers, classifies them as their decimal text and counts them', () => {
+    fc.assert(
+      fc.property(integerGroups, (list) => {
+        const summary = asSummary(summarizeGroups(list, stlouisSpec));
+        expect(summary.total).toBe(list.reduce((acc, g) => acc + g.n, 0));
+        expect(SEVERITY_ORDER.reduce((acc, c) => acc + summary.byClass[c], 0)).toBe(summary.total);
+        expect(summary.lines).toHaveLength(list.length);
+        summary.lines.forEach((line, i) => {
+          const values = list[i]?.values as Record<string, number>;
+          const asText = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)]));
+          const fields = line.split('\t');
+          expect(line).toMatch(/^[\t\u0020-\u007e]*$/);
+          expect(fields.slice(1, 1 + stlouisFields.length)).toEqual(stlouisFields.map((f) => String(values[f])));
+          expect(fields[fields.length - 2]).toBe(classifyRecord(asText, stlouisSpec).overall);
+          expect(fields[fields.length - 1]).toBe(String(list[i]?.n));
+        });
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  // Feature: arcgis-cities, Property 17: Any other number, a boolean, an object or an array in a group is bad-json
+  /**
+   * **Validates: Requirements 10.9, 10.10**
+   */
+  it('gives bad-json for 2.5, NaN, Infinity, -0, true, an object or an array in any group field', () => {
+    const bad = fc.oneof(
+      fc.double({ noNaN: true, noDefaultInfinity: true }).filter((x) => !Number.isInteger(x)),
+      fc.constantFrom<unknown>(
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+        -0,
+        2.5,
+        2 ** 53,
+        true,
+        false,
+        {},
+        { a: 1 },
+        [],
+        [1],
+      ),
+    );
+    fc.assert(
+      fc.property(integerGroups, fc.nat(), fc.constantFrom(...stlouisFields), bad, (list, at, field, value) => {
+        const index = at % list.length;
+        const mixed = list.map((g, i) => (i === index ? { ...g, values: { ...g.values, [field]: value } } : g));
+        expect(summarizeGroups(mixed, stlouisSpec)).toBe('bad-json');
       }),
       { numRuns: RUNS_HEAVY },
     );

@@ -1,5 +1,7 @@
 // Does not cover the count and sample queries or the where clause. The property file covers
 // outFields for generated specs. Network faults are scripted, not recorded.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_GROUPS,
@@ -13,6 +15,7 @@ import { detroitSpec } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import type { Scripted } from './helpers/fakeFetch.js';
+import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -236,5 +239,18 @@ describe('queryCandidates outFields for a spec with no side', () => {
     const fake = createFakeFetch(() => ({ json: { features: [] } }));
     await queryCandidates(noSideSpec, '1=1', { fetch: fake.fetch });
     expect(paramsOf(fake.urls[0]).get('outFields')).toBe(`${detroitSpec.addressField},${WHOLE}`);
+  });
+});
+
+describe('feed.ts network entry point', () => {
+  it('has exactly one guardedJson( call, inside readJson', () => {
+    const source = readFileSync(join(PACKAGE_FOLDER, 'src', 'feed.ts'), 'utf8');
+    const calls = source.split('guardedJson(').length - 1;
+    expect(calls).toBe(1);
+
+    const start = source.indexOf('function readJson(');
+    expect(start).toBeGreaterThan(-1);
+    const end = source.indexOf('\n}', start);
+    expect(source.slice(start, end)).toContain('guardedJson(');
   });
 });

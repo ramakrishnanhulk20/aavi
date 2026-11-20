@@ -1,8 +1,9 @@
-import { guardedJson } from './net.js';
+import { guardedJson, TIMEOUT_MS } from './net.js';
+import type { GuardJsonResult } from './net.js';
 import type { FailReason } from './net.js';
 import { declaredParts } from './parts.js';
 import type { Deps, SourceSpec } from './types.js';
-import { buildExclusionClause } from './where.js';
+import { buildSampleWhere } from './where.js';
 
 // ArcGIS dialect constant, verified for the Detroit layer. Rows are ordered by it so
 // "the first candidate in Feed order" is the same row on every run.
@@ -56,6 +57,11 @@ function queryUrl(spec: SourceSpec, params: Record<string, string>): string {
   return `${spec.endpoint}/query?${new URLSearchParams(params).toString()}`;
 }
 
+// A slow city server gets its own limit from the spec. The default is the shared 10 seconds.
+function readJson(spec: SourceSpec, url: string, deps: Deps): Promise<GuardJsonResult> {
+  return guardedJson(url, deps, spec.timeoutMs ?? TIMEOUT_MS);
+}
+
 // ArcGIS reports many failures as HTTP 200 with an error object, so this is checked first.
 function hasErrorObject(body: Record<string, unknown>): boolean {
   return 'error' in body && body.error !== undefined && body.error !== null;
@@ -78,6 +84,7 @@ function partFields(spec: SourceSpec): string[] {
 function candidateFields(spec: SourceSpec): string {
   const names = [spec.addressField, ...partFields(spec)];
   if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
+  if (spec.cityField !== undefined) names.push(spec.cityField);
   return [...new Set(names)].join(',');
 }
 
@@ -97,7 +104,7 @@ export async function queryCandidates(
     orderByFields: OBJECT_ID_FIELD,
     resultRecordCount: String(CANDIDATE_LIMIT),
   });
-  const result = await guardedJson(url, deps);
+  const result = await readJson(spec, url, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   return read(result.value);
 }
@@ -137,7 +144,7 @@ async function groupedStatistics(spec: SourceSpec, fields: string[], deps: Deps)
       { statisticType: 'count', onStatisticField: OBJECT_ID_FIELD, outStatisticFieldName: 'n' },
     ]),
   });
-  const result = await guardedJson(url, deps);
+  const result = await readJson(spec, url, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   const body = result.value;
   if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
@@ -181,7 +188,7 @@ export async function queryCount(spec: SourceSpec, where?: string, deps: Deps = 
     where: where ?? '1=1',
     returnCountOnly: 'true',
   });
-  const result = await guardedJson(url, deps);
+  const result = await readJson(spec, url, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   const body = result.value;
   if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
@@ -194,7 +201,7 @@ export async function queryCount(spec: SourceSpec, where?: string, deps: Deps = 
 
 // A body without editingInfo gives an undefined value, which the caller reads as no date.
 export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Promise<LayerDateOutcome> {
-  const result = await guardedJson(`${spec.endpoint}?f=json`, deps);
+  const result = await readJson(spec, `${spec.endpoint}?f=json`, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   const body = result.value;
   if (!isObject(body)) return { kind: 'value', value: undefined };
@@ -206,19 +213,19 @@ export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Pro
 // The sample reads one address by position. exceededTransferLimit is ignored on purpose:
 // with a record count of 1 the server may set it, and it does not make the row wrong.
 export async function queryAddressAt(spec: SourceSpec, index: number, deps: Deps = {}): Promise<AddressOutcome> {
-  const exclusion = buildExclusionClause(spec);
-  if (exclusion === null) return { kind: 'error' };
+  const where = buildSampleWhere(spec);
+  if (where === null) return { kind: 'error' };
 
   const url = queryUrl(spec, {
     f: 'json',
-    where: exclusion,
+    where,
     outFields: spec.addressField,
     returnGeometry: 'false',
     orderByFields: OBJECT_ID_FIELD,
     resultOffset: String(index),
     resultRecordCount: '1',
   });
-  const result = await guardedJson(url, deps);
+  const result = await readJson(spec, url, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   const body = result.value;
   if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };

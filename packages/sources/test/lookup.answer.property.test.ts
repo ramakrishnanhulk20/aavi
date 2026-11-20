@@ -6,7 +6,7 @@ import { lookup } from '../src/lookup.js';
 import { detroitSpec } from '../src/specs.js';
 import { classifyRecord, overallClass } from '../src/classify.js';
 import { buildAnswer } from '../src/answer.js';
-import { asOfFromEpoch } from '../src/asof.js';
+import { asOfFromValue } from '../src/asof.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, rawValue, sourceSpec, feedRow } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
@@ -143,7 +143,7 @@ describe('lookup Answer', () => {
         // layer-edit gives the placeholder that lookup replaces. row-field reads the chosen row only.
         if (s.asOf.kind === 'none') expect(answer.asOf).toBe('date not published');
         else if (s.asOf.kind === 'layer-edit') expect(answer.asOf).toBe('date unavailable');
-        else expect(answer.asOf).toEqual(asOfFromEpoch(row[s.asOf.field], 'record date'));
+        else expect(answer.asOf).toEqual(asOfFromValue(row[s.asOf.field], 'record date'));
         expect(answer.wholeLine).toEqual(chosen.wholeLine);
         expect(answer.utilitySide).toEqual(chosen.utilitySide);
         expect(answer.homeSide).toEqual(chosen.homeSide);

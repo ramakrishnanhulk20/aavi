@@ -408,3 +408,37 @@ describe('1.13: excludeField and excludeValue', () => {
     expectRejectedAt(spec, 'excludeField');
   });
 });
+
+describe('5.1-5.3: timeoutMs', () => {
+  it.each([999, 30001, 1.5, '30000', -1, -30000, NaN, Infinity, null, true])('rejects %j', (value) => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.timeoutMs = value)), 'timeoutMs');
+  });
+
+  it('accepts the bounds 1000 and 30000, and a spec without timeoutMs', () => {
+    for (const value of [1000, 30000]) {
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s.timeoutMs = value)))).not.toThrow();
+    }
+    expect(() => assertValidSpec(change(wholeLineSpec(), (s) => delete s.timeoutMs))).not.toThrow();
+  });
+});
+
+describe('1.1-1.4, 13.5: cityField', () => {
+  it.each(['', '1abc', 'has space', "x'y", 'a;b', 4, null, true])('rejects %j', (value) => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.cityField = value)), 'cityField');
+  });
+
+  it('names the field and the paths of its first two uses when it repeats addressField', () => {
+    const error = expectRejectedAt(change(wholeLineSpec(), (s) => (s.cityField = 'PROPERTYADDRESS')), 'cityField');
+    expect(error.message).toContain('PROPERTYADDRESS');
+    expect(error.message).toContain('addressField');
+  });
+
+  it('accepts a plain name, and a spec with neither cityField nor timeoutMs', () => {
+    expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s.cityField = 'CITY')))).not.toThrow();
+    const spec = change(wholeLineSpec(), (s) => {
+      delete s.cityField;
+      delete s.timeoutMs;
+    });
+    expect(() => assertValidSpec(spec)).not.toThrow();
+  });
+});

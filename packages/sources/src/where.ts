@@ -31,8 +31,26 @@ export function buildCandidateWhere(spec: SourceSpec, key: HomeKey): string | nu
   const pattern = `'${inner(number)}${middle}${inner(street)}%'`;
   const base = `UPPER(${spec.addressField}) LIKE ${pattern}`;
 
-  if (spec.exclude === undefined || quotedExclude === null) return base;
-  return `${base} AND ${exclusionFor(spec.exclude.field, quotedExclude)}`;
+  const withExclusion =
+    spec.exclude === undefined || quotedExclude === null
+      ? base
+      : `${base} AND ${exclusionFor(spec.exclude.field, quotedExclude)}`;
+
+  if (spec.cityField === undefined) return withExclusion;
+  if (key.town === '') return null;
+  const town = quoteLiteral(key.town);
+  if (town === null) return null;
+  return `${withExclusion} AND UPPER(${spec.cityField}) = ${town}`;
+}
+
+// Null when quoting refuses the exclusion value or the spec's city.
+export function buildSampleWhere(spec: SourceSpec): string | null {
+  const exclusion = buildExclusionClause(spec);
+  if (exclusion === null) return null;
+  if (spec.cityField === undefined) return exclusion;
+  const city = quoteLiteral(asciiUpper(spec.locality.city));
+  if (city === null) return null;
+  return `${exclusion} AND UPPER(${spec.cityField}) = ${city}`;
 }
 
 // Always true when the spec declares no exclusion. Null only when quoting refuses the value.

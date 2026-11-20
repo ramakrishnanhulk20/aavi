@@ -92,7 +92,11 @@ async function readCapped(response: Response, aborted: Promise<never>): Promise<
 }
 
 // The only function in the package that calls fetch.
-export async function guardedFetch(url: string, deps: Pick<Deps, 'fetch'> = {}): Promise<GuardResult> {
+export async function guardedFetch(
+  url: string,
+  deps: Pick<Deps, 'fetch'> = {},
+  timeoutMs: number = TIMEOUT_MS,
+): Promise<GuardResult> {
   let current = parseHttps(url);
   if (current === null) return { ok: false, reason: 'scheme' };
 
@@ -101,7 +105,7 @@ export async function guardedFetch(url: string, deps: Pick<Deps, 'fetch'> = {}):
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, TIMEOUT_MS);
+  }, timeoutMs);
 
   const aborted = new Promise<never>((_resolve, reject) => {
     controller.signal.addEventListener('abort', () => reject(new Failure('timeout')), { once: true });
@@ -157,8 +161,12 @@ export async function guardedFetch(url: string, deps: Pick<Deps, 'fetch'> = {}):
   }
 }
 
-export async function guardedJson(url: string, deps: Pick<Deps, 'fetch'> = {}): Promise<GuardJsonResult> {
-  const result = await guardedFetch(url, deps);
+export async function guardedJson(
+  url: string,
+  deps: Pick<Deps, 'fetch'> = {},
+  timeoutMs: number = TIMEOUT_MS,
+): Promise<GuardJsonResult> {
+  const result = await guardedFetch(url, deps, timeoutMs);
   if (!result.ok) return result;
   if (result.text.length === 0) return { ok: false, reason: 'bad-json' };
   try {

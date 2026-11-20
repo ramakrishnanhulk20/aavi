@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { buildAnswer } from '../src/answer.js';
-import { asOfFromEpoch } from '../src/asof.js';
+import { asOfFromValue } from '../src/asof.js';
 import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
 import { feedRow, sourceSpec } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
@@ -40,7 +40,7 @@ describe('the answer is one chosen row', () => {
         expect(answer.sourceUrl).toBe(spec.publisherPage);
 
         if (spec.asOf.kind === 'row-field') {
-          expect(answer.asOf).toEqual(asOfFromEpoch(rows[index]![spec.asOf.field], 'record date'));
+          expect(answer.asOf).toEqual(asOfFromValue(rows[index]![spec.asOf.field], 'record date'));
         } else if (spec.asOf.kind === 'none') {
           expect(answer.asOf).toBe('date not published');
         } else {

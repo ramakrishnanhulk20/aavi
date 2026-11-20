@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { census, detroitSpec } from '../src/index.js';
+import { census } from '../src/index.js';
+import { resolveSource } from './resolveSource.js';
 import { CensusError } from '../src/census.js';
 import { queryCount } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
@@ -10,13 +11,24 @@ export interface Io {
   err: (line: string) => void;
 }
 
+const USAGE = 'usage: npm run census -w @aavi/sources -- [<source>]';
+
 // Prints only a failure kind. A message or URL could carry text from the Feed.
-export async function main(_argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
+export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
+  if (argv.length > 1) {
+    io.err(USAGE);
+    return 2;
+  }
+  const spec = resolveSource(argv.length === 1 ? argv[0] : 'detroit');
+  if (spec === 'unknown-source') {
+    io.err('error: unknown-source');
+    return 1;
+  }
   try {
-    const result = await census(detroitSpec, deps);
+    const result = await census(spec, deps);
     io.out(JSON.stringify(result, null, 2));
 
-    const counted = await queryCount(detroitSpec, undefined, deps);
+    const counted = await queryCount(spec, undefined, deps);
     if (counted.kind === 'failed') {
       io.err(`error: ${counted.reason}`);
       return 1;

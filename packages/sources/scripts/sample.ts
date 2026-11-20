@@ -1,22 +1,28 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { detroitSpec } from '../src/index.js';
+import { resolveSource } from './resolveSource.js';
 import { formatSummary, parseCount, runSample, SampleError } from '../src/sample.js';
 import type { Deps } from '../src/types.js';
 export interface Io {
   out: (line: string) => void;
   err: (line: string) => void;
 }
-const USAGE = 'usage: npm run sample -w @aavi/sources -- <count 1-100>';
+const USAGE = 'usage: npm run sample -w @aavi/sources -- [<source>] <count 1-100>';
 // Prints only a failure kind. A message, stack or URL could carry a Feed address (C40).
 export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
-  const count = argv.length === 1 ? parseCount(argv[0]) : null;
+  const countText = argv.length === 1 ? argv[0] : argv.length === 2 ? argv[1] : undefined;
+  const count = countText === undefined ? null : parseCount(countText);
   if (count === null) {
     io.err(USAGE);
     return 2;
   }
+  const spec = resolveSource(argv.length === 2 ? argv[0] : 'detroit');
+  if (spec === 'unknown-source') {
+    io.err('error: unknown-source');
+    return 1;
+  }
   try {
-    const summary = await runSample(detroitSpec, count, deps);
+    const summary = await runSample(spec, count, deps);
     io.out(formatSummary(summary.selected, summary.counts, summary.medianMs));
     return 0;
   } catch (error) {

@@ -2,7 +2,7 @@ import { randomInt as cryptoRandomInt } from 'node:crypto';
 import { queryAddressAt, queryCount } from './feed.js';
 import { lookup } from './lookup.js';
 import type { Deps, SourceSpec } from './types.js';
-import { buildExclusionClause } from './where.js';
+import { buildSampleWhere } from './where.js';
 
 export const SAMPLE_STATES = [
   'answer',
@@ -80,10 +80,10 @@ function emptyCounts(): Record<SampleState, number> {
 }
 
 export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}): Promise<SampleSummary> {
-  const exclusion = buildExclusionClause(spec);
-  if (exclusion === null) throw new SampleError('bad-spec');
+  const where = buildSampleWhere(spec);
+  if (where === null) throw new SampleError('bad-spec');
 
-  const total = await queryCount(spec, exclusion, deps);
+  const total = await queryCount(spec, where, deps);
   if (total.kind === 'failed') throw new SampleError(total.reason);
   if (total.kind === 'error') throw new SampleError('feed-error');
   if (total.kind === 'bad-count') throw new SampleError('bad-count');

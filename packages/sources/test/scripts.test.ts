@@ -1,16 +1,20 @@
-// Does not cover the compiled dist output or live calls. Each script's main runs with a fake io and the
-// fake transport. Every address is read from a fixture or built at run time. None is written in this file.
+﻿// Does not cover the compiled dist output, live calls or the recorder (see recorder*.test.ts).
+// Each main runs with a fake io and the fake transport. No address is written in this file.
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { main as censusMain } from '../scripts/census.js';
+import { main as crosscheckMain } from '../scripts/crosscheck.js';
 import { main as lookupMain } from '../scripts/lookup.js';
 import { main as sampleMain } from '../scripts/sample.js';
 import { GEOCODER_URL } from '../src/geocode.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor, specs } from '../src/specs.js';
+import { resolveSource } from '../scripts/resolveSource.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 
 const spec = detroitSpec;
+const realKeys = [...specs.keys()];
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -45,7 +49,7 @@ describe('package scripts', () => {
 
   it('defines crosscheck in the package and at the repo root', () => {
     expect(packageScripts.crosscheck).toBe('node dist/scripts/crosscheck.js');
-    expect(rootScripts.crosscheck).toBe('npm run crosscheck -w @aavi/sources');
+    expect(rootScripts.crosscheck).toBe('npm run crosscheck -w @aavi/sources --');
   });
 
   it('keeps the census, lookup and sample scripts in both files', () => {
@@ -150,10 +154,10 @@ describe('lookup script', () => {
     }
   });
 
-  it('prints usage and makes no call for more than one argument', async () => {
+  it('prints usage and makes no call for more than two arguments', async () => {
     const fake = createFakeFetch(lookupRoute());
     const { io, err } = fakeIo();
-    const code = await lookupMain([woodwardTyped, 'extra'], io, { fetch: fake.fetch });
+    const code = await lookupMain(['detroit', woodwardTyped, 'extra'], io, { fetch: fake.fetch });
 
     expect(code).not.toBe(0);
     expect(err[0]).toMatch(/^usage:/);
@@ -186,7 +190,7 @@ describe('sample script', () => {
   }
 
   it('prints usage with no address and makes no call for a bad count', async () => {
-    for (const argv of [[], ['0'], ['101'], ['abc'], ['-3'], ['2.5'], ['5', '6']]) {
+    for (const argv of [[], ['0'], ['101'], ['abc'], ['-3'], ['2.5'], ['detroit', 'abc'], ['detroit', '0'], ['detroit', '5', '6']]) {
       const fake = createFakeFetch(() => ({ json: { count: 3 } }));
       const { io, out, err } = fakeIo();
       const code = await sampleMain(argv, io, { fetch: fake.fetch });
@@ -214,5 +218,125 @@ describe('sample script', () => {
     expect(err[0]).toMatch(/^error: [a-z-]+$/);
     const everything = [...out, ...err].join('\n');
     for (const address of addresses) expect(everything).not.toContain(address);
+  });
+});
+
+describe('crosscheck script', () => {
+  it('prints usage and makes no call for more than one argument', async () => {
+    const fake = createFakeFetch(() => ({ json: {} }));
+    const { io, out, err } = fakeIo();
+    const code = await crosscheckMain(['detroit', 'extra'], io, { fetch: fake.fetch });
+
+    expect(code).toBe(2);
+    expect(out).toEqual([]);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toMatch(/^usage:/);
+    expect(fake.calls()).toBe(0);
+  });
+
+  it('prints error: <kind> only when the Feed returns an error object', async () => {
+    const fake = createFakeFetch(() => ({ json: { error: { code: 400, message: 'Invalid query' } } }));
+    const { io, out, err } = fakeIo();
+    const code = await crosscheckMain([], io, { fetch: fake.fetch });
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual(['error: feed-error']);
+  });
+});
+
+describe('source key argument', () => {
+  const failAll: Route = () => ({ fault: 'server-error' });
+  const denver = specFor('denver')!;
+
+  it('census, sample and crosscheck query the named source, and none given means detroit', async () => {
+    const cases: Array<[string, typeof censusMain, string[], string[]]> = [
+      ['census', censusMain, ['denver'], []],
+      ['sample', sampleMain, ['denver', '2'], ['2']],
+      ['crosscheck', crosscheckMain, ['denver'], []],
+    ];
+    for (const [, main, keyed, plain] of cases) {
+      const named = createFakeFetch(failAll);
+      await main(keyed, fakeIo().io, { fetch: named.fetch });
+      expect(named.urls[0]!.startsWith(denver.endpoint)).toBe(true);
+
+      const fallback = createFakeFetch(failAll);
+      await main(plain, fakeIo().io, { fetch: fallback.fetch });
+      expect(fallback.urls[0]!.startsWith(spec.endpoint)).toBe(true);
+    }
+  });
+
+  it('lookup with a key and an address reads the address, not the key', async () => {
+    const fake = createFakeFetch(() => ({ fault: 'transport-error' }));
+    const { io, out } = fakeIo();
+    const code = await lookupMain(['denver', woodwardTyped], io, { fetch: fake.fetch });
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]!)).toEqual({ state: 'source-unavailable' });
+    expect(fake.calls()).toBeGreaterThan(0);
+    expect(fake.urls.some((u) => u.includes(encodeURIComponent('denver')))).toBe(false);
+  });
+
+  it('refuses constructor, __proto__, the empty key and a wrong-case key with no request', async () => {
+    for (const key of ['constructor', '__proto__', 'toString', '', 'Detroit', 'DENVER']) {
+      const runs: Array<[string, typeof censusMain, string[]]> = [
+        ['lookup', lookupMain, [key, woodwardTyped]],
+        ['census', censusMain, [key]],
+        ['sample', sampleMain, [key, '3']],
+        ['crosscheck', crosscheckMain, [key]],
+      ];
+      for (const [, main, argv] of runs) {
+        const fake = createFakeFetch(failAll);
+        const { io, out, err } = fakeIo();
+        const code = await main(argv, io, { fetch: fake.fetch });
+
+        expect(code).toBe(1);
+        expect(out).toEqual([]);
+        expect(err).toEqual(['error: unknown-source']);
+        expect(fake.calls()).toBe(0);
+      }
+    }
+  });
+});
+
+describe('Property 14', () => {
+  const swapCase = (key: string, flips: boolean[]) =>
+    [...key].map((ch, i) => (flips[i % flips.length] ? ch.toUpperCase() : ch)).join('');
+
+  const notRegistered = fc.oneof(
+    fc.string({ maxLength: 20 }),
+    fc.constantFrom('', 'constructor', '__proto__', 'hasOwnProperty', 'prototype', 'toString'),
+    fc
+      .tuple(fc.constantFrom(...realKeys), fc.array(fc.boolean(), { minLength: 1, maxLength: 12 }))
+      .map(([key, flips]) => swapCase(key, flips)),
+  ).filter((s) => !specs.has(s));
+
+  // Feature: arcgis-cities, Property 14: Only a registered key names a source
+  it('resolves a spec only for an exact registry key; any other key is refused with zero requests', async () => {
+    await fc.assert(
+      fc.asyncProperty(notRegistered, async (key) => {
+        expect(resolveSource(key)).toBe('unknown-source');
+
+        const runs: Array<[typeof censusMain, string[]]> = [
+          [lookupMain, [key, woodwardTyped]],
+          [censusMain, [key]],
+          [sampleMain, [key, '3']],
+          [crosscheckMain, [key]],
+        ];
+        for (const [main, argv] of runs) {
+          const fake = createFakeFetch(() => ({ fault: 'server-error' }));
+          const { io, out, err } = fakeIo();
+          const code = await main(argv, io, { fetch: fake.fetch });
+
+          expect(code).toBe(1);
+          expect(out).toEqual([]);
+          expect(err).toEqual(['error: unknown-source']);
+          expect(fake.calls()).toBe(0);
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+
+    for (const key of realKeys) expect(resolveSource(key)).toBe(specFor(key));
   });
 });
