@@ -257,7 +257,7 @@ Out of scope: a source without a whole-line field (it arrives with the next citi
 4. WHEN the Feed returns exactly one confirmed match for the lookup in criterion 3, THE Package SHALL print an Answer that carries both side values, the matched address, the source and `asOf` as the Answer defines it (the text `date not published` for Detroit).
 5. IF the lookup in criterion 3 prints a Non_Answer, THEN THE Package SHALL print the Non_Answer's name and no class, and the final report SHALL state which Non_Answer was printed.
 6. WHEN `npm run census` completes, THE Package SHALL exit with code 0 and print per-class counts whose sum equals the printed total, stamped with version `0.2.0`.
-7. WHEN the work is complete, THE final report SHALL include the full printed output of each of the Done_Commands, and the output of the lookup in criterion 3 SHALL show no street address other than the public building used in the command.
+7. WHEN the work is complete, THE final report SHALL include the full printed output of each of the Done_Commands, and the output of the lookup in criterion 3 SHALL show no address other than the public building used in the command.
 8. WHEN the work is complete, THE final report SHALL include the number of Property_Tests and, for each Property_Test, its name and its run count.
 9. WHEN the work is complete, THE final report SHALL include the number of credits used as a single number, and SHALL state "not available" if the number cannot be read.
 10. THE Package SHALL contain 0 scaffold leftovers, 0 em-dash characters in any comment, document or message, and 0 `TODO` comments.
