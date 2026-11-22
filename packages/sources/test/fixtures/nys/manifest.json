@@ -1,0 +1,13 @@
+{
+  "key": "nys",
+  "source": "New York State Department of Health",
+  "recorded": "2026-11-22",
+  "files": [
+    "geocode.json",
+    "feed-candidates.json",
+    "geocode-candidate-1.json",
+    "feed-census.json",
+    "feed-count.json",
+    "layer.json"
+  ]
+}

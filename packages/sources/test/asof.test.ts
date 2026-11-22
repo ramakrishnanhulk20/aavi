@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { asOfFromValue } from '../src/asof.js';
+import { asOfFromValue, layerEditAsOf } from '../src/asof.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, lookup } from '../src/index.js';
+import { specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 
@@ -194,5 +195,95 @@ describe('record date text', () => {
       if (saved === undefined) delete process.env.TZ;
       else process.env.TZ = saved;
     }
+  });
+});
+
+describe('Socrata dataset date', () => {
+  const nys = specFor('nys') as SourceSpec;
+  const VIEW_URL = 'https://health.data.ny.gov/api/views/j63k-4n92.json';
+  const UNAVAILABLE = 'date unavailable';
+  const LOW_SECONDS = 946_684_800;
+  const HIGH_SECONDS = 4_102_444_800;
+
+  async function read(reply: Scripted) {
+    const fake = createFakeFetch(() => reply);
+    const asOf = await layerEditAsOf(nys, { fetch: fake.fetch });
+    return { asOf, urls: fake.urls };
+  }
+
+  it('turns epoch seconds into the UTC day with the dataset last updated basis', async () => {
+    const { asOf } = await read({ json: { rowsUpdatedAt: Math.floor(RECORD_MS / 1000) } });
+    expect(asOf).toEqual({ date: '2024-03-05', basis: 'dataset last updated' });
+  });
+
+  it('accepts both bounds', async () => {
+    expect((await read({ json: { rowsUpdatedAt: LOW_SECONDS } })).asOf).toEqual({
+      date: '2000-01-01',
+      basis: 'dataset last updated',
+    });
+    expect((await read({ json: { rowsUpdatedAt: HIGH_SECONDS } })).asOf).toEqual({
+      date: '2100-01-01',
+      basis: 'dataset last updated',
+    });
+  });
+
+  it.each([
+    ['milliseconds', RECORD_MS],
+    ['text', '1700000000'],
+    ['scientific text', '1.5e9'],
+    ['a fraction', 1_700_000_000.5],
+    ['null', null],
+    ['below the lower bound', LOW_SECONDS - 1],
+    ['above the upper bound', HIGH_SECONDS + 1],
+    ['zero', 0],
+  ])('gives date unavailable for %s', async (_name, rowsUpdatedAt) => {
+    expect((await read({ json: { rowsUpdatedAt } })).asOf).toBe(UNAVAILABLE);
+  });
+
+  it('gives date unavailable for NaN, which JSON writes as null', async () => {
+    expect((await read({ body: '{"rowsUpdatedAt": NaN}' })).asOf).toBe(UNAVAILABLE);
+    expect((await read({ json: { rowsUpdatedAt: Number.NaN } })).asOf).toBe(UNAVAILABLE);
+  });
+
+  it('gives date unavailable when the field is missing or the body is not an object', async () => {
+    expect((await read({ json: {} })).asOf).toBe(UNAVAILABLE);
+    expect((await read({ json: [] })).asOf).toBe(UNAVAILABLE);
+    expect((await read({ json: 'yesterday' })).asOf).toBe(UNAVAILABLE);
+  });
+
+  it.each([
+    ['a server error', { fault: 'server-error' } as Scripted],
+    ['an oversize body', { fault: 'oversize-body' } as Scripted],
+    ['a malformed body', { fault: 'malformed-json' } as Scripted],
+    ['a transport error', { fault: 'transport-error' } as Scripted],
+  ])('gives date unavailable after %s', async (_name, reply) => {
+    expect((await read(reply)).asOf).toBe(UNAVAILABLE);
+  });
+
+  it('gives date unavailable after a timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+      const pending = layerEditAsOf(nys, { fetch: fake.fetch });
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(await pending).toBe(UNAVAILABLE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks /api/views/<id>.json on the spec own host, once', async () => {
+    const { urls } = await read({ json: { rowsUpdatedAt: LOW_SECONDS } });
+    expect(urls).toHaveLength(1);
+    const url = new URL(urls[0]!);
+    expect(url.host).toBe(new URL(nys.endpoint).host);
+    expect(url.pathname).toBe('/api/views/j63k-4n92.json');
+    expect(urls[0]).toBe(VIEW_URL);
+  });
+
+  it('keeps the ArcGIS basis layer last edited', async () => {
+    const { fake } = transport({ layer: layerJson(LAYER_MS) });
+    const result = await lookup(layerSpec, typed, { fetch: fake.fetch });
+    expect(result).toMatchObject({ asOf: { date: '2023-11-18', basis: 'layer last edited' } });
   });
 });

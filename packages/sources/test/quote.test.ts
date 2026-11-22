@@ -2,7 +2,7 @@
 // It checks only the text this package builds, not how a server reads it.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { quoteLiteral } from '../src/quote.js';
+import { quoteLiteral, quoteRowId } from '../src/quote.js';
 import { buildCandidateWhere } from '../src/where.js';
 import { detroitSpec } from '../src/specs.js';
 
@@ -85,5 +85,33 @@ describe('refused characters', () => {
       }),
       { numRuns: 5 },
     );
+  });
+});
+
+describe('quoteRowId', () => {
+  it('accepts the live id shapes, tilde included, and wraps them in single quotes', () => {
+    for (const id of ['row-ab12.cd34_ef56', 'row-ab12-cd34.ef56', 'row-ab12.cd34-ef56', 'row-vb2d~38qr-t9zs']) {
+      expect(quoteRowId(id)).toBe(`'${id}'`);
+    }
+  });
+
+  it('refuses a quote, a space, a percent, upper case, a fifth group, a missing prefix and empty text', () => {
+    const bad = [
+      `row-ab12.cd34_ef5'`,
+      'row-ab12.cd34_ef56 ',
+      'row-ab12.cd34_ef%6',
+      'row-AB12.cd34_ef56',
+      'row-ab12.cd34_ef56.gh78',
+      'ab12.cd34_ef56',
+      'row-ab12.cd34',
+      'row-ab12.cd34_ef56\n',
+      '',
+    ];
+    for (const id of bad) expect(quoteRowId(id), id).toBeNull();
+  });
+
+  it('refuses a value that is not text', () => {
+    expect(quoteRowId(null as unknown as string)).toBeNull();
+    expect(quoteRowId(5 as unknown as string)).toBeNull();
   });
 });

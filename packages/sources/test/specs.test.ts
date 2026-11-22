@@ -1,6 +1,7 @@
-// Does not cover spec validation rules, the network, or Detroit's class map.
+﻿// Does not cover spec validation rules, the network, or Detroit's class map.
 // Lookup and census use of these specs is covered by cities.replay.test.ts.
-import { readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyRecord } from '../src/classify.js';
@@ -163,10 +164,10 @@ function need(key: string): SourceSpec {
   return spec;
 }
 
-const KEYS = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron'];
+const KEYS = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron', 'nys'];
 
 describe('registry', () => {
-  it('holds exactly the seven keys', () => {
+  it('holds exactly the eight keys', () => {
     expect([...specs.keys()].sort()).toEqual([...KEYS].sort());
   });
 
@@ -276,5 +277,100 @@ describe('classifier examples on the new specs', () => {
     expect(oneUnknown.overall).toBe('unknown');
     const oneMissing = classifyRecord({ utilstatus: 2, utilmaterial: 81, custmaterial: 81 }, stl);
     expect(oneMissing.overall).toBe('unknown');
+  });
+});
+
+describe('nys spec', () => {
+  const NYS_HASH = '735220aa949dbc6137f3eec84e20de9e54d2465a2eadb28553ea033c91496fe4';
+  const row = (over: Record<string, unknown>) => ({
+    sl_category: 'Non-Lead',
+    current_public_side_sl: 'Copper',
+    customer_sl_material: 'Copper',
+    ...over,
+  });
+  const homePart = (r: ReturnType<typeof classifyRecord>) => {
+    if (r.homeSide === 'not-published') throw new Error('home side should be published');
+    return r.homeSide;
+  };
+
+  it('file bytes match the reviewed SHA-256', () => {
+    const bytes = readFileSync(join(PACKAGE_FOLDER, 'sources', 'nys.json'));
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(NYS_HASH);
+  });
+
+  it('holds the class map sizes of the reviewed file', () => {
+    const spec = need('nys');
+    expect(Object.keys(spec.wholeLine?.classMap ?? {})).toHaveLength(20);
+    expect(Object.keys(spec.utilitySide?.raiseOnly?.[0]?.classMap ?? {})).toHaveLength(160);
+    expect(Object.keys(spec.homeSide?.raiseOnly?.[0]?.classMap ?? {})).toHaveLength(243);
+  });
+
+  it('declares the fields of Requirement 13.4', () => {
+    const spec = need('nys');
+    expect(spec.dialect).toBe('socrata');
+    expect(spec.endpoint).toBe('https://health.data.ny.gov/resource/j63k-4n92.json');
+    expect(spec.locality).toStrictEqual({ state: 'NY' });
+    expect(spec.addressField).toBe('street_address');
+    expect(spec.addressPattern).toBe('prefix');
+    expect(spec.zipField).toBe('zip_code');
+    expect(spec.timeoutMs).toBe(30000);
+    expect(spec.groupTimeoutMs).toBe(120000);
+    expect(spec.asOf).toStrictEqual({ kind: 'layer-edit' });
+    expect(spec.wholeLine?.field).toBe('sl_category');
+    expect(spec.utilitySide?.official).toBeUndefined();
+    expect(spec.utilitySide?.raiseOnly).toHaveLength(1);
+    expect(spec.utilitySide?.raiseOnly?.[0]?.field).toBe('current_public_side_sl');
+    expect(spec.homeSide?.official).toBeUndefined();
+    expect(spec.homeSide?.raiseOnly).toHaveLength(1);
+    expect(spec.homeSide?.raiseOnly?.[0]?.field).toBe('customer_sl_material');
+  });
+
+  it('keys with a curly quote and the circled i read as they stand in the file', () => {
+    const spec = need('nys');
+    const curly = '1/2\u201D galvanized';
+    const circled = 'Customer SL Material \u24D8';
+    const utilMap = spec.utilitySide?.raiseOnly?.[0]?.classMap as ClassMap;
+    const homeMap = spec.homeSide?.raiseOnly?.[0]?.classMap as ClassMap;
+    expect(utilMap[curly]).toBe(GZ);
+    expect(homeMap[circled]).toBe(UN);
+
+    // On an unknown whole line, a galvanized raise-only part lifts the overall class.
+    const lifted = classifyRecord(row({ sl_category: 'Unknown', current_public_side_sl: curly }), spec);
+    expect(lifted.overall).toBe(GZ);
+    expect(lifted.utilitySide).toMatchObject({ class: GZ });
+
+    const unread = classifyRecord(row({ customer_sl_material: circled }), spec);
+    expect(homePart(unread).class).toBe(UN);
+  });
+
+  it('a value that differs from a listed key only by a straight quote reads unknown', () => {
+    const spec = need('nys');
+    const r = classifyRecord(
+      row({ sl_category: 'Unknown', current_public_side_sl: '1/2" galvanized' }),
+      spec,
+    );
+    expect(r.utilitySide).toMatchObject({ class: UN });
+    expect(r.overall).toBe(UN);
+  });
+
+  it('a missing class field reads unknown with the side blank', () => {
+    const spec = need('nys');
+    const r = classifyRecord({ sl_category: 'Non-Lead', current_public_side_sl: 'Copper' }, spec);
+    const side = homePart(r);
+    expect(side.class).toBe(UN);
+    expect(side.parts[0]).toMatchObject({ field: 'customer_sl_material', raw: null, class: UN });
+
+    const none = classifyRecord({}, spec);
+    expect(none.overall).toBe(UN);
+    expect(none.utilitySide).toMatchObject({ class: UN });
+    expect(none.homeSide).toMatchObject({ class: UN });
+  });
+
+  it('non-lead reads only from a whole listed key', () => {
+    const spec = need('nys');
+    expect(classifyRecord(row({}), spec).overall).toBe(NL);
+    for (const value of ['Non-Lead x', 'xNon-Lead', 'Non-Lead\u200B', 'NON-LEAD', 'Copper pipe', 'Non']) {
+      expect(classifyRecord(row({ sl_category: value }), spec).overall).toBe(UN);
+    }
   });
 });

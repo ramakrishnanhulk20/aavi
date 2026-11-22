@@ -2,14 +2,14 @@
 // Time is fake and the transport never settles, so no test waits for a real timeout.
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { census, detroitSpec, lookup } from '../src/index.js';
+import { census, detroitSpec, lookup, specFor } from '../src/index.js';
 import { CensusError } from '../src/census.js';
 import { queryAddressAt, queryCandidates, queryCount, queryGroupedCounts, queryLayerEditDate, queryPartGroups } from '../src/feed.js';
 import { geocode } from '../src/geocode.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, sourceSpec, word } from './helpers/generators.js';
-import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { extendedSourceSpec, geocoderMatch, houseNumber, sourceSpec, word, type GeneratedMatch } from './helpers/generators.js';
+import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const DEFAULT_MS = 10_000;
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
@@ -187,4 +187,123 @@ describe('timeouts', () => {
       { numRuns: RUNS_HEAVY },
     );
   });
-});
+
+  describe('Socrata', () => {
+    // A city field with no locality city gives the sample no query, so it ends at once and has no limit to test.
+    const socrataSpec: fc.Arbitrary<SourceSpec> = extendedSourceSpec.filter(
+      (s) => s.dialect === 'socrata' && !(s.cityField !== undefined && s.locality.city === undefined),
+    );
+    const groupLimit = (spec: SourceSpec): number => spec.groupTimeoutMs ?? limitOf(spec);
+
+    // Every call kind with the limit it must end at. Group reads use their own limit.
+    const socrataCalls = (spec: SourceSpec, deps: Deps) => {
+      const calls: Array<{ limit: number; run: () => Promise<{ kind: string; reason?: string }> }> = [
+        { limit: limitOf(spec), run: () => queryCandidates(spec, '1=1', deps) },
+        { limit: groupLimit(spec), run: () => queryPartGroups(spec, deps) },
+        { limit: limitOf(spec), run: () => queryCount(spec, undefined, deps) },
+        { limit: limitOf(spec), run: () => queryAddressAt(spec, 0, deps) },
+        { limit: limitOf(spec), run: () => queryLayerEditDate(spec, deps) },
+      ];
+      if (spec.wholeLine) calls.push({ limit: groupLimit(spec), run: () => queryGroupedCounts(spec, deps) });
+      return calls;
+    };
+
+    it('Property 10: each Socrata call times out at its own limit', async () => {
+      // Feature: socrata-nys, Property 10: Each call times out at its own limit
+      // **Validates: Requirements 2.8, 18.8, 19.1**
+      await fc.assert(
+        fc.asyncProperty(socrataSpec, async (spec) => {
+          for (const { limit, run } of socrataCalls(spec, neverSettles)) {
+            const settled = await expectLimit(limit, run);
+            expect(settled).toEqual({ status: 'fulfilled', value: { kind: 'failed', reason: 'timeout' } });
+          }
+        }),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+
+    it('Property 11: HTTP 400 and a bad reply shape give a named failure for every Socrata call', async () => {
+      // Feature: socrata-nys, Property 11: A fault ends in a non-answer with no class
+      // **Validates: Requirements 11.9, 19.3**
+      const replies: Array<{ scripted: Scripted; reason: string }> = [
+        { scripted: { status: 400, json: { error: true, message: 'query.soql.no-such-column' } }, reason: 'http-status' },
+        { scripted: { json: { error: true, message: 'not a list' } }, reason: 'bad-shape' },
+        { scripted: { json: [1, 'text'] }, reason: 'bad-shape' },
+      ];
+      await fc.assert(
+        fc.asyncProperty(socrataSpec, fc.constantFrom(...replies), async (spec, { scripted, reason }) => {
+          const deps = createFakeFetch(() => scripted);
+          for (const { run } of socrataCalls(spec, deps)) {
+            const outcome = await run();
+            // A bad shape on the record date read is a missing date, not a failure.
+            if (reason === 'bad-shape' && !('reason' in outcome) && outcome.kind === 'value') continue;
+            expect(outcome).toEqual({ kind: 'failed', reason });
+          }
+        }),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+
+    const nys = specFor('nys') as SourceSpec;
+    const feedHost = new URL(nys.endpoint).host;
+    type SocrataStage = 'candidates' | 'confirm' | 'record-date';
+    const socrataStages: SocrataStage[] = ['candidates', 'confirm', 'record-date'];
+    type FeedFault = 'timeout' | 'http-400' | 'bad-shape' | 'array-shape';
+
+    const faultScript = (fault: FeedFault): Scripted => {
+      if (fault === 'timeout') return { fault: 'timeout' };
+      if (fault === 'http-400') return { status: 400, json: { error: true } };
+      if (fault === 'bad-shape') return { json: { error: true } };
+      return { json: [1] };
+    };
+
+    // Only the stage under test fails. Earlier calls answer at once.
+    const socrataFetch = (stage: SocrataStage, fault: FeedFault, visitor: GeneratedMatch, typed: string, street: string): Deps => {
+      const zip = visitor.addressComponents.zip;
+      return createFakeFetch((url): Scripted | undefined => {
+        if (url.host === GEOCODER_HOST) {
+          const input = url.searchParams.get('address') ?? '';
+          if (input === typed || stage !== 'confirm') return { json: { result: { addressMatches: [visitor] } } };
+          return faultScript(fault);
+        }
+        if (url.host !== feedHost) return undefined;
+        if (url.pathname.startsWith('/api/views/')) return stage === 'record-date' ? faultScript(fault) : { json: { rowsUpdatedAt: 1700000000 } };
+        if (stage === 'candidates') return faultScript(fault);
+        return { json: [{ [nys.addressField]: `${street} ROW`, zip_code: zip }] };
+      });
+    };
+
+    it('Property 10 and 11: a Socrata lookup fault ends at its own limit, keeps no class, and keeps the answer when only the date fails', async () => {
+      // Feature: socrata-nys, Property 10: Each call times out at its own limit
+      // Feature: socrata-nys, Property 11: A fault ends in a non-answer with no class
+      // **Validates: Requirements 2.8, 11.9, 18.8, 19.1, 19.3**
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom(...socrataStages),
+          fc.constantFrom<FeedFault>('timeout', 'http-400', 'bad-shape', 'array-shape'),
+          geocoderMatch,
+          word,
+          fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
+          async (stage, fault, visitor, street, typed) => {
+            const deps = socrataFetch(stage, fault, visitor, typed, street);
+            const limit = stage === 'confirm' ? DEFAULT_MS : limitOf(nys);
+            const settled =
+              fault === 'timeout'
+                ? await expectLimit(limit, () => lookup(nys, typed, deps))
+                : ({ status: 'fulfilled', value: await lookup(nys, typed, deps) } as const);
+            expect(settled.status).toBe('fulfilled');
+            if (settled.status !== 'fulfilled') return;
+
+            if (stage === 'record-date') {
+              expect(settled.value.state).toBe('answer');
+              if (settled.value.state === 'answer') expect(settled.value.asOf).toBe('date unavailable');
+            } else {
+              expect(settled.value).toEqual({ state: 'source-unavailable' });
+              expect(Object.keys(settled.value)).toEqual(['state']);
+            }
+          },
+        ),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+  });});

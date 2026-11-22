@@ -23,13 +23,15 @@ export interface SourceSpec {
   key: string;
   name: string;
   publisherPage: string;
-  dialect: 'arcgis';
+  dialect: 'arcgis' | 'socrata';
   endpoint: string;
-  locality: { city: string; state: string };
+  locality: { city?: string; state: string };
   addressField: string;
   addressPattern: AddressPattern;
   cityField?: string;
+  zipField?: string;
   timeoutMs?: number;
+  groupTimeoutMs?: number;
   exclude?: { field: string; value: string };
   asOf: AsOfSpec;
   wholeLine?: Part;
@@ -76,7 +78,7 @@ export interface ClassifiedRecord {
 
 // date is YYYY-MM-DD in UTC. It is never our fetch time (C5).
 export type AsOf =
-  | { date: string; basis: 'record date' | 'layer last edited' }
+  | { date: string; basis: 'record date' | 'layer last edited' | 'dataset last updated' }
   | 'date not published'
   | 'date unavailable';
 
@@ -100,6 +102,7 @@ export interface Deps {
   fetch?: typeof fetch;
   now?: () => Date;
   randomInt?: (maxExclusive: number) => number;
+  appToken?: string;
 }
 
 export interface GeocoderAddressComponents {

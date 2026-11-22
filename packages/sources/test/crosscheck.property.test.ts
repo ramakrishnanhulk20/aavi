@@ -6,6 +6,7 @@ import { summarizeGroups, type Summary } from '../scripts/crosscheck.js';
 import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
 import { detroitSpec, specs } from '../src/specs.js';
 import { declaredParts } from '../src/parts.js';
+import { groupCap } from '../src/feed.js';
 import type { SourceSpec } from '../src/types.js';
 import { sourceSpec } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
@@ -88,6 +89,27 @@ describe('crosscheck totals and group lines', () => {
       { numRuns: RUNS_HEAVY },
     );
   });
+
+  // Feature: socrata-nys, Property: the group cap follows the dialect
+  /**
+   * **Validates: Requirements 3.4, 11.9, 17.3, 17.4, 18.3**
+   */
+  it('gives too-many-groups exactly above the cap of the spec, for every registered dialect', () => {
+    const all = [...specs.values()];
+    fc.assert(
+      fc.property(fc.constantFrom(...all), fc.integer({ min: -4, max: 2 }), (spec, offset) => {
+        const cap = groupCap(spec);
+        // Counts sit around the cap, where an off-by-one would show. Zero is always included by the clamp.
+        const count = Math.max(0, cap + offset);
+        const values = Object.fromEntries(declaredParts(spec).map((d) => [d.part.field, null]));
+        const list = Array.from({ length: count }, () => ({ values, n: 1 }));
+        const result = summarizeGroups(list, spec);
+        if (count > cap) expect(result).toBe('too-many-groups');
+        else expect(typeof result).toBe('object');
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  }, 60_000);
 
   it('gives totals of 0 and no group lines for an empty list', () => {
     const summary = asSummary(summarizeGroups([], detroitSpec));

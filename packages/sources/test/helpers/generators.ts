@@ -123,7 +123,7 @@ export const fieldName: fc.Arbitrary<string> = fc.string({
   unit: fc.constantFrom(...[...(LETTERS + DIGITS + '_')]),
   minLength: 1,
   maxLength: 30,
-});
+}).filter((name) => name !== 'n' && name !== 'N');
 
 /** One Part: `{ field, classMap }`. */
 export const part = (opts: { minKeys?: number; maxKeys?: number } = {}): fc.Arbitrary<Part> =>
@@ -167,7 +167,8 @@ export const specFieldName: fc.Arbitrary<string> = fc
     fc.constantFrom(...[...LETTERS]),
     fc.string({ unit: fc.constantFrom(...[...(LETTERS + DIGITS + '_')]), minLength: 0, maxLength: 20 }),
   )
-  .map(([head, tail]) => head + tail);
+  .map(([head, tail]) => head + tail)
+  .filter((name) => name !== 'n' && name !== 'N');
 
 /** The fields of a spec that a Feed_Row is keyed by. */
 export type FieldNames = Pick<SourceSpec, 'addressField' | 'wholeLine' | 'utilitySide' | 'homeSide' | 'asOf'>;
@@ -197,9 +198,19 @@ const sideShape = (needsOfficial: boolean): fc.Arbitrary<SideShape | undefined> 
 
 const asOfShape = fc.constantFrom<'none' | 'row-field' | 'layer-edit'>('none', 'row-field', 'layer-edit');
 
-/** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. */
-export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
+/** Four lower-case letters or digits, a hyphen, four more. Built at run time. */
+export const socrataId: fc.Arbitrary<string> = fc
+  .string({ unit: fc.constantFrom(...[...('abcdefghijklmnopqrstuvwxyz' + DIGITS)]), minLength: 8, maxLength: 8 })
+  .map((s) => `${s.slice(0, 4)}-${s.slice(4)}`);
+
+/** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. With extended, it also draws the socrata dialect, zipField, groupTimeoutMs and a missing city. */
+const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
   .record({
+    socrata: extended ? fc.boolean() : fc.constant(false),
+    hasZip: extended ? fc.boolean() : fc.constant(false),
+    dropCity: extended ? fc.boolean() : fc.constant(false),
+    groupTimeoutMs: extended ? fc.option(fc.integer({ min: 1000, max: 120000 }), { nil: undefined }) : fc.constant(undefined),
+    socrataId,
     hasWhole: fc.boolean(),
     hasExclude: fc.boolean(),
     asOfKind: asOfShape,
@@ -217,7 +228,7 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
         const partCount =
           (top.hasWhole ? 1 : 0) +
           [sides.utility, sides.home].reduce((n, s) => n + (s ? (s.official ? 1 : 0) + s.raise : 0), 0);
-        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + (top.hasCity ? 1 : 0) + partCount;
+        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + (top.hasCity ? 1 : 0) + (top.hasZip ? 1 : 0) + partCount;
         return fc
           .record({
             names: fc.uniqueArray(specFieldName, { minLength: nameCount, maxLength: nameCount }),
@@ -235,6 +246,7 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
                 ? { kind: 'row-field', field: queue.shift() as string }
                 : { kind: top.asOfKind };
             const cityField = top.hasCity ? (queue.shift() as string) : undefined;
+            const zipField = top.hasZip ? (queue.shift() as string) : undefined;
             const wholeLine = top.hasWhole ? nextPart() : undefined;
             const buildSide = (s: SideShape | undefined): Side | undefined => {
               if (!s) return undefined;
@@ -249,13 +261,17 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
               key: 'testcity',
               name: 'Test City Water',
               publisherPage: 'https://example.org/lead',
-              dialect: 'arcgis',
-              endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
-              locality: { city: 'Testville', state: 'TS' },
+              dialect: top.socrata ? 'socrata' : 'arcgis',
+              endpoint: top.socrata
+                ? `https://data.example.org/resource/${top.socrataId}.json`
+                : 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
+              locality: top.dropCity && top.hasZip ? { state: 'TS' } : { city: 'Testville', state: 'TS' },
               addressField,
               addressPattern: top.pattern,
               asOf,
               ...(cityField !== undefined ? { cityField } : {}),
+              ...(zipField !== undefined ? { zipField } : {}),
+              ...(top.groupTimeoutMs !== undefined ? { groupTimeoutMs: top.groupTimeoutMs } : {}),
               ...(top.timeoutMs !== undefined ? { timeoutMs: top.timeoutMs } : {}),
               ...(exclude ? { exclude } : {}),
               ...(wholeLine ? { wholeLine } : {}),
@@ -266,6 +282,11 @@ export const sourceSpec: fc.Arbitrary<SourceSpec> = fc
           });
       }),
   );
+
+export const sourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec(false);
+
+/** Specs of either dialect, with optional zipField, groupTimeoutMs and no locality.city. */
+export const extendedSourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec(true);
 
 /** Just the field-bearing parts of a generated spec, for row builders. */
 export const fieldNames: fc.Arbitrary<FieldNames> = sourceSpec.map((s) => {

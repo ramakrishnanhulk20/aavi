@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { census, CensusError } from '../src/census.js';
 import { classifyRecord } from '../src/classify.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor } from '../src/specs.js';
 import type { Class, SourceSpec } from '../src/types.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
@@ -184,6 +184,74 @@ describe('census side only', () => {
     const body = '{"features":[{"attributes":{"' + utilityRaise.field + '":-0,"' + homeRaise.field + '":"PB","n":3}}]}';
     const fake = createFakeFetch(() => ({ body }));
     await expect(census(sideSpec, { fetch: fake.fetch })).rejects.toMatchObject({ kind: 'bad-json' });
+  });
+});
+
+describe('census side only, Socrata group counts', () => {
+  const nys = specFor('nys');
+  const nysUtility = nys?.utilitySide?.raiseOnly?.[0];
+  const nysHome = nys?.homeSide?.raiseOnly?.[0];
+  if (!nys || !nysUtility || !nysHome) throw new Error('the NYS spec must declare both side fields');
+
+  const socrataSideSpec: SourceSpec = {
+    key: nys.key,
+    name: nys.name,
+    publisherPage: nys.publisherPage,
+    dialect: nys.dialect,
+    endpoint: nys.endpoint,
+    locality: nys.locality,
+    addressField: nys.addressField,
+    addressPattern: nys.addressPattern,
+    zipField: nys.zipField,
+    asOf: nys.asOf,
+    utilitySide: { official: { field: nysUtility.field, classMap: nysUtility.classMap } },
+    homeSide: { official: { field: nysHome.field, classMap: nysHome.classMap } },
+  };
+
+  // Socrata sends counts as text and leaves a blank value out of the row.
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      [nysUtility.field]: `V${i}`,
+      [nysHome.field]: 'Lead',
+      n: '1',
+    }));
+
+  it('accepts 1,150 groups', async () => {
+    const fake = createFakeFetch(() => ({ json: rows(1150) }));
+    const result = await census(socrataSideSpec, { fetch: fake.fetch });
+    expect(result.total).toBe(1150);
+    expect(result.counts.lead).toBe(1150);
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('accepts exactly 5,000 groups', async () => {
+    const fake = createFakeFetch(() => ({ json: rows(5000) }));
+    const result = await census(socrataSideSpec, { fetch: fake.fetch });
+    expect(result.total).toBe(5000);
+  });
+
+  it('refuses 5,001 groups with too-many-groups and no counts', async () => {
+    const fake = createFakeFetch(() => ({ json: rows(5001) }));
+    let value: unknown;
+    let error: unknown;
+    try {
+      value = await census(socrataSideSpec, { fetch: fake.fetch });
+    } catch (e) {
+      error = e;
+    }
+    expect(value).toBeUndefined();
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('reads a missing group key as null and classifies the line as unknown', async () => {
+    const fake = createFakeFetch(() => ({ json: [{ [nysHome.field]: 'Copper', n: '4' }] }));
+    const result = await census(socrataSideSpec, { fetch: fake.fetch });
+    expect(result.rawCounts).toEqual({ '[null,"Copper"]': 4 });
+    expect(result.counts.unknown).toBe(4);
+    expect(result.counts['non-lead']).toBe(0);
+    expect(result.total).toBe(4);
   });
 });
 

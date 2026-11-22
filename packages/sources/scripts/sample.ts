@@ -1,3 +1,4 @@
+import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveSource } from './resolveSource.js';
@@ -23,7 +24,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
   }
   try {
     const summary = await runSample(spec, count, deps);
-    io.out(formatSummary(summary.selected, summary.counts, summary.medianMs));
+    io.out(formatSummary(summary.selected, summary.counts, summary.medianMs, summary.unresolved));
     return 0;
   } catch (error) {
     io.err(`error: ${error instanceof SampleError ? error.kind : 'unexpected'}`);
@@ -43,5 +44,5 @@ if (isEntryPoint()) {
   process.exitCode = await main(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-  });
+  }, depsFromEnv(process.env));
 }

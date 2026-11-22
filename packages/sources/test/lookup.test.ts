@@ -9,6 +9,7 @@ import { splitMatched } from '../src/address.js';
 import { buildAnswer } from '../src/answer.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, lookup } from '../src/index.js';
+import { specFor } from '../src/specs.js';
 import type { GeocoderMatch } from '../src/types.js';
 import { buildCandidateWhere } from '../src/where.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
@@ -95,7 +96,7 @@ describe('lookup with recorded fixtures', () => {
     expect(candidateGeocodes).toHaveLength(feedCandidates.features.length);
   });
 
-  it('260 Broadway gives more-than-one-address', async () => {
+  it('gives more-than-one-address for 260 Broadway', async () => {
     const fake = transport();
     const result = await lookup(spec, broadwayTyped, { fetch: fake.fetch });
     expect(result).toEqual({ state: 'more-than-one-address' });
@@ -457,4 +458,115 @@ describe('lookup on a layer that declares a town column', () => {
     expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
     expect(geocoderUrls(fake.urls)).toHaveLength(1);
   });
+});
+
+// Does not cover a live Socrata dataset. The rows are built at run time from the recorded Geocoder
+// match for a public building, and every Geocoder call answers with that same recorded match.
+describe('lookup on a Socrata layer that declares a ZIP column', () => {
+  const nys = specFor('nys')!;
+  const nysHost = new URL(nys.endpoint).host;
+  const home = splitMatched(woodwardMatch)!;
+  const street = `${home.houseNumber} ${home.streetPart}`;
+  const visitorZip = home.zip;
+  const otherZip = visitorZip === '00000' ? '11111' : '00000';
+
+  function zipRow(zip: unknown, line: string) {
+    return { [nys.addressField]: street, [nys.zipField!]: zip, [nys.wholeLine!.field]: line };
+  }
+
+  interface Run {
+    geocoder?: unknown;
+    feed?: Scripted;
+  }
+
+  function nysTransport({ geocoder = woodwardGeocode, feed }: Run = {}) {
+    return createFakeFetch((url): Scripted | undefined => {
+      if (url.host === GEOCODER_HOST) return { json: geocoder };
+      if (url.host !== nysHost) return undefined;
+      if (url.pathname.startsWith('/api/views/')) return { json: { rowsUpdatedAt: 1_700_000_000 } };
+      return feed;
+    });
+  }
+
+  const nysFeedUrls = (urls: string[]) => urls.filter((u) => u.startsWith(nys.endpoint));
+  const rowsReply = (rows: unknown[]): Scripted => ({ json: rows });
+
+  it('the same street address in two ZIPs, both returned, answers from the visitor ZIP', async () => {
+    const rows = [zipRow(otherZip, 'Lead'), zipRow(` ${visitorZip}\t`, 'Non-Lead')];
+    const fake = nysTransport({ feed: rowsReply(rows) });
+    const result = await lookup(nys, woodwardTyped, { fetch: fake.fetch });
+    expect(result).toMatchObject({ state: 'answer', recordCount: 1, class: 'non-lead' });
+    // The typed address and the visitor's row only. The other ZIP's row is dropped before any call.
+    expect(geocoderUrls(fake.urls)).toHaveLength(2);
+  });
+
+  it('the Feed request filters on the visitor ZIP as a quoted value', async () => {
+    const fake = nysTransport({ feed: rowsReply([zipRow(visitorZip, 'Non-Lead')]) });
+    await lookup(nys, woodwardTyped, { fetch: fake.fetch });
+    const [feedUrl] = nysFeedUrls(fake.urls);
+    expect(new URL(feedUrl!).searchParams.get('$where')).toContain(`${nys.zipField} = '${visitorZip}'`);
+  });
+
+  it('a Geocoder match with no ZIP gives source-unavailable and sends no candidate request', async () => {
+    const noZip = structuredClone(woodwardGeocode);
+    delete noZip.result.addressMatches[0].addressComponents.zip;
+    const fake = nysTransport({ geocoder: noZip, feed: rowsReply([zipRow(visitorZip, 'Non-Lead')]) });
+    const result = await lookup(nys, woodwardTyped, { fetch: fake.fetch });
+    expect(result).toEqual({ state: 'source-unavailable' });
+    expect(nysFeedUrls(fake.urls)).toHaveLength(0);
+  });
+
+  it('a ZIP the quoting refuses sends no request and gives no-exact-match', async () => {
+    const refused = structuredClone(woodwardGeocode);
+    refused.result.addressMatches[0].addressComponents.zip = `${visitorZip}%`;
+    const fake = nysTransport({ geocoder: refused, feed: rowsReply([zipRow(visitorZip, 'Non-Lead')]) });
+    expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(nysFeedUrls(fake.urls)).toHaveLength(0);
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+
+  it.each([['empty text', ''], ['spaces', '   '], ['a number', 48226], ['null', null], ['an object', {}]])(
+    'a row whose ZIP is %s is unconfirmed, so it blocks a lesser answer',
+    async (_label, zip) => {
+      const rows = [zipRow(visitorZip, 'Non-Lead'), zipRow(zip, 'Lead')];
+      const fake = nysTransport({ feed: rowsReply(rows) });
+      expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({
+        state: 'could-not-confirm-unique-match',
+      });
+      // The unusable row is never sent to the Geocoder.
+      expect(geocoderUrls(fake.urls)).toHaveLength(2);
+    },
+  );
+
+  it('a lone row with a blank ZIP gives no-exact-match', async () => {
+    const fake = nysTransport({ feed: rowsReply([zipRow('  ', 'Lead')]) });
+    expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+
+  it('HTTP 400 from the server gives source-unavailable with no class', async () => {
+    const fake = nysTransport({ feed: { status: 400, json: { error: true, message: 'bad query' } } });
+    const result = await lookup(nys, woodwardTyped, { fetch: fake.fetch });
+    expect(result).toEqual({ state: 'source-unavailable' });
+    expect(result).not.toHaveProperty('class');
+  });
+
+  it('six rows give could-not-confirm-unique-match', async () => {
+    const rows = Array.from({ length: 6 }, () => zipRow(visitorZip, 'Non-Lead'));
+    const fake = nysTransport({ feed: rowsReply(rows) });
+    expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
+    expect(geocoderUrls(fake.urls)).toHaveLength(1);
+  });
+
+  it.each([['an object', { rows: [] }], ['text', 'none'], ['null', null], ['a number', 5]])(
+    'a reply that is %s, not an array, gives source-unavailable',
+    async (_label, body) => {
+      const fake = nysTransport({ feed: { json: body } });
+      const result = await lookup(nys, woodwardTyped, { fetch: fake.fetch });
+      expect(result).toEqual({ state: 'source-unavailable' });
+      expect(result).not.toHaveProperty('class');
+    },
+  );
 });

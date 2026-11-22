@@ -91,11 +91,20 @@ async function readCapped(response: Response, aborted: Promise<never>): Promise<
   return new TextDecoder('utf-8').decode(bytes);
 }
 
+function withoutAccept(headers: Readonly<Record<string, string>> | undefined): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (name.toLowerCase() !== 'accept') kept[name] = value;
+  }
+  return kept;
+}
+
 // The only function in the package that calls fetch.
 export async function guardedFetch(
   url: string,
   deps: Pick<Deps, 'fetch'> = {},
   timeoutMs: number = TIMEOUT_MS,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<GuardResult> {
   let current = parseHttps(url);
   if (current === null) return { ok: false, reason: 'scheme' };
@@ -120,7 +129,8 @@ export async function guardedFetch(
         doFetch(current.href, {
           redirect: 'manual',
           signal: controller.signal,
-          headers: { accept: 'application/json' },
+          // Header names are case-insensitive, so every spelling of accept is dropped.
+          headers: { ...withoutAccept(headers), accept: 'application/json' },
         }),
         aborted,
       ]);
@@ -165,8 +175,9 @@ export async function guardedJson(
   url: string,
   deps: Pick<Deps, 'fetch'> = {},
   timeoutMs: number = TIMEOUT_MS,
+  headers?: Readonly<Record<string, string>>,
 ): Promise<GuardJsonResult> {
-  const result = await guardedFetch(url, deps, timeoutMs);
+  const result = await guardedFetch(url, deps, timeoutMs, headers);
   if (!result.ok) return result;
   if (result.text.length === 0) return { ok: false, reason: 'bad-json' };
   try {

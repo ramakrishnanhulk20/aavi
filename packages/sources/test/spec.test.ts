@@ -442,3 +442,128 @@ describe('1.1-1.4, 13.5: cityField', () => {
     expect(() => assertValidSpec(spec)).not.toThrow();
   });
 });
+
+describe('8.2, 8.4, 8.5, 8.7: groupTimeoutMs', () => {
+  it.each([999, 120001, 1.5, '120000', -1, NaN, Infinity, null, true])('rejects %j', (value) => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.groupTimeoutMs = value)), 'groupTimeoutMs');
+  });
+
+  it('accepts the bounds 1000 and 120000', () => {
+    for (const value of [1000, 120000]) {
+      expect(() => assertValidSpec(change(wholeLineSpec(), (s) => (s.groupTimeoutMs = value)))).not.toThrow();
+    }
+  });
+
+  it('accepts a groupTimeoutMs smaller than timeoutMs', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      s.timeoutMs = 30000;
+      s.groupTimeoutMs = 2000;
+    });
+    expect(() => assertValidSpec(spec)).not.toThrow();
+  });
+});
+
+describe('1.2-1.4: Socrata endpoint rule', () => {
+  const host = 'https://data.example.org';
+  const good = `${host}/resource/abcd-1234.json`;
+  const socrataWith = (endpoint: string): Obj =>
+    change(wholeLineSpec(), (s) => {
+      s.dialect = 'socrata';
+      s.endpoint = endpoint;
+    });
+  const arcgisWith = (endpoint: string): Obj => change(wholeLineSpec(), (s) => (s.endpoint = endpoint));
+
+  const bad: [string, string][] = [
+    ['upper-case id letter', `${host}/resource/Abcd-1234.json`],
+    ['wrong id length', `${host}/resource/abc-1234.json`],
+    ['missing hyphen', `${host}/resource/abcd1234.json`],
+    ['query string', `${good}?a=1`],
+    ['fragment', `${good}#top`],
+    ['port', 'https://data.example.org:8443/resource/abcd-1234.json'],
+    ['user name', 'https://someone@data.example.org/resource/abcd-1234.json'],
+    ['extra path segment', `${good}/more`],
+    ['http scheme', `http://data.example.org/resource/abcd-1234.json`],
+  ];
+
+  it('accepts a plain Socrata endpoint', () => {
+    expect(() => assertValidSpec(socrataWith(good))).not.toThrow();
+  });
+
+  it.each(bad)('rejects %s for socrata at endpoint', (_name, endpoint) => {
+    expectRejectedAt(socrataWith(endpoint), 'endpoint');
+  });
+
+  it.each(bad)('judges %s for arcgis by the https rule only', (name, endpoint) => {
+    if (name === 'http scheme') {
+      expectRejectedAt(arcgisWith(endpoint), 'endpoint');
+    } else {
+      expect(() => assertValidSpec(arcgisWith(endpoint))).not.toThrow();
+    }
+  });
+});
+
+describe('8.2, 11.2, 11.3, 11.8: zipField, locality.city and dialect', () => {
+  it.each(['', '1abc', 'has space', "x'y", 'a;b', 4, null, true])('rejects zipField %j', (value) => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => (s.zipField = value)), 'zipField');
+  });
+
+  it('names the field and the paths of its first two uses when zipField repeats addressField', () => {
+    const error = expectRejectedAt(change(wholeLineSpec(), (s) => (s.zipField = 'PROPERTYADDRESS')), 'zipField');
+    expect(error.message).toContain('PROPERTYADDRESS');
+    expect(error.message).toContain('addressField');
+  });
+
+  it('accepts a spec with zipField and no locality.city', () => {
+    const spec = change(wholeLineSpec(), (s) => {
+      s.zipField = 'ZIP_CODE';
+      delete (s.locality as Obj).city;
+    });
+    expect(() => assertValidSpec(spec)).not.toThrow();
+  });
+
+  it('rejects a spec with neither zipField nor locality.city', () => {
+    expectRejectedAt(change(wholeLineSpec(), (s) => delete (s.locality as Obj).city), 'locality.city');
+  });
+
+  it('rejects an unknown dialect at dialect', () => {
+    for (const value of ['ckan', 'Socrata', 'ARCGIS']) {
+      expectRejectedAt(change(wholeLineSpec(), (s) => (s.dialect = value)), 'dialect');
+    }
+  });
+});
+
+describe('8.9: the reserved field name n', () => {
+  const dialects: [string, string][] = [
+    ['arcgis', 'https://data.example.org/arcgis/rest/services/x/FeatureServer/0'],
+    ['socrata', 'https://data.example.org/resource/abcd-1234.json'],
+  ];
+  const slots: [string, (s: Obj, name: string) => void][] = [
+    ['addressField', (s, name) => (s.addressField = name)],
+    ['cityField', (s, name) => (s.cityField = name)],
+    ['zipField', (s, name) => (s.zipField = name)],
+    ['wholeLine.field', (s, name) => ((s.wholeLine as Obj).field = name)],
+    ['utilitySide.raiseOnly[0].field', (s, name) => ((s.utilitySide as { raiseOnly: Obj[] }).raiseOnly[0]!.field = name)],
+    ['homeSide.raiseOnly[0].field', (s, name) => ((s.homeSide as { raiseOnly: Obj[] }).raiseOnly[0]!.field = name)],
+  ];
+  const specFor = (dialect: string, endpoint: string, edit: (s: Obj) => void): Obj =>
+    change(wholeLineSpec(), (s) => {
+      s.dialect = dialect;
+      s.endpoint = endpoint;
+      s.cityField = 'CITY';
+      edit(s);
+    });
+
+  for (const [dialect, endpoint] of dialects) {
+    for (const name of ['n', 'N']) {
+      it.each(slots)(`rejects "${name}" in %s for ${dialect}`, (path, put) => {
+        expectRejectedAt(specFor(dialect, endpoint, (s) => put(s, name)), path);
+      });
+    }
+
+    it.each(['nn', 'n1', 'street_n'])(`accepts "%s" in every field slot for ${dialect}`, (name) => {
+      for (const [, put] of slots) {
+        expect(() => assertValidSpec(specFor(dialect, endpoint, (s) => put(s, name)))).not.toThrow();
+      }
+    });
+  }
+});

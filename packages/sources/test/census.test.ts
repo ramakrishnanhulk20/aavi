@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { census, CensusError } from '../src/census.js';
 import { queryCount } from '../src/feed.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 
@@ -79,7 +79,7 @@ describe('census from recorded fixtures', () => {
     const fake = createFakeFetch(() => ({ json: censusReply }));
     const result = await census(detroitSpec, { fetch: fake.fetch });
     const onDisk = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) as { version: string };
-    expect(onDisk.version).toBe('0.4.0');
+    expect(onDisk.version).toBe('0.5.0');
     expect(result.version).toBe(onDisk.version);
   });
 });
@@ -167,5 +167,66 @@ describe('census rejections', () => {
       versionOverride.active = false;
       for (const spy of spies) spy.mockRestore();
     }
+  });
+});
+
+describe('census group counts on Socrata and ArcGIS', () => {
+  const nysSpec = specFor('nys')!;
+  const socrataRows = (count: number) =>
+    Array.from({ length: count }, (_, i) => (i === 0 ? { n: '2' } : { sl_category: 'Value ' + i, n: '1' }));
+
+  async function failure(promise: Promise<unknown>): Promise<unknown> {
+    return promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+  }
+
+  it('accepts a Socrata group count of 1150 and counts a blank group under the empty key', async () => {
+    const fake = createFakeFetch(() => ({ json: socrataRows(1150) }));
+    const result = await census(nysSpec, { fetch: fake.fetch });
+    expect(result.total).toBe(1151);
+    expect(result.counts.unknown).toBe(1151);
+    expect(result.rawCounts['']).toBe(2);
+    expect(Object.keys(result.rawCounts)).toHaveLength(1150);
+  });
+
+  it('gives too-many-groups and no counts for a Socrata group count of 5001', async () => {
+    const fake = createFakeFetch(() => ({ json: socrataRows(5001) }));
+    const error = await failure(census(nysSpec, { fetch: fake.fetch }));
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+  });
+
+  it('accepts exactly a Socrata group count of 5000', async () => {
+    const fake = createFakeFetch(() => ({ json: socrataRows(5000) }));
+    const result = await census(nysSpec, { fetch: fake.fetch });
+    expect(result.total).toBe(5001);
+  });
+
+  it('gives too-many-groups and no counts for an ArcGIS group count of 1001', async () => {
+    const features = Array.from({ length: 1001 }, (_, i) => ({ attributes: { FEDERALCLASSIFICATION: 'Value ' + i, n: 1 } }));
+    const fake = createFakeFetch(() => ({ json: { features } }));
+    const error = await failure(census(detroitSpec, { fetch: fake.fetch }));
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+  });
+
+  it('gives bad-count when a Socrata group n is not a plain whole-number text', async () => {
+    for (const bad of ['', '-1', '1.5', '01', '1e3', ' 5', '9007199254740993', 5, null]) {
+      const rows = [{ sl_category: 'Lead', n: '3' }, { sl_category: 'Non-Lead', n: bad }];
+      const fake = createFakeFetch(() => ({ json: rows }));
+      expect(await kindOf(census(nysSpec, { fetch: fake.fetch }))).toBe('bad-count');
+    }
+    const missing = createFakeFetch(() => ({ json: [{ sl_category: 'Lead' }] }));
+    expect(await kindOf(census(nysSpec, { fetch: missing.fetch }))).toBe('bad-count');
+  });
+
+  it('gives a named error and no counts when the grouped call times out', async () => {
+    const fast = { ...nysSpec, groupTimeoutMs: 1000 };
+    const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+    const error = await failure(census(fast, { fetch: fake.fetch }));
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('transport-limit');
   });
 });

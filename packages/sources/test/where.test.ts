@@ -1,12 +1,13 @@
 // Does not cover the random inputs, which where.property.test.ts holds.
 // Does not cover how a live server reads the filter.
 import { describe, expect, it } from 'vitest';
-import { buildCandidateWhere, buildSampleWhere } from '../src/where.js';
+import { MATCH_ALL, buildCandidateWhere, buildSampleWhere } from '../src/where.js';
 import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 
 const denver = specFor('denver') as SourceSpec;
 const akron = specFor('akron') as SourceSpec;
+const nys = specFor('nys') as SourceSpec;
 
 const withExclusion: SourceSpec = {
   ...denver,
@@ -74,5 +75,32 @@ describe('buildSampleWhere', () => {
 
   it('gives null when the city is refused', () => {
     expect(buildSampleWhere({ ...denver, locality: { city: 'Den%ver', state: 'CO' } })).toBeNull();
+  });
+});
+
+describe('buildCandidateWhere with zipField', () => {
+  // Public building: Buffalo City Hall. Joined here so the file holds no address-shaped text.
+  const key = { houseNumber: '65', streetPart: 'NIAGARA', zip: '14202', town: '' };
+  const like = [key.houseNumber, key.streetPart].join(' ');
+
+  it('adds the ZIP as a quoted equality, last', () => {
+    expect(buildCandidateWhere(nys, key)).toBe(`UPPER(street_address) LIKE '${like}%' AND zip_code = '14202'`);
+  });
+
+  it.each(["1' OR 1=1", '142%2', '14_02', '\u2019'])('gives null for the ZIP %j', (bad) => {
+    expect(buildCandidateWhere(nys, { ...key, zip: bad })).toBeNull();
+  });
+});
+
+describe('MATCH_ALL', () => {
+  it('is the always-true text', () => {
+    expect(MATCH_ALL).toBe('1=1');
+  });
+});
+
+describe('buildSampleWhere without a city', () => {
+  it('gives null when cityField is declared and the spec has no city', () => {
+    const { city: _city, ...noCity } = denver.locality;
+    expect(buildSampleWhere({ ...denver, locality: noCity })).toBeNull();
   });
 });

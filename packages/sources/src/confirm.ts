@@ -25,6 +25,26 @@ export function checkTown(spec: SourceSpec, row: FeedRow, town: string): TownChe
   return asciiUpper(trimmed) === town ? 'same' : 'differs';
 }
 
+export type ZipCheck = 'not-declared' | 'same' | 'differs' | 'unusable';
+
+// Whole trimmed value against the visitor's ZIP, never a substring (C1, C9).
+export function checkZip(spec: SourceSpec, row: FeedRow, zip: string): ZipCheck {
+  if (spec.zipField === undefined) return 'not-declared';
+  const raw = row[spec.zipField];
+  if (typeof raw !== 'string') return 'unusable';
+  const trimmed = trimEdges(raw);
+  if (trimmed === '') return 'unusable';
+  return trimmed === zip ? 'same' : 'differs';
+}
+
+// The recorder builds the same text, so fixtures match what lookup sends.
+export function rowQuery(spec: SourceSpec, address: string, zip: string): string {
+  const parts = [address];
+  if (spec.locality.city !== undefined) parts.push(spec.locality.city);
+  parts.push(`${spec.locality.state} ${zip}`);
+  return parts.join(', ');
+}
+
 // Runs task(0..count-1) with at most `limit` in flight. Workers check stop()
 // before starting each new task, so one failure ends the fan-out early.
 export async function runPool(
@@ -72,8 +92,10 @@ export async function confirmCandidates(
         return;
       }
       const townCheck = checkTown(spec, row, home.town);
-      if (townCheck === 'differs') return;
-      if (townCheck === 'unusable') {
+      const zipCheck = checkZip(spec, row, home.zip);
+      // A proven difference wins over an unusable value: another ZIP is not the home.
+      if (townCheck === 'differs' || zipCheck === 'differs') return;
+      if (townCheck === 'unusable' || zipCheck === 'unusable') {
         unsure[index] = true;
         return;
       }
@@ -82,8 +104,7 @@ export async function confirmCandidates(
         unsure[index] = true;
         return;
       }
-      const input = `${address}, ${spec.locality.city}, ${spec.locality.state} ${home.zip}`;
-      const reply = await geocode(input, deps);
+      const reply = await geocode(rowQuery(spec, address, home.zip), deps);
       if (!reply.ok) {
         failed = true;
         return;

@@ -1,8 +1,8 @@
-// Does not cover the 1,000 group cap, escaping of odd characters, timeouts or the compiled output.
+// Does not cover escaping of odd characters, the ArcGIS timeout or the compiled output.
 // Main runs with the fake transport and fake io. A milder classifier can only be passed to summarizeGroups.
 // The side-only source is a test spec handed out by a replaced specFor, because no bundled city lacks a whole-line class yet.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main, summarizeGroups } from '../scripts/crosscheck.js';
 import { classifyRecord } from '../src/classify.js';
 import { detroitSpec } from '../src/specs.js';
@@ -21,9 +21,15 @@ const SIDE_ONLY: SourceSpec = {
   homeSide: { official: { field: HOME, classMap: NON_LEAD_MAP } },
 };
 
+const force = vi.hoisted(() => ({ milder: false }));
+
 vi.mock('../src/index.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../src/index.js')>();
-  return { ...real, specFor: (key: string) => (key === 'side-only' ? SIDE_ONLY : real.specFor(key)) };
+  const classifyRecord: typeof real.classifyRecord = (row, spec) => {
+    const record = real.classifyRecord(row, spec);
+    return force.milder ? { ...record, overall: 'non-lead' } : record;
+  };
+  return { ...real, classifyRecord, specFor: (key: string) => (key === 'side-only' ? SIDE_ONLY : real.specFor(key)) };
 });
 
 function fakeIo() {
@@ -178,5 +184,84 @@ describe('summarizeGroups', () => {
   it('keeps the exit code rule: non-zero only when the less-severe total is above 0', () => {
     const source = readFileSync(new URL('../scripts/crosscheck.ts', import.meta.url), 'utf8');
     expect(source).toContain('return summary.less > 0 ? 1 : 0;');
+  });
+});
+
+describe('crosscheck group cap and timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    force.milder = false;
+  });
+
+  const arcgisGroups = (count: number) => ({
+    json: {
+      features: Array.from({ length: count }, (_, i) => ({
+        attributes: { [WHOLE]: `w${i}`, [UTILITY]: 'COP', [HOME]: 'COP', n: 1 },
+      })),
+    },
+  });
+  const socrataGroups = (count: number) => ({
+    json: Array.from({ length: count }, (_, i) => ({
+      sl_category: `w${i}`,
+      current_public_side_sl: 'Copper',
+      customer_sl_material: 'Copper',
+      n: '1',
+    })),
+  });
+
+  async function run(argv: string[], scripted: Scripted) {
+    const fake = createFakeFetch(() => scripted);
+    const { io, out, err } = fakeIo();
+    const code = await main(argv, io, { fetch: fake.fetch });
+    return { code, out, err };
+  }
+
+  it('prints error: too-many-groups and no totals for an ArcGIS group count of 1,001', async () => {
+    const r = await run([], arcgisGroups(1001));
+    expect(r.err).toEqual(['error: too-many-groups']);
+    expect(r.out).toEqual([]);
+    expect(r.code).toBe(1);
+  });
+
+  it('accepts an ArcGIS group count of 1,000', async () => {
+    const r = await run([], arcgisGroups(1000));
+    expect(r.err).toEqual([]);
+    expect(r.out).toContain('rows total 1000');
+  });
+
+  it('prints error: too-many-groups and no totals for a Socrata group count of 5,001', async () => {
+    const r = await run(['nys'], socrataGroups(5001));
+    expect(r.err).toEqual(['error: too-many-groups']);
+    expect(r.out).toEqual([]);
+    expect(r.code).toBe(1);
+  });
+
+  it('prints totals for a Socrata group count of 1,150', async () => {
+    const r = await run(['nys'], socrataGroups(1150));
+    expect(r.err).toEqual([]);
+    expect(r.out).toContain('rows total 1150');
+    expect(r.out.filter((l) => l.startsWith('group\t'))).toHaveLength(1150);
+    expect(r.out).toContain('rows less-severe 0');
+    expect(r.code).toBe(0);
+  });
+
+  it('prints a named error and no totals when the grouped Socrata request times out', async () => {
+    vi.useFakeTimers();
+    const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+    const { io, out, err } = fakeIo();
+    const pending = main(['nys'], io, { fetch: fake.fetch });
+    await vi.advanceTimersByTimeAsync(120_001);
+    const code = await pending;
+
+    expect(err).toEqual(['error: transport-limit']);
+    expect(out).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it('exits 1 after printing the totals when rows less severe is above 0', async () => {
+    force.milder = true;
+    const r = await run([], reply(['Lead', 'COP', 'COP', 5]));
+    expect(r.out).toContain('rows less-severe 5');
+    expect(r.code).toBe(1);
   });
 });

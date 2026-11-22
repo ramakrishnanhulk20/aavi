@@ -1,4 +1,5 @@
 import { randomInt as cryptoRandomInt } from 'node:crypto';
+import { trimEdges } from './address.js';
 import { queryAddressAt, queryCount } from './feed.js';
 import { lookup } from './lookup.js';
 import type { Deps, SourceSpec } from './types.js';
@@ -31,6 +32,7 @@ export interface SampleSummary {
   selected: number;
   counts: Record<SampleState, number>;
   medianMs: number;
+  unresolved: number;
 }
 
 // Anything but a plain decimal from 1 to 100 is refused, so "+5", "5.0", " 5" and "05" never pass.
@@ -61,11 +63,29 @@ function median(values: number[]): number {
 }
 
 // The parameters are numbers only, so an address cannot reach the output through this function.
-export function formatSummary(selected: number, counts: Record<SampleState, number>, medianMs: number): string {
+export function formatSummary(
+  selected: number,
+  counts: Record<SampleState, number>,
+  medianMs: number,
+  unresolved = 0,
+): string {
   const lines = [`selected: ${selected}`];
   for (const state of SAMPLE_STATES) lines.push(`${state}: ${counts[state]}`);
+  if (unresolved > 0) lines.push(`unresolved: ${unresolved}`);
   lines.push(`median ms per lookup: ${Math.round(medianMs)}`);
   return lines.join('\n');
+}
+
+// A row with no usable ZIP, or a city-less spec with no city, gives null: no text is typed and no lookup is made.
+export function sampleInput(spec: SourceSpec, row: { address: string | null; zip: string | null }): string | null {
+  if (spec.zipField !== undefined) {
+    if (typeof row.zip !== 'string') return null;
+    const zip = trimEdges(row.zip);
+    if (zip === '') return null;
+    return `${row.address ?? ''}, ${spec.locality.state} ${zip}`;
+  }
+  if (spec.locality.city === undefined) return null;
+  return `${row.address ?? ''}, ${spec.locality.city}, ${spec.locality.state}`;
 }
 
 function emptyCounts(): Record<SampleState, number> {
@@ -94,6 +114,7 @@ export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}
   const counts = emptyCounts();
   const elapsed: number[] = [];
   let selected = 0;
+  let unresolved = 0;
 
   // One row at a time keeps the load on the city's server small. The address stays in a
   // local variable of this iteration and is never stored, printed or put in an error (C40).
@@ -103,8 +124,16 @@ export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}
     if (row.kind === 'error') throw new SampleError('feed-error');
     // The layer shrank after the count call, so this index no longer exists.
     if (row.kind === 'none') continue;
+    if (row.kind === 'unresolved') {
+      unresolved += 1;
+      continue;
+    }
 
-    const input = `${row.address ?? ''}, ${spec.locality.city}, ${spec.locality.state}`;
+    const input = sampleInput(spec, { address: row.address, zip: row.zip });
+    if (input === null) {
+      unresolved += 1;
+      continue;
+    }
     const started = performance.now();
     const result = await lookup(spec, input, deps);
     elapsed.push(performance.now() - started);
@@ -112,5 +141,5 @@ export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}
     selected += 1;
   }
 
-  return { selected, counts, medianMs: median(elapsed) };
+  return { selected, counts, medianMs: median(elapsed), unresolved };
 }

@@ -1,4 +1,4 @@
-﻿// Does not cover addresses written outside this repository, or text that is not a house number followed by street words.
+// Does not cover addresses written outside this repository, or text that is not a house number followed by street words.
 // The scan also misses a lowercase address with no street-type word outside Markdown, such as "12 elm".
 // Requirement 14.3, 14.5, 14.6, 14.8.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -28,13 +28,21 @@ interface Building {
 // are the top-level fixture files.
 const BUILDINGS: Building[] = [
   { key: 'detroit', number: '2', words: 'woodward' },
+  { key: 'detroit', number: '2', words: 'woodward ave' },
+  { key: 'detroit', number: '2', words: 'woodward avenue' },
   { key: 'detroit', number: '260', words: 'broadway' },
-  { key: 'denver', number: '10', words: 'w 14th' },
-  { key: 'philadelphia', number: '1400', words: 'john f kennedy' },
-  { key: 'dallas', number: '1500', words: 'marilla' },
-  { key: 'stlouis', number: '1200', words: 'market' },
+  { key: 'denver', number: '10', words: 'w 14th ave' },
+  { key: 'denver', number: '10', words: 'w 14th ave pkwy' },
+  { key: 'denver', number: '10', words: 'w 14th avenue pkwy' },
+  { key: 'philadelphia', number: '1400', words: 'john f kennedy bl' },
+  { key: 'philadelphia', number: '1400', words: 'john f kennedy blv' },
+  { key: 'philadelphia', number: '1400', words: 'john f kennedy blvd' },
+  { key: 'dallas', number: '1500', words: 'marilla st' },
+  { key: 'stlouis', number: '1200', words: 'market st' },
   { key: 'dc', number: '2000', words: '14th st nw' },
-  { key: 'akron', number: '166', words: 's high' },
+  { key: 'akron', number: '166', words: 's high st' },
+  { key: 'nys', number: '65', words: 'niagara sq' },
+  { key: 'nys', number: '65', words: 'niagara square' },
 ];
 
 // The Census geocoder's own two matches for the public "260 Broadway, New York" query. They are
@@ -107,8 +115,19 @@ function listFiles(dir: string): string[] {
   return found;
 }
 
+// Only the closing words of the listed forms. "falls" and the like are left out on purpose.
+const FORM_ENDINGS = new Set([
+  'st', 'street', 'ave', 'avenue', 'sq', 'square', 'blvd', 'bl', 'blv', 'pkwy', 'nw', 'ne', 'sw', 'se',
+]);
+
+// Test prose may carry a building's address followed by more words, such as "2 Woodward Ave gives an
+// answer". That is allowed only when the form ends in a street type or quadrant, and only on a word
+// boundary. A form such as "woodward" or "broadway" has no such ending, so it stays equality-only.
 function isBuilding(shape: Shape, building: Building): boolean {
-  return shape.number === building.number && (shape.words === building.words || shape.words.startsWith(`${building.words} `));
+  if (shape.number !== building.number) return false;
+  if (shape.words === building.words) return true;
+  const last = building.words.slice(building.words.lastIndexOf(' ') + 1);
+  return FORM_ENDINGS.has(last) && shape.words.startsWith(`${building.words} `);
 }
 
 // Which buildings a file may hold. A city folder holds its own. Top-level fixture files hold
@@ -233,12 +252,54 @@ describe('planted addresses', () => {
   // Every address is joined from parts here so this file holds no full address literal.
   const make = (...parts: string[]): string => `// ${parts.join(' ')}\n`;
   const building = (key: string): Building => BUILDINGS.find((b) => b.key === key) as Building;
-  const own = (b: Building): string => make(b.number, b.words, 'st');
+  const own = (b: Building): string => make(b.number, ...b.words.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)));
 
   it('fails on a house on Denver\'s street in a denver fixture', () => {
     inTemp((temp, plant) => {
       const planted = plant('test/fixtures/denver/feed.json', make('10', 'W', 'Colfax', 'Ave'));
       expect(scan(temp, [temp]).map((v) => v.file)).toEqual([planted]);
+    });
+  });
+
+  it('fails on a longer street name that starts with the nys building\'s words', () => {
+    inTemp((temp, plant) => {
+      const planted = plant('test/fixtures/nys/feed.json', make('65', 'Niagara', 'Falls', 'Blvd'));
+      expect(scan(temp, [temp]).map((v) => v.file)).toEqual([planted]);
+    });
+  });
+
+  it('fails on another street type in the denver folder', () => {
+    inTemp((temp, plant) => {
+      const planted = plant('test/fixtures/denver/feed.json', make('10', 'W', '14th', 'St'));
+      expect(scan(temp, [temp]).map((v) => v.file)).toEqual([planted]);
+    });
+  });
+
+  it('fails on another street type in the dallas folder', () => {
+    inTemp((temp, plant) => {
+      const planted = plant('test/fixtures/dallas/feed.json', make('1500', 'Marilla', 'Ave'));
+      expect(scan(temp, [temp]).map((v) => v.file)).toEqual([planted]);
+    });
+  });
+
+  it('fails on another street type in a top-level fixture file', () => {
+    inTemp((temp, plant) => {
+      const planted = plant('test/fixtures/feed.json', make('2', 'Woodward', 'Pl'));
+      expect(scan(temp, [temp]).map((v) => v.file)).toEqual([planted]);
+    });
+  });
+
+  it('allows a building followed by prose in a test source, but only at a word boundary', () => {
+    inTemp((temp, plant) => {
+      const ok = plant('test/a.test.ts', make('2', 'Woodward', 'Ave', 'gives', 'an', 'answer'));
+      const sq = plant('test/b.test.ts', make('65', 'Niagara', 'Sq', 'gives', 'an', 'answer'));
+      const bare = plant('test/c.test.ts', make('2', 'Woodward', 'gives', 'an', 'answer'));
+      const joined = plant('test/d.test.ts', make('65', 'Niagara', 'Sqx', 'gives', 'an', 'answer'));
+      const files = scan(temp, [temp]).map((v) => v.file);
+      expect(files).not.toContain(ok);
+      expect(files).not.toContain(sq);
+      expect(files).toContain(bare);
+      expect(files).toContain(joined);
     });
   });
 
@@ -314,7 +375,7 @@ describe('planted addresses', () => {
       mkdirSync(spec, { recursive: true });
       for (const [index, b] of BUILDINGS.entries()) {
         plant(`packages/sources/test/t${index}.test.ts`, own(b));
-        writeFileSync(join(spec, `d${index}.md`), `${b.number} ${b.words} st\n`);
+        writeFileSync(join(spec, `d${index}.md`), `${b.number} ${b.words}\n`);
       }
       expect(scan(root, [root, join(temp, '.kiro', 'specs')])).toEqual([]);
     });

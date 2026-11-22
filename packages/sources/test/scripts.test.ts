@@ -10,6 +10,7 @@ import { main as sampleMain } from '../scripts/sample.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, specFor, specs } from '../src/specs.js';
 import { resolveSource } from '../scripts/resolveSource.js';
+import { depsFromEnv } from '../scripts/appToken.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 
@@ -296,6 +297,84 @@ describe('source key argument', () => {
         expect(fake.calls()).toBe(0);
       }
     }
+  });
+});
+
+describe('nys key and the app token', () => {
+  const failAll: Route = () => ({ fault: 'server-error' });
+  const nys = specFor('nys')!;
+  const token = 'planted-token-0123456789abcdef';
+
+  it('depsFromEnv returns the token when set and nothing when unset or empty', () => {
+    expect(depsFromEnv({ SOCRATA_APP_TOKEN: token })).toEqual({ appToken: token });
+    expect(depsFromEnv({})).toEqual({});
+    expect(depsFromEnv({ SOCRATA_APP_TOKEN: '' })).toEqual({});
+    expect(depsFromEnv({ SOCRATA_APP_TOKEN: undefined })).toEqual({});
+  });
+
+  it('census, sample and crosscheck accept nys and query its endpoint', async () => {
+    const cases: Array<[typeof censusMain, string[]]> = [
+      [censusMain, ['nys']],
+      [sampleMain, ['nys', '2']],
+      [crosscheckMain, ['nys']],
+    ];
+    for (const [main, argv] of cases) {
+      const fake = createFakeFetch(failAll);
+      const { io, err } = fakeIo();
+      await main(argv, io, { fetch: fake.fetch });
+      expect(err).not.toContain('error: unknown-source');
+      expect(fake.urls.length).toBeGreaterThan(0);
+      expect(fake.urls[0]!.startsWith(nys.endpoint)).toBe(true);
+    }
+  });
+
+  it('lookup accepts nys and does not put the key in a request', async () => {
+    const fake = createFakeFetch(() => ({ fault: 'transport-error' }));
+    const { io, out, err } = fakeIo();
+    const code = await lookupMain(['nys', woodwardTyped], io, { fetch: fake.fetch });
+
+    expect(code).toBe(0);
+    expect(err).toEqual([]);
+    expect(JSON.parse(out[0]!)).toEqual({ state: 'source-unavailable' });
+    expect(fake.urls.some((u) => u.includes('nys'))).toBe(false);
+  });
+
+  it('a planted token never appears in any output and only goes to the spec host', async () => {
+    const runs: Array<[typeof censusMain, string[]]> = [
+      [lookupMain, ['nys', woodwardTyped]],
+      [censusMain, ['nys']],
+      [sampleMain, ['nys', '2']],
+      [crosscheckMain, ['nys']],
+      [lookupMain, ['bogus', woodwardTyped]],
+    ];
+    for (const [main, argv] of runs) {
+      for (const route of [failAll, () => ({ json: {} }), () => ({ fault: 'transport-error' as const })]) {
+        const fake = createFakeFetch(route);
+        const { io, out, err } = fakeIo();
+        await main(argv, io, { fetch: fake.fetch, ...depsFromEnv({ SOCRATA_APP_TOKEN: token }) });
+
+        const everything = [...out, ...err].join('\n');
+        expect(everything).not.toContain(token);
+        expect(everything).not.toContain(woodwardTyped);
+        fake.urls.forEach((url, i) => {
+          expect(url).not.toContain(token);
+          if (new URL(url).host !== new URL(nys.endpoint).host) {
+            expect(fake.requestHeaders[i]!['x-app-token']).toBeUndefined();
+          }
+        });
+      }
+    }
+  });
+
+  it('an unknown key prints only the fixed word, with no key, address or token', async () => {
+    const fake = createFakeFetch(failAll);
+    const { io, out, err } = fakeIo();
+    const code = await lookupMain(['nope-key', woodwardTyped], io, { fetch: fake.fetch, appToken: token });
+
+    expect(code).toBe(1);
+    expect(out).toEqual([]);
+    expect(err).toEqual(['error: unknown-source']);
+    expect(fake.calls()).toBe(0);
   });
 });
 

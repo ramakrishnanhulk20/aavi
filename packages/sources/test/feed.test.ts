@@ -1,21 +1,26 @@
-// Does not cover the count and sample queries or the where clause. The property file covers
+// Does not cover the where clause. The property file covers
 // outFields for generated specs. Network faults are scripted, not recorded.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_GROUPS,
+  groupCap,
+  queryAddressAt,
   queryCandidates,
+  queryCount,
   queryGroupedCounts,
   queryLayerEditDate,
   queryPartGroups,
+  timeoutFor,
 } from '../src/feed.js';
 import { TIMEOUT_MS } from '../src/net.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import type { Scripted } from './helpers/fakeFetch.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
+import { buildSampleWhere } from '../src/where.js';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -252,5 +257,163 @@ describe('feed.ts network entry point', () => {
     expect(start).toBeGreaterThan(-1);
     const end = source.indexOf('\n}', start);
     expect(source.slice(start, end)).toContain('guardedJson(');
+  });
+});
+
+const nysSpec = specFor('nys') as SourceSpec;
+
+function socrataGroupRows(count: number): Record<string, unknown>[] {
+  return Array.from({ length: count }, (_, i) => ({ sl_category: `class ${i}`, n: '1' }));
+}
+
+describe('groupCap', () => {
+  it('is 1000 for arcgis and 5000 for socrata', () => {
+    expect(groupCap(detroitSpec)).toBe(1000);
+    expect(groupCap(nysSpec)).toBe(5000);
+  });
+});
+
+describe('timeoutFor', () => {
+  const base = { ...detroitSpec, timeoutMs: undefined, groupTimeoutMs: undefined } as SourceSpec;
+  const kinds = ['candidates', 'group', 'count', 'address', 'record-date'] as const;
+
+  it.each(kinds)('uses the shared default for %s when the spec sets nothing', (kind) => {
+    expect(timeoutFor(base, kind)).toBe(TIMEOUT_MS);
+  });
+
+  it.each(kinds)('uses timeoutMs for %s, and groupTimeoutMs only for group', (kind) => {
+    const spec = { ...base, timeoutMs: 20000, groupTimeoutMs: 90000 } as SourceSpec;
+    expect(timeoutFor(spec, kind)).toBe(kind === 'group' ? 90000 : 20000);
+  });
+
+  it('uses timeoutMs for group when groupTimeoutMs is not set', () => {
+    expect(timeoutFor({ ...base, timeoutMs: 20000 } as SourceSpec, 'group')).toBe(20000);
+  });
+
+  it('ignores groupTimeoutMs outside group', () => {
+    expect(timeoutFor({ ...base, groupTimeoutMs: 90000 } as SourceSpec, 'count')).toBe(TIMEOUT_MS);
+  });
+});
+
+describe('queryCount for a Socrata spec', () => {
+  async function countOf(json: unknown) {
+    const fake = createFakeFetch(() => ({ json }));
+    return queryCount(nysSpec, undefined, { fetch: fake.fetch });
+  }
+
+  it.each(['0', '5863097'])('accepts the text count %j', async (text) => {
+    expect(await countOf([{ n: text }])).toEqual({ kind: 'count', count: Number(text) });
+  });
+
+  it.each(['', '-1', '01', '1.0', '1e3', ' 5', '9007199254740993'])('gives bad-count for %j', async (text) => {
+    expect(await countOf([{ n: text }])).toEqual({ kind: 'bad-count' });
+  });
+
+  it('gives bad-count for a JSON number', async () => {
+    expect(await countOf([{ n: 5 }])).toEqual({ kind: 'bad-count' });
+  });
+
+  it.each([
+    ['no n', [{}]],
+    ['two rows', [{ n: '1' }, { n: '2' }]],
+    ['a non-array', { n: '1' }],
+  ])('gives a named failure for a reply with %s', async (_name, json) => {
+    expect(await countOf(json)).toEqual({ kind: 'failed', reason: 'bad-shape' });
+  });
+});
+
+describe('grouped reads for a Socrata spec', () => {
+  it('gives truncated for an ArcGIS group count of 1,001', async () => {
+    const features = Array.from({ length: 1001 }, (_, i) => groupFeature(i));
+    const fake = createFakeFetch(() => ({ json: { features } }));
+    expect(await queryGroupedCounts(detroitSpec, { fetch: fake.fetch })).toEqual({ kind: 'truncated' });
+  });
+
+  it('gives truncated for a Socrata group count of 5,001', async () => {
+    const fake = createFakeFetch(() => ({ json: socrataGroupRows(5001) }));
+    expect(await queryGroupedCounts(nysSpec, { fetch: fake.fetch })).toEqual({ kind: 'truncated' });
+  });
+
+  it('gives groups for a Socrata group count of 1,150', async () => {
+    const fake = createFakeFetch(() => ({ json: socrataGroupRows(1150) }));
+    const outcome = await queryGroupedCounts(nysSpec, { fetch: fake.fetch });
+    expect(outcome.kind).toBe('groups');
+    if (outcome.kind === 'groups') expect(outcome.groups).toHaveLength(1150);
+  });
+
+  it('carries null for a group row with no sl_category', async () => {
+    const fake = createFakeFetch(() => ({ json: [{ n: '7' }] }));
+    expect(await queryGroupedCounts(nysSpec, { fetch: fake.fetch })).toEqual({
+      kind: 'groups',
+      groups: [{ value: null, n: 7 }],
+    });
+  });
+
+  it('sends $limit on every grouped request', async () => {
+    const fake = createFakeFetch(() => ({ json: [] }));
+    await queryGroupedCounts(nysSpec, { fetch: fake.fetch });
+    await queryPartGroups(nysSpec, { fetch: fake.fetch });
+    expect(fake.urls).toHaveLength(2);
+    for (const url of fake.urls) expect(paramsOf(url).get('$limit')).toBe('5001');
+  });
+});
+
+describe('queryAddressAt for nys', () => {
+  it('step one selects only :id, ordered by :id, with the offset and a limit of 1', async () => {
+    const fake = createFakeFetch(() => ({ json: [] }));
+    await queryAddressAt(nysSpec, 42, { fetch: fake.fetch });
+    expect(fake.urls).toHaveLength(1);
+    expect(Object.fromEntries(paramsOf(fake.urls[0]))).toEqual({
+      $select: ':id',
+      $order: ':id',
+      $offset: '42',
+      $limit: '1',
+    });
+  });
+
+  it('step one carries the spec filter when it is not match-all', async () => {
+    const filtered = { ...nysSpec, exclude: { field: 'sl_category', value: 'Lead' } } as SourceSpec;
+    const fake = createFakeFetch(() => ({ json: [] }));
+    await queryAddressAt(filtered, 3, { fetch: fake.fetch });
+    expect(Object.fromEntries(paramsOf(fake.urls[0]))).toEqual({
+      $select: ':id',
+      $where: buildSampleWhere(filtered),
+      $order: ':id',
+      $offset: '3',
+      $limit: '1',
+    });
+  });
+
+  it('step two selects the address and ZIP fields for the quoted id with a limit of 1', async () => {
+    const id = 'row-ab12.cd34_ef56';
+    const fake = createFakeFetch((url) => ({
+      json: url.searchParams.get('$select') === ':id' ? [{ ':id': id }] : [{ street_address: 'x', zip_code: '10001' }],
+    }));
+    const out = await queryAddressAt(nysSpec, 7, { fetch: fake.fetch });
+    expect(out).toEqual({ kind: 'address', address: 'x', zip: '10001' });
+    expect(fake.urls).toHaveLength(2);
+    expect(Object.fromEntries(paramsOf(fake.urls[1]))).toEqual({
+      $select: 'street_address,zip_code',
+      $where: ":id = 'row-ab12.cd34_ef56'",
+      $limit: '1',
+    });
+  });
+
+  it('a refused id makes no second request', async () => {
+    const fake = createFakeFetch(() => ({ json: [{ ':id': "row-ab12.cd34_ef56' --" }] }));
+    expect(await queryAddressAt(nysSpec, 0, { fetch: fake.fetch })).toEqual({ kind: 'unresolved' });
+    expect(fake.urls).toHaveLength(1);
+  });
+
+  it('a step-two reply with no row is unresolved, and a transport fault keeps its name', async () => {
+    const empty = createFakeFetch((url) => ({
+      json: url.searchParams.get('$select') === ':id' ? [{ ':id': 'row-ab12.cd34_ef56' }] : [],
+    }));
+    expect(await queryAddressAt(nysSpec, 0, { fetch: empty.fetch })).toEqual({ kind: 'unresolved' });
+    const down = createFakeFetch((url) =>
+      url.searchParams.get('$select') === ':id' ? { json: [{ ':id': 'row-ab12.cd34_ef56' }] } : { fault: 'transport-error' },
+    );
+    const out = await queryAddressAt(nysSpec, 0, { fetch: down.fetch });
+    expect(out.kind).toBe('failed');
   });
 });

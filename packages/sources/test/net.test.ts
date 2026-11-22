@@ -84,6 +84,76 @@ describe('guardedFetch', () => {
     expect(fake.calls()).toBe(2);
   });
 
+  it('sends the given headers on the request', async () => {
+    const fake = createFakeFetch(() => ({ body: '{}' }));
+    await guardedFetch(URL_A, { fetch: fake.fetch }, TIMEOUT_MS, { 'x-app-token': 'tok-1' });
+    expect(fake.requestHeaders[0]?.['x-app-token']).toBe('tok-1');
+    expect(fake.requestHeaders[0]?.accept).toBe('application/json');
+  });
+
+  it('does not let a caller replace accept', async () => {
+    const fake = createFakeFetch(() => ({ body: '{}' }));
+    await guardedFetch(URL_A, { fetch: fake.fetch }, TIMEOUT_MS, { accept: 'text/html', Accept: 'text/xml' });
+    expect(fake.requestHeaders[0]?.accept).toBe('application/json');
+  });
+
+  it('sends the same headers on each hop of a same-host redirect', async () => {
+    const fake = createFakeFetch((url) =>
+      url.pathname === '/old' ? { redirectTo: '/new' } : { body: '{}' },
+    );
+    const result = await guardedFetch('https://data.example.test/old', { fetch: fake.fetch }, TIMEOUT_MS, {
+      'x-app-token': 'tok-2',
+    });
+    expect(result.ok).toBe(true);
+    expect(fake.requestHeaders).toHaveLength(2);
+    for (const sent of fake.requestHeaders) {
+      expect(sent['x-app-token']).toBe('tok-2');
+      expect(sent.accept).toBe('application/json');
+    }
+  });
+
+  it('makes no second request on a cross-host redirect when headers are set', async () => {
+    const fake = createFakeFetch(() => ({ redirectTo: 'https://other.example.test/x' }));
+    const result = await guardedFetch(URL_A, { fetch: fake.fetch }, TIMEOUT_MS, { 'x-app-token': 'tok-3' });
+    expect(result).toEqual({ ok: false, reason: 'redirect-host' });
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('keeps the size cap and certificate checks when headers are set', async () => {
+    const headers = { 'x-app-token': 'tok-4' };
+    const big = createFakeFetch(() => ({ body: bodyOfSize(MAX_BODY_BYTES + 1) }));
+    expect(await guardedFetch(URL_A, { fetch: big.fetch }, TIMEOUT_MS, headers)).toEqual({
+      ok: false,
+      reason: 'too-large',
+    });
+    const cert = createFakeFetch(() => ({ fault: 'certificate-error' }));
+    expect(await guardedFetch(URL_A, { fetch: cert.fetch }, TIMEOUT_MS, headers)).toEqual({
+      ok: false,
+      reason: 'tls',
+    });
+  });
+
+  it('keeps the timeout when headers are set', async () => {
+    vi.useFakeTimers();
+    const fake = createFakeFetch(() => ({ fault: 'stalled-body', body: '{"a":' }));
+    const pending = guardedFetch(URL_A, { fetch: fake.fetch }, 1_000, { 'x-app-token': 'tok-5' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await pending).toEqual({ ok: false, reason: 'timeout' });
+  });
+
+  it('names only the reason when a request that carried a header fails', async () => {
+    const token = 'secret-token-value';
+    for (const fault of ['transport-error', 'certificate-error', 'server-error'] as const) {
+      const fake = createFakeFetch(() => ({ fault }));
+      const result = await guardedFetch(URL_A, { fetch: fake.fetch }, TIMEOUT_MS, { 'x-app-token': token });
+      expect(result.ok).toBe(false);
+      expect(Object.keys(result).sort()).toEqual(['ok', 'reason']);
+      const text = JSON.stringify(result);
+      expect(text).not.toContain(token);
+      expect(text).not.toContain('data.example.test');
+    }
+  });
+
   it('refuses a redirect to another host without requesting it', async () => {
     const fake = createFakeFetch(() => ({ redirectTo: 'https://other.example.test/x' }));
     const result = await guardedFetch(URL_A, { fetch: fake.fetch });

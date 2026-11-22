@@ -32,7 +32,21 @@ const REQUIRED_FIELDS = [
   'addressPattern',
   'asOf',
 ] as const;
-const OPTIONAL_FIELDS = ['exclude', 'wholeLine', 'utilitySide', 'homeSide', 'cityField', 'timeoutMs'] as const;
+const OPTIONAL_FIELDS = [
+  'exclude',
+  'wholeLine',
+  'utilitySide',
+  'homeSide',
+  'cityField',
+  'zipField',
+  'timeoutMs',
+  'groupTimeoutMs',
+] as const;
+// The grouped count column is named n in both dialects, so no declared field may use that name.
+const RESERVED_NAMES: readonly string[] = ['n', 'N'];
+const GROUP_TIMEOUT_MIN_MS = 1000;
+const GROUP_TIMEOUT_MAX_MS = 120000;
+const SOCRATA_PATH = /^\/resource\/[a-z0-9]{4}-[a-z0-9]{4}\.json$/;
 // Slow city servers need more than the default, but an unbounded wait would break C21.
 const TIMEOUT_MIN_MS = 1000;
 const TIMEOUT_MAX_MS = 30000;
@@ -58,6 +72,28 @@ function checkIdentifier(value: unknown, label: string): void {
   }
   if (!IDENTIFIER.test(value)) {
     throw new SpecError(label, 'must be a plain field name (letters, digits, underscore)');
+  }
+  if (RESERVED_NAMES.includes(value)) throw new SpecError(label, 'must not be the reserved name n');
+}
+
+// Exact text only. Comparing with the rebuilt text refuses what URL would quietly
+// normalize: upper-case host, explicit port, empty query or fragment, dot segments.
+// The pieces are joined from URL parts so no scheme literal appears in src/.
+function checkSocrataEndpoint(value: string): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new SpecError('endpoint', 'must be an absolute URL');
+  }
+  if (url.username !== '' || url.password !== '' || url.port !== '' || url.search !== '' || url.hash !== '') {
+    throw new SpecError('endpoint', 'must not carry credentials, a port, a query or a fragment');
+  }
+  if (!SOCRATA_PATH.test(url.pathname)) {
+    throw new SpecError('endpoint', 'must be a resource path of the form /resource/xxxx-xxxx.json');
+  }
+  if (value !== `${url.protocol}//${url.host}${url.pathname}`) {
+    throw new SpecError('endpoint', 'must be written in its plain form');
   }
 }
 
@@ -128,6 +164,7 @@ function checkDuplicateFields(spec: SourceSpec): void {
   if (spec.exclude) note(spec.exclude.field, 'exclude.field');
   if (spec.asOf.kind === 'row-field') note(spec.asOf.field, 'asOf.field');
   if (spec.cityField !== undefined) note(spec.cityField, 'cityField');
+  if (spec.zipField !== undefined) note(spec.zipField, 'zipField');
   for (const declared of declaredParts(spec)) note(declared.part.field, `${declared.path}.field`);
 }
 
@@ -149,15 +186,20 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
   for (const field of ['key', 'name', 'publisherPage', 'dialect', 'endpoint', 'addressField']) {
     checkText(spec, field);
   }
-  if (spec.dialect !== 'arcgis') throw new SpecError('dialect', 'must be arcgis, the only implemented dialect');
+  if (spec.dialect !== 'arcgis' && spec.dialect !== 'socrata') {
+    throw new SpecError('dialect', 'must be arcgis or socrata');
+  }
   checkHttps('endpoint', spec.endpoint as string);
+  if (spec.dialect === 'socrata') checkSocrataEndpoint(spec.endpoint as string);
   checkHttps('publisherPage', spec.publisherPage as string);
   checkIdentifier(spec.addressField, 'addressField');
 
   const locality = spec.locality;
   if (!isPlainObject(locality)) throw new SpecError('locality', 'must be an object');
   checkOnlyKeys(locality, 'locality', ['city', 'state']);
-  checkText(locality, 'city', 'locality.city');
+  if (Object.hasOwn(locality, 'city') || !Object.hasOwn(spec, 'zipField')) {
+    checkText(locality, 'city', 'locality.city');
+  }
   checkText(locality, 'state', 'locality.state');
 
   if (spec.addressPattern !== 'prefix' && spec.addressPattern !== 'spaced') {
@@ -177,6 +219,21 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
   }
 
   if (Object.hasOwn(spec, 'cityField')) checkIdentifier(spec.cityField, 'cityField');
+  if (Object.hasOwn(spec, 'zipField')) checkIdentifier(spec.zipField, 'zipField');
+  if (Object.hasOwn(spec, 'groupTimeoutMs')) {
+    const group = spec.groupTimeoutMs;
+    if (
+      typeof group !== 'number' ||
+      !Number.isInteger(group) ||
+      group < GROUP_TIMEOUT_MIN_MS ||
+      group > GROUP_TIMEOUT_MAX_MS
+    ) {
+      throw new SpecError(
+        'groupTimeoutMs',
+        `must be a whole number from ${GROUP_TIMEOUT_MIN_MS} to ${GROUP_TIMEOUT_MAX_MS}`,
+      );
+    }
+  }
   if (Object.hasOwn(spec, 'timeoutMs')) {
     const timeout = spec.timeoutMs;
     if (

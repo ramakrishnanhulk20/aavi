@@ -4,8 +4,10 @@ import type { AsOf, Deps, SourceSpec } from './types.js';
 export const DATE_MIN = 946684800000;
 export const DATE_MAX = 4102444800000;
 
+type AsOfBasis = 'record date' | 'layer last edited' | 'dataset last updated';
+
 // Only a record's own day text is accepted. A layer edit date is always a number.
-function dayTextAsOf(text: string, basis: 'record date' | 'layer last edited'): AsOf {
+function dayTextAsOf(text: string, basis: AsOfBasis): AsOf {
   if (basis !== 'record date' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return 'date unavailable';
   const ms = Date.UTC(Number(text.slice(0, 4)), Number(text.slice(5, 7)) - 1, Number(text.slice(8, 10)));
   if (!Number.isFinite(ms) || ms < DATE_MIN || ms > DATE_MAX) return 'date unavailable';
@@ -15,7 +17,7 @@ function dayTextAsOf(text: string, basis: 'record date' | 'layer last edited'): 
 
 // This is the only file that makes a Date. It never reads the clock or deps.now,
 // because a record's date must never be our own fetch time (C5).
-export function asOfFromValue(value: unknown, basis: 'record date' | 'layer last edited'): AsOf {
+export function asOfFromValue(value: unknown, basis: AsOfBasis): AsOf {
   try {
     if (typeof value === 'string') return dayTextAsOf(value, basis);
     if (typeof value !== 'number' || !Number.isInteger(value)) return 'date unavailable';
@@ -30,7 +32,12 @@ export async function layerEditAsOf(spec: SourceSpec, deps: Deps): Promise<AsOf>
   try {
     const outcome = await queryLayerEditDate(spec, deps);
     if (outcome.kind !== 'value') return 'date unavailable';
-    return asOfFromValue(outcome.value, 'layer last edited');
+    if (spec.dialect !== 'socrata') return asOfFromValue(outcome.value, 'layer last edited');
+    // Socrata rowsUpdatedAt is epoch seconds. Milliseconds fall outside the range and are refused.
+    const seconds = outcome.value;
+    if (typeof seconds !== 'number' || !Number.isInteger(seconds)) return 'date unavailable';
+    if (seconds < DATE_MIN / 1000 || seconds > DATE_MAX / 1000) return 'date unavailable';
+    return asOfFromValue(seconds * 1000, 'dataset last updated');
   } catch {
     return 'date unavailable';
   }

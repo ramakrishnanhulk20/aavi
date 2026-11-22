@@ -78,6 +78,19 @@ function hashTree(dir: URL): Record<string, string> {
   return out;
 }
 
+// Every file under the fixtures folder, keyed by its path below it.
+function hashAll(dir: URL, prefix = ''): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      Object.assign(out, hashAll(new URL(`${entry.name}/`, dir), `${prefix}${entry.name}/`));
+    } else if (entry.isFile()) {
+      out[`${prefix}${entry.name}`] = createHash('sha256').update(readFileSync(new URL(entry.name, dir))).digest('hex');
+    }
+  }
+  return out;
+}
+
 const CORE = ['geocode.json', 'feed-candidates.json', 'geocode-candidate-1.json', 'feed-census.json', 'feed-count.json'];
 
 let tmp: string;
@@ -127,6 +140,80 @@ describe('recordFixtures', () => {
     await main(['detroit'], out, { fetch: fake.fetch });
 
     expect(hashTree(FIXTURES)).toEqual(before);
+  });
+
+  it('records nys: every file, the reduced view (id, name, rowsUpdatedAt) as layer.json, and the row text sent to the Geocoder', async () => {
+    const spec = resolveSource('nys');
+    if (spec === 'unknown-source') throw new Error('test setup: unknown key');
+    const dataset = new URL(spec.endpoint).pathname;
+    const viewPath = '/api/views/j63k-4n92.json';
+    const reduced = { id: 'j63k-4n92', name: 'Lead Service Line Inventory', rowsUpdatedAt: 1_700_000_000 };
+    const view = {
+      ...reduced,
+      columns: [{ fieldName: 'street_address', cachedContents: { top: [{ item: 'column sample text' }] } }],
+    };
+    const rows = [
+      { street_address: '65 Niagara Sq', zip_code: '14202' },
+      { street_address: '65 Niagara Square', zip_code: '14202' },
+      { street_address: '65 Niagara Sq', zip_code: '14203' },
+    ];
+    const geoBody = {
+      result: {
+        addressMatches: [
+          {
+            matchedAddress: '65 NIAGARA SQ, BUFFALO, NY, 14202',
+            addressComponents: { zip: '14202', streetName: 'NIAGARA', preType: '', city: 'BUFFALO', preDirection: '', preQualifier: '' },
+          },
+        ],
+      },
+    };
+    const fake = createFakeFetch((url): Scripted | undefined => {
+      if (url.hostname === 'geocoding.geo.census.gov') return { json: geoBody };
+      if (url.pathname === viewPath) return { json: view };
+      if (url.pathname !== dataset) return undefined;
+      const q = url.searchParams;
+      if (q.has('$group')) return { json: [{ sl_category: 'Non-Lead', n: '3' }] };
+      if (q.has('$where')) return { json: rows };
+      return { json: [{ n: '3' }] };
+    });
+
+    const before = hashAll(FIXTURES);
+    const outDir = join(tmp, 'nys');
+    const result = await recordFixtures('nys', fake.fetch, outDir, () => NOW);
+
+    const expected = [
+      'geocode.json',
+      'feed-candidates.json',
+      'geocode-candidate-1.json',
+      'geocode-candidate-2.json',
+      'feed-census.json',
+      'feed-count.json',
+      'layer.json',
+      'manifest.json',
+    ];
+    expect(result).toEqual({ ok: true, files: expected });
+    expect(readdirSync(outDir).sort()).toEqual([...expected].sort());
+    expect(JSON.parse(readFileSync(join(outDir, 'layer.json'), 'utf8'))).toEqual(reduced);
+    expect(readFileSync(join(outDir, 'layer.json'), 'utf8')).not.toContain('column sample text');
+    expect(JSON.parse(readFileSync(join(outDir, 'feed-candidates.json'), 'utf8'))).toEqual(rows);
+    expect(JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))).toEqual({
+      key: 'nys',
+      source: spec.name,
+      recorded: '2026-03-04',
+      files: expected.filter((name) => name !== 'manifest.json'),
+    });
+
+    const sent = fake.urls
+      .map((raw) => new URL(raw))
+      .filter((url) => url.hostname === 'geocoding.geo.census.gov')
+      .map((url) => url.searchParams.get('address'));
+    expect(sent).toEqual([
+      '65 Niagara Sq, Buffalo, NY 14202',
+      '65 Niagara Sq, NY 14202',
+      '65 Niagara Square, NY 14202',
+    ]);
+
+    expect(hashAll(FIXTURES)).toEqual(before);
   });
 
   it.each(['detroit', '', 'constructor', '__proto__', 'Denver', 'nowhere'])(

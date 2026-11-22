@@ -3,8 +3,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { formatSummary, parseCount, runSample, SAMPLE_STATES } from '../src/sample.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor } from '../src/specs.js';
+import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
+import { rowIdFor, twoStepReply } from './helpers/rowIds.js';
 
 const spec = detroitSpec;
 
@@ -142,7 +144,108 @@ describe('sample with a town', () => {
   });
 });
 
+describe('sample of a Socrata spec with a ZIP column', () => {
+  const nys = specFor('nys') as SourceSpec;
+  type NysRow = { street_address?: string; zip_code?: string | null };
+
+  // Feed route over fixed rows. The count is text, as Socrata sends it.
+  function nysRoute(rows: NysRow[], onGeocode?: (asked: string) => void): Route {
+    return (url) => {
+      if (url.href.startsWith(nys.endpoint)) {
+        const p = url.searchParams;
+        if (p.get('$select') === 'count(*) as n') return { json: [{ n: String(rows.length) }] };
+        return twoStepReply(url, rows);
+      }
+      onGeocode?.(url.searchParams.get('address') ?? '');
+      return { json: { result: { addressMatches: [] } } };
+    };
+  }
+
+  it('reads each row in two steps: the id by position, then the address fields by id', async () => {
+    const [a, b] = makeAddresses(2);
+    const fake = createFakeFetch(nysRoute([{ street_address: a, zip_code: '10001' }, { street_address: b, zip_code: '10002' }]));
+    await runSample(nys, 2, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    const rowUrls = fake.urls.map((u) => new URL(u)).filter(
+      (u) => u.href.startsWith(nys.endpoint) && u.searchParams.get('$select') !== 'count(*) as n',
+    );
+    expect(rowUrls).toHaveLength(4);
+    const stepOne = rowUrls.filter((u) => u.searchParams.get('$select') === ':id');
+    const stepTwo = rowUrls.filter((u) => u.searchParams.get('$select') !== ':id');
+    expect(stepOne).toHaveLength(2);
+    expect(stepTwo).toHaveLength(2);
+    for (const u of stepOne) {
+      expect([...u.searchParams.keys()].sort()).toEqual(['$limit', '$offset', '$order', '$select']);
+      expect(u.searchParams.get('$order')).toBe(':id');
+      expect(u.searchParams.get('$limit')).toBe('1');
+    }
+    expect(stepOne.map((u) => u.searchParams.get('$offset')).sort()).toEqual(['0', '1']);
+    for (const u of stepTwo) {
+      expect([...u.searchParams.keys()].sort()).toEqual(['$limit', '$select', '$where']);
+      expect(u.searchParams.get('$select')).toBe('street_address,zip_code');
+      expect(u.searchParams.get('$limit')).toBe('1');
+    }
+    expect(stepTwo.map((u) => u.searchParams.get('$where')).sort()).toEqual(
+      [0, 1].map((i) => `:id = '${rowIdFor(i)}'`),
+    );
+  });
+  it('counts a refused row id as unresolved and makes no second request or lookup for it', async () => {
+    const asked: string[] = [];
+    const fake = createFakeFetch((url) => {
+      const p = url.searchParams;
+      if (url.href.startsWith(nys.endpoint) && p.get('$select') === ':id') {
+        return { json: [{ ':id': "row-ab12.cd34_ef56' OR 1=1" }] };
+      }
+      return nysRoute([{ street_address: makeAddresses(1)[0], zip_code: '10001' }], (x) => asked.push(x))(url, 0);
+    });
+    const summary = await runSample(nys, 1, { fetch: fake.fetch, randomInt: () => 0 });
+    expect(summary.unresolved).toBe(1);
+    expect(summary.selected).toBe(0);
+    expect(asked).toEqual([]);
+    const selects = fake.urls.map((u) => new URL(u).searchParams.get('$select'));
+    expect(selects.sort()).toEqual([':id', 'count(*) as n']);
+  });  it('types "<address>, NY <ZIP>" into the lookup', async () => {
+    const addresses = makeAddresses(3);
+    const rows = addresses.map((street_address, i) => ({ street_address, zip_code: String(10001 + i) }));
+    const asked: string[] = [];
+    const fake = createFakeFetch(nysRoute(rows, (a) => asked.push(a)));
+    const summary = await runSample(nys, 3, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    expect(summary.selected).toBe(3);
+    expect(summary.unresolved).toBe(0);
+    expect(asked.sort()).toEqual(rows.map((r) => `${r.street_address}, NY ${r.zip_code}`).sort());
+  });
+
+  it('counts a row with a blank ZIP as unresolved and makes no lookup for it', async () => {
+    const [a, b, c, d] = makeAddresses(4);
+    const rows: NysRow[] = [
+      { street_address: a, zip_code: '10001' },
+      { street_address: b, zip_code: '   ' },
+      { street_address: c, zip_code: '' },
+      { street_address: d },
+    ];
+    const asked: string[] = [];
+    const fake = createFakeFetch(nysRoute(rows, (x) => asked.push(x)));
+    const summary = await runSample(nys, 4, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    expect(asked).toEqual([`${a}, NY 10001`]);
+    expect(summary.unresolved).toBe(3);
+    expect(summary.selected).toBe(1);
+    expect(Object.values(summary.counts).reduce((x, y) => x + y, 0)).toBe(1);
+  });
+});
+
 describe('sample summary table', () => {
+  it('prints unresolved only above 0', () => {
+    const counts = Object.fromEntries(SAMPLE_STATES.map((s) => [s, 0])) as Record<(typeof SAMPLE_STATES)[number], number>;
+    expect(formatSummary(5, counts, 3)).not.toContain('unresolved');
+    expect(formatSummary(5, counts, 3, 0)).not.toContain('unresolved');
+    const lines = formatSummary(5, counts, 3, 2).split('\n');
+    expect(lines).toHaveLength(9);
+    expect(lines[7]).toBe('unresolved: 2');
+    expect(lines[8]).toBe('median ms per lookup: 3');
+  });
+
   it('has six state rows and a median rounded to a whole millisecond', async () => {
     const counts = Object.fromEntries(SAMPLE_STATES.map((s, i) => [s, i])) as Record<(typeof SAMPLE_STATES)[number], number>;
     const text = formatSummary(15, counts, 1.4);

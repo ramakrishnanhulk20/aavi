@@ -25,8 +25,8 @@ describe('entry point', () => {
     expect(entry.detroitSpec).not.toBeNull();
   });
 
-  it('exports specs and specFor with all seven city keys', () => {
-    const keys = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron'];
+  it('exports specs and specFor with all eight source keys', () => {
+    const keys = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron', 'nys'];
     expect(typeof entry.specFor).toBe('function');
     expect(entry.specs).toBeInstanceOf(Map);
     expect([...entry.specs.keys()].sort()).toEqual([...keys].sort());

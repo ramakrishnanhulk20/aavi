@@ -52,7 +52,7 @@ function load(dir: string): Scanned[] {
     });
 }
 
-const SRC = load('src');
+const SRC = [...load('src'), ...load('src/dialects')];
 const SCRIPTS = load('scripts');
 const ALL = [...SRC, ...SCRIPTS];
 
@@ -72,7 +72,7 @@ describe('static scans', () => {
   });
 
   it('exactly one definition of classify and of the normalizer', () => {
-    for (const name of ['classify', 'overallClass', 'quoteLiteral', 'asciiUpper', 'splitMatched']) {
+    for (const name of ['classify', 'overallClass', 'quoteLiteral', 'quoteRowId', 'asciiUpper', 'splitMatched']) {
       expect({ name, count: definitionCount(name) }).toEqual({ name, count: 1 });
     }
   });
@@ -163,9 +163,9 @@ describe('static scans', () => {
         expect(/^`\$\{GEOCODER_URL\}|^`\$\{spec\.endpoint\}|^url$/.test(arg), `${f.rel}: ${arg}`).toBe(true);
       }
     }
-    // Every `url` handed to the helper is built from spec.endpoint.
-    const feed = SRC.find((f) => f.rel === 'src/feed.ts');
-    expect(feed?.code).toMatch(/`\$\{spec\.endpoint\}\/query\?/);
+    // Every `url` handed to the helper is built from spec.endpoint, in the dialect files.
+    const arcgis = SRC.find((f) => f.rel === 'src/dialects/arcgis.ts');
+    expect(arcgis?.code).toMatch(/`\$\{spec\.endpoint\}\/query\?/);
 
     // The only absolute URL written in code is the geocoder constant.
     const absolute = ALL.flatMap((f) => f.strings.filter((s) => /https?:\/\//.test(s)).map((s) => `${f.rel}: ${s}`));
@@ -194,7 +194,7 @@ describe('static scans', () => {
       const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
       for (const s of specifiers) expect(forbiddenImports.test(s), `${f.rel} imports ${s}`).toBe(false);
     }
-    const words = /\b(?:Pittsburgh|Chicago|Newark|Milwaukee|Cleveland|Socrata|CKAN|Crew\s*App|aavi-watch)\b|water\s*system\s*boundar/i;
+    const words = /\b(?:Pittsburgh|Chicago|Newark|Milwaukee|Cleveland|CKAN|Crew\s*App|aavi-watch)\b|water\s*system\s*boundar/i;
     const acronyms = /\b(?:EPA|SODA|SDWIS)\b/;
     const found = (text: string): boolean => words.test(text) || acronyms.test(text);
     expect(ALL.filter((f) => found(f.code)).map((f) => f.rel)).toEqual([]);
@@ -235,6 +235,50 @@ describe('static scans', () => {
     const feed = SRC.find((f) => f.rel === 'src/feed.ts');
     expect(feed).toBeDefined();
     expect(feed?.code.match(/\bguardedJson\s*\(/g)?.length).toBe(1);
+  });
+
+  it('dialect files hold request text and reply reading only', () => {
+    const ten = ['candidateUrl', 'readCandidates', 'groupedUrl', 'readGroups', 'countUrl', 'readCount', 'addressAtUrl', 'readAddressAt', 'recordDateUrl', 'readRecordDate'];
+    const dialects = SRC.filter((f) => f.rel.startsWith('src/dialects/'));
+    expect(dialects.map((f) => f.rel)).toEqual(['src/dialects/arcgis.ts', 'src/dialects/socrata.ts']);
+    for (const f of dialects) {
+      expect(f.code, f.rel).not.toMatch(/\bguardedJson\b/);
+      const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
+      for (const s of specifiers) expect(/(^|\/)net(\.js)?$/.test(s), `${f.rel} imports ${s}`).toBe(false);
+      const exported = [...f.code.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1] as string).filter((n) => ten.includes(n));
+      expect({ rel: f.rel, names: exported.sort() }).toEqual({ rel: f.rel, names: [...ten].sort() });
+    }
+  });
+
+  it('groupCap and timeoutFor are defined once, in feed.ts', () => {
+    for (const name of ['groupCap', 'timeoutFor']) {
+      expect({ name, count: definitionCount(name) }).toEqual({ name, count: 1 });
+      const home = ALL.filter((f) => new RegExp('function\\s+' + name + '\\b').test(f.code)).map((f) => f.rel);
+      expect(home).toEqual(['src/feed.ts']);
+    }
+  });
+
+  it('groupTimeoutMs is read only in feed.ts and spec.ts, and MAX_GROUPS not in scripts', () => {
+    // types.ts only declares the field.
+    const readers = filesMatching(ALL, /\bgroupTimeoutMs\b/).filter((rel) => rel !== 'src/types.ts');
+    expect(readers).toEqual(['src/feed.ts', 'src/spec.ts']);
+    expect(filesMatching(SCRIPTS, /\bMAX_GROUPS\b/)).toEqual([]);
+  });
+
+  it('the app token header name appears only in feed.ts, and net.ts never reads appToken', () => {
+    const header = /x-app-token/i;
+    const inStrings = ALL.filter((f) => f.strings.some((s) => header.test(s))).map((f) => f.rel);
+    expect(inStrings).toEqual(['src/feed.ts']);
+    expect(filesMatching(ALL, header)).toEqual(['src/feed.ts']);
+    const net = SRC.find((f) => f.rel === 'src/net.ts');
+    expect(net).toBeDefined();
+    expect(net?.code).not.toMatch(/\bappToken\b/);
+  });
+
+  it('no Date in src outside asof.ts and the census stamp, and no clock read in asof.ts', () => {
+    // census.ts stamps its own run time and types.ts only names the Date type. Neither is a record date.
+    const allowed = new Set(['src/asof.ts', 'src/census.ts', 'src/types.ts']);
+    expect(filesMatching(SRC.filter((f) => !allowed.has(f.rel)), /\bDate\b/)).toEqual([]);
   });
 
   it('scripts/record-fixtures.ts holds no full building address literal', () => {

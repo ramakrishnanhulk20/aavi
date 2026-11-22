@@ -35,6 +35,8 @@ export interface FakeFetch {
   fetch: typeof fetch;
   /** Every URL requested, in order, as the caller wrote it. */
   readonly urls: string[];
+  /** Header set of each request, index-aligned with `urls`. Names are lower-case. */
+  readonly requestHeaders: Array<Record<string, string>>;
   readonly calls: () => number;
   readonly inFlight: () => number;
   readonly peakInFlight: () => number;
@@ -115,6 +117,7 @@ function chunked(bytes: Uint8Array, size = 16_384): Uint8Array[] {
 
 export function createFakeFetch(route: Route): FakeFetch {
   const urls: string[] = [];
+  const requestHeaders: Array<Record<string, string>> = [];
   let calls = 0;
   let inFlight = 0;
   let peak = 0;
@@ -124,6 +127,10 @@ export function createFakeFetch(route: Route): FakeFetch {
     const signal = init?.signal;
     const call = calls++;
     urls.push(raw);
+    // Headers on a Request object apply first, and init.headers replace them, as in real fetch.
+    const sent = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init?.headers).forEach((value, name) => sent.set(name, value));
+    requestHeaders.push(Object.fromEntries(sent.entries()));
     inFlight++;
     peak = Math.max(peak, inFlight);
     try {
@@ -188,6 +195,7 @@ export function createFakeFetch(route: Route): FakeFetch {
   return {
     fetch: fake as typeof fetch,
     urls,
+    requestHeaders,
     calls: () => calls,
     inFlight: () => inFlight,
     peakInFlight: () => peak,

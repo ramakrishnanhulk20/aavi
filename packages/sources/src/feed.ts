@@ -1,3 +1,5 @@
+import * as arcgis from './dialects/arcgis.js';
+import * as socrata from './dialects/socrata.js';
 import { guardedJson, TIMEOUT_MS } from './net.js';
 import type { GuardJsonResult } from './net.js';
 import type { FailReason } from './net.js';
@@ -5,12 +7,12 @@ import { declaredParts } from './parts.js';
 import type { Deps, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
 
-// ArcGIS dialect constant, verified for the Detroit layer. Rows are ordered by it so
-// "the first candidate in Feed order" is the same row on every run.
-export const OBJECT_ID_FIELD = 'OBJECTID';
+export { OBJECT_ID_FIELD } from './dialects/arcgis.js';
 
-// A grouped reply with more groups than this is treated as cut short (C21).
+// The ArcGIS group cap. Only groupCap reads it (C21).
 export const MAX_GROUPS = 1000;
+
+const SOCRATA_MAX_GROUPS = 5000;
 
 // A reply with the wrong shape is not a Feed error object, so it gets its own reason.
 export type FeedFailReason = FailReason | 'bad-shape';
@@ -36,56 +38,88 @@ export type CountOutcome =
   | { kind: 'failed'; reason: FeedFailReason };
 
 export type AddressOutcome =
-  | { kind: 'address'; address: string | null }
+  | { kind: 'address'; address: string | null; zip: string | null }
   | { kind: 'none' }
+  | { kind: 'unresolved' }
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
+
+// What a two-step dialect finds in its first reply: a checked, quoted row id to ask for next.
+export type AddressStepOne = AddressOutcome | { kind: 'row-id'; quoted: string };
 
 export type LayerDateOutcome =
   | { kind: 'value'; value: unknown }
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
+export type GroupedRead =
+  | { kind: 'rows'; rows: Record<string, unknown>[]; serverCut: boolean }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record-date';
+
+// Both dialect files satisfy this. The dialect files hold request text and reply reading only.
+export interface Dialect {
+  candidateUrl(spec: SourceSpec, where: string, fields: readonly string[], limit: number): string;
+  readCandidates(body: unknown, fields: readonly string[], limit: number): FeedOutcome;
+  groupedUrl(spec: SourceSpec, fields: readonly string[], cap: number): string;
+  readGroups(body: unknown, fields: readonly string[]): GroupedRead;
+  countUrl(spec: SourceSpec, where: string | undefined): string;
+  readCount(body: unknown): CountOutcome;
+  addressAtUrl(spec: SourceSpec, index: number, where: string): string;
+  readAddressAt(spec: SourceSpec, body: unknown): AddressStepOne;
+  addressByIdUrl?(spec: SourceSpec, quotedId: string): string;
+  readAddressById?(spec: SourceSpec, body: unknown): AddressOutcome;
+  recordDateUrl(spec: SourceSpec): string;
+  readRecordDate(body: unknown): LayerDateOutcome;
+}
+
+const DIALECTS: Partial<Record<SourceSpec['dialect'], Dialect>> = { arcgis, socrata };
+
+function dialectFor(spec: SourceSpec): Dialect {
+  const dialect = DIALECTS[spec.dialect];
+  if (dialect === undefined) throw new Error('no dialect for spec');
+  return dialect;
+}
+
 // One more than the five candidates we can confirm, so a sixth row proves the list is cut short.
 const CANDIDATE_LIMIT = 6;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function queryUrl(spec: SourceSpec, params: Record<string, string>): string {
-  return `${spec.endpoint}/query?${new URLSearchParams(params).toString()}`;
+export function groupCap(spec: SourceSpec): number {
+  return spec.dialect === 'socrata' ? SOCRATA_MAX_GROUPS : MAX_GROUPS;
 }
 
 // A slow city server gets its own limit from the spec. The default is the shared 10 seconds.
-function readJson(spec: SourceSpec, url: string, deps: Deps): Promise<GuardJsonResult> {
-  return guardedJson(url, deps, spec.timeoutMs ?? TIMEOUT_MS);
+export function timeoutFor(spec: SourceSpec, kind: RequestKind): number {
+  if (kind === 'group') return spec.groupTimeoutMs ?? spec.timeoutMs ?? TIMEOUT_MS;
+  return spec.timeoutMs ?? TIMEOUT_MS;
 }
 
-// ArcGIS reports many failures as HTTP 200 with an error object, so this is checked first.
-function hasErrorObject(body: Record<string, unknown>): boolean {
-  return 'error' in body && body.error !== undefined && body.error !== null;
-}
-
-function attributesOf(features: unknown): Record<string, unknown>[] | null {
-  if (!Array.isArray(features)) return null;
-  const out: Record<string, unknown>[] = [];
-  for (const feature of features) {
-    if (!isObject(feature) || !isObject(feature.attributes)) return null;
-    out.push(feature.attributes);
+// The one guardedJson call in this file. The app token goes only to the spec's own host.
+function readJson(spec: SourceSpec, kind: RequestKind, url: string, deps: Deps): Promise<GuardJsonResult> {
+  let headers: Record<string, string> | undefined;
+  if (
+    spec.dialect === 'socrata' &&
+    typeof deps.appToken === 'string' &&
+    deps.appToken !== '' &&
+    new URL(url).host === new URL(spec.endpoint).host
+  ) {
+    headers = { 'X-App-Token': deps.appToken };
   }
-  return out;
+  return guardedJson(url, deps, timeoutFor(spec, kind), headers);
 }
 
 function partFields(spec: SourceSpec): string[] {
   return [...new Set(declaredParts(spec).map((d) => d.part.field))];
 }
 
-function candidateFields(spec: SourceSpec): string {
+function candidateFields(spec: SourceSpec): string[] {
   const names = [spec.addressField, ...partFields(spec)];
   if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
   if (spec.cityField !== undefined) names.push(spec.cityField);
-  return [...new Set(names)].join(',');
+  if (spec.zipField !== undefined) names.push(spec.zipField);
+  return [...new Set(names)];
 }
 
 // The read argument defaults to readFeedReply; lookup passes its own import so a test can replace step d.
@@ -93,32 +127,19 @@ export async function queryCandidates(
   spec: SourceSpec,
   where: string,
   deps: Deps = {},
-  read: (body: unknown) => FeedOutcome = readFeedReply,
+  read: (body: unknown, spec?: SourceSpec) => FeedOutcome = readFeedReply,
 ): Promise<FeedOutcome> {
-  const url = queryUrl(spec, {
-    f: 'json',
-    where,
-    // Only the fields the answer reads, so no other column ever arrives (C27).
-    outFields: candidateFields(spec),
-    returnGeometry: 'false',
-    orderByFields: OBJECT_ID_FIELD,
-    resultRecordCount: String(CANDIDATE_LIMIT),
-  });
-  const result = await readJson(spec, url, deps);
+  const url = dialectFor(spec).candidateUrl(spec, where, candidateFields(spec), CANDIDATE_LIMIT);
+  const result = await readJson(spec, 'candidates', url, deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
-  return read(result.value);
+  return read(result.value, spec);
 }
 
 // Turns a parsed Feed reply into an outcome. Split out so a test can replace it.
-export function readFeedReply(body: unknown): FeedOutcome {
-  if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
-  if (hasErrorObject(body)) return { kind: 'error' };
-
-  const rows = attributesOf(body.features);
-  if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
-  // A cut-short list could hide the exact home, so it is never treated as complete (C7, C21).
-  if (body.exceededTransferLimit === true || rows.length >= CANDIDATE_LIMIT) return { kind: 'incomplete' };
-  return { kind: 'rows', rows };
+// With no spec it reads as ArcGIS.
+export function readFeedReply(body: unknown, spec?: SourceSpec): FeedOutcome {
+  if (spec === undefined) return arcgis.readCandidates(body, [], CANDIDATE_LIMIT);
+  return dialectFor(spec).readCandidates(body, candidateFields(spec), CANDIDATE_LIMIT);
 }
 
 export type PartGroupOutcome =
@@ -132,27 +153,14 @@ type GroupedReply =
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
-// One statistics query: a count of OBJECTID per distinct combination of the given fields.
-// No resultRecordCount is sent, because it would cap the groups without saying so.
 async function groupedStatistics(spec: SourceSpec, fields: string[], deps: Deps): Promise<GroupedReply> {
-  const url = queryUrl(spec, {
-    f: 'json',
-    where: '1=1',
-    returnGeometry: 'false',
-    groupByFieldsForStatistics: fields.join(','),
-    outStatistics: JSON.stringify([
-      { statisticType: 'count', onStatisticField: OBJECT_ID_FIELD, outStatisticFieldName: 'n' },
-    ]),
-  });
-  const result = await readJson(spec, url, deps);
+  const dialect = dialectFor(spec);
+  const cap = groupCap(spec);
+  const result = await readJson(spec, 'group', dialect.groupedUrl(spec, fields, cap), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
-  const body = result.value;
-  if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
-  if (hasErrorObject(body)) return { kind: 'error' };
-
-  const rows = attributesOf(body.features);
-  if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
-  return { kind: 'rows', rows, truncated: body.exceededTransferLimit === true || rows.length > MAX_GROUPS };
+  const read = dialect.readGroups(result.value, fields);
+  if (read.kind !== 'rows') return read;
+  return { kind: 'rows', rows: read.rows, truncated: read.serverCut || read.rows.length > cap };
 }
 
 export async function queryGroupedCounts(spec: SourceSpec, deps: Deps = {}): Promise<GroupOutcome> {
@@ -183,58 +191,34 @@ export async function queryPartGroups(spec: SourceSpec, deps: Deps = {}): Promis
 }
 
 export async function queryCount(spec: SourceSpec, where?: string, deps: Deps = {}): Promise<CountOutcome> {
-  const url = queryUrl(spec, {
-    f: 'json',
-    where: where ?? '1=1',
-    returnCountOnly: 'true',
-  });
-  const result = await readJson(spec, url, deps);
+  const dialect = dialectFor(spec);
+  const result = await readJson(spec, 'count', dialect.countUrl(spec, where), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
-  const body = result.value;
-  if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
-  if (hasErrorObject(body)) return { kind: 'error' };
-
-  const count = body.count;
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return { kind: 'bad-count' };
-  return { kind: 'count', count };
+  return dialect.readCount(result.value);
 }
 
-// A body without editingInfo gives an undefined value, which the caller reads as no date.
 export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Promise<LayerDateOutcome> {
-  const result = await readJson(spec, `${spec.endpoint}?f=json`, deps);
+  const dialect = dialectFor(spec);
+  const result = await readJson(spec, 'record-date', dialect.recordDateUrl(spec), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
-  const body = result.value;
-  if (!isObject(body)) return { kind: 'value', value: undefined };
-  if (hasErrorObject(body)) return { kind: 'error' };
-  const info = body.editingInfo;
-  return { kind: 'value', value: isObject(info) ? info.dataLastEditDate : undefined };
+  return dialect.readRecordDate(result.value);
 }
 
-// The sample reads one address by position. exceededTransferLimit is ignored on purpose:
-// with a record count of 1 the server may set it, and it does not make the row wrong.
+// The sample reads one address by position. A dialect with a second step finds the row id by
+// position first, because a deep offset is far cheaper when only the id is selected. A dialect with a second step finds the row id by
+// position first, because a deep offset is far cheaper when only the id is selected.
 export async function queryAddressAt(spec: SourceSpec, index: number, deps: Deps = {}): Promise<AddressOutcome> {
   const where = buildSampleWhere(spec);
   if (where === null) return { kind: 'error' };
 
-  const url = queryUrl(spec, {
-    f: 'json',
-    where,
-    outFields: spec.addressField,
-    returnGeometry: 'false',
-    orderByFields: OBJECT_ID_FIELD,
-    resultOffset: String(index),
-    resultRecordCount: '1',
-  });
-  const result = await readJson(spec, url, deps);
+  const dialect = dialectFor(spec);
+  const result = await readJson(spec, 'address', dialect.addressAtUrl(spec, index, where), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
-  const body = result.value;
-  if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
-  if (hasErrorObject(body)) return { kind: 'error' };
+  const first = dialect.readAddressAt(spec, result.value);
+  if (first.kind !== 'row-id') return first;
+  if (dialect.addressByIdUrl === undefined || dialect.readAddressById === undefined) return { kind: 'unresolved' };
 
-  const rows = attributesOf(body.features);
-  if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
-  const row = rows[0];
-  if (row === undefined) return { kind: 'none' };
-  const address = row[spec.addressField];
-  return { kind: 'address', address: typeof address === 'string' ? address : null };
+  const second = await readJson(spec, 'address', dialect.addressByIdUrl(spec, first.quoted), deps);
+  if (!second.ok) return { kind: 'failed', reason: second.reason };
+  return dialect.readAddressById(spec, second.value);
 }

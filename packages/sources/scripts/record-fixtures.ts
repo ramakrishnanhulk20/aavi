@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asciiUpper, splitMatched } from '../src/address.js';
-import { checkTown } from '../src/confirm.js';
+import { checkTown, checkZip, rowQuery } from '../src/confirm.js';
 import {
   queryCandidates,
   queryCount,
@@ -12,6 +12,7 @@ import {
 } from '../src/feed.js';
 import { geocode } from '../src/geocode.js';
 import { buildCandidateWhere } from '../src/where.js';
+import { depsFromEnv } from './appToken.js';
 import { resolveSource } from './resolveSource.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 
@@ -37,6 +38,7 @@ const BUILDINGS: Readonly<Record<string, Building>> = {
   stlouis: { number: '1200', typedStreet: 'Market St', word: 'MARKET', tail: 'St. Louis, MO 63103' },
   dc: { number: '2000', typedStreet: '14th St NW', word: '14TH', tail: 'Washington, DC 20009' },
   akron: { number: '166', typedStreet: 'S High St', word: 'HIGH', tail: 'Akron, OH 44308' },
+  nys: { number: '65', typedStreet: 'Niagara Sq', word: 'NIAGARA', tail: 'Buffalo, NY 14202' },
 };
 
 export interface Io {
@@ -91,10 +93,34 @@ function failKind(outcome: { kind: string; reason?: string }): string {
   return outcome.kind === 'failed' && typeof outcome.reason === 'string' ? outcome.reason : outcome.kind;
 }
 
+// A Socrata view reply carries sample record text in its column summaries, which can include
+// home addresses. The engine reads only rowsUpdatedAt, so only id, name and that date are kept.
+const VIEW_KEEP = ['id', 'name', 'rowsUpdatedAt'] as const;
+
+function reduceView(text: string): string {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Abort('bad-view');
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Abort('bad-view');
+  const kept: Record<string, unknown> = {};
+  for (const name of VIEW_KEEP) {
+    if (Object.hasOwn(body, name)) kept[name] = (body as Record<string, unknown>)[name];
+  }
+  return `${JSON.stringify(kept)}\n`;
+}
+
 // Everything is held in memory until every check has passed.
-async function collect(spec: SourceSpec, building: Building, real: typeof fetch): Promise<Recorded[]> {
+async function collect(
+  spec: SourceSpec,
+  building: Building,
+  real: typeof fetch,
+  appToken?: string,
+): Promise<Recorded[]> {
   const transport = recordingTransport(real);
-  const calls: Deps = { fetch: transport.fetch };
+  const calls: Deps = appToken === undefined ? { fetch: transport.fetch } : { fetch: transport.fetch, appToken };
   const passes = addressCheck(spec.key);
   const out: Recorded[] = [];
 
@@ -125,9 +151,10 @@ async function collect(spec: SourceSpec, building: Building, real: typeof fetch)
   let n = 0;
   for (const row of feed.rows) {
     const town = checkTown(spec, row, home.town);
-    if (town === 'differs' || town === 'unusable') continue;
+    const zip = checkZip(spec, row, home.zip);
+    if (town === 'differs' || town === 'unusable' || zip === 'differs' || zip === 'unusable') continue;
     const address = row[spec.addressField] as string;
-    const reply = await geocode(`${address}, ${spec.locality.city}, ${spec.locality.state} ${home.zip}`, calls);
+    const reply = await geocode(rowQuery(spec, address, home.zip), calls);
     if (!reply.ok) throw new Abort(reply.reason);
     const text = transport.take();
     for (const candidate of reply.matches) {
@@ -153,7 +180,8 @@ async function collect(spec: SourceSpec, building: Building, real: typeof fetch)
   if (spec.asOf.kind === 'layer-edit') {
     const layer = await queryLayerEditDate(spec, calls);
     if (layer.kind !== 'value') throw new Abort(failKind(layer));
-    out.push({ name: 'layer.json', text: transport.take() });
+    const text = transport.take();
+    out.push({ name: 'layer.json', text: spec.dialect === 'socrata' ? reduceView(text) : text });
   }
 
   return out;
@@ -165,13 +193,14 @@ export async function recordFixtures(
   transport: typeof fetch,
   outDir: string,
   now: () => Date = () => new Date(),
+  appToken?: string,
 ): Promise<RecordResult> {
   const spec = resolveSource(key);
   if (spec === 'unknown-source' || !Object.hasOwn(BUILDINGS, key)) return { ok: false, kind: 'unknown-source' };
   const building = BUILDINGS[key];
   if (building === undefined) return { ok: false, kind: 'unknown-source' };
   try {
-    const recorded = await collect(spec, building, transport);
+    const recorded = await collect(spec, building, transport, appToken);
     mkdirSync(outDir, { recursive: true });
     for (const file of recorded) writeFileSync(join(outDir, file.name), file.text, 'utf8');
     const names = recorded.map((file) => file.name);
@@ -198,7 +227,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}, out
   const root = outRoot ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
   // The key is a table key before it becomes a path part, so it cannot add a segment.
   const result = Object.hasOwn(BUILDINGS, key)
-    ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now)
+    ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now, deps.appToken)
     : ({ ok: false, kind: 'unknown-source' } as const);
   if (!result.ok) {
     io.err(`error: ${result.kind}`);
@@ -219,8 +248,12 @@ function isEntryPoint(): boolean {
 }
 
 if (isEntryPoint()) {
-  process.exitCode = await main(process.argv.slice(2), {
-    out: (line) => console.log(line),
-    err: (line) => console.error(line),
-  });
+  process.exitCode = await main(
+    process.argv.slice(2),
+    {
+      out: (line) => console.log(line),
+      err: (line) => console.error(line),
+    },
+    depsFromEnv(process.env),
+  );
 }

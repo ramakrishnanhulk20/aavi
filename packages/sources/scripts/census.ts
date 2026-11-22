@@ -1,3 +1,4 @@
+import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { census } from '../src/index.js';
@@ -64,5 +65,5 @@ if (isEntryPoint()) {
   process.exitCode = await main(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-  });
+  }, depsFromEnv(process.env));
 }

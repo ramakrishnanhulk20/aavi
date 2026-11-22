@@ -1,9 +1,10 @@
+import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { classifyRecord, SEVERITY_ORDER } from '../src/index.js';
 import { resolveSource } from './resolveSource.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/index.js';
-import { queryPartGroups } from '../src/feed.js';
+import { groupCap, queryPartGroups } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
 
 export interface Io {
@@ -28,8 +29,6 @@ export interface Summary {
   hasWholeLine: boolean;
   byClass: Record<Class, number>;
 }
-
-const MAX_GROUPS = 1000;
 
 // A city value can hold bidirectional controls. Escaping everything outside printable ASCII keeps one value on one terminal line.
 function asciiOnly(text: string): string {
@@ -62,7 +61,7 @@ export function summarizeGroups(
   spec: SourceSpec,
   classifier: typeof classifyRecord = classifyRecord,
 ): Summary | CrosscheckFailureKind {
-  if (groups.length > MAX_GROUPS) return 'too-many-groups';
+  if (groups.length > groupCap(spec)) return 'too-many-groups';
 
   let total = 0;
   for (const group of groups) {
@@ -157,5 +156,5 @@ if (isEntryPoint()) {
   process.exitCode = await main(process.argv.slice(2), {
     out: (line) => console.log(line),
     err: (line) => console.error(line),
-  });
+  }, depsFromEnv(process.env));
 }
