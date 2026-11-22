@@ -1,0 +1,924 @@
+{
+  "pbtResults": {
+    "5.7 Write the property test for per-request timeouts": {
+      "status": "passed",
+      "lastRunTimestamp": 1795327097267
+    },
+    "5.11 Write the property test for the dataset date": {
+      "status": "passed",
+      "lastRunTimestamp": 1795327276787
+    },
+    "5.13 Write the property test for the sample's typed text": {
+      "status": "passed",
+      "lastRunTimestamp": 1795327475619
+    },
+    "5.16 Write the property test for the app token": {
+      "status": "passed",
+      "lastRunTimestamp": 1795327636286
+    }
+  },
+  "executionHistory": {
+    "1.1 Add the dialect, the endpoint check and the two spec fields": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778647
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325790798
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325926312
+      }
+    ],
+    "1.2 Write the property tests for the validator and the spec round trip": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778702
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326044492
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326290981
+      }
+    ],
+    "1.3 Write the example tests for the validator": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778756
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326044582
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326291582
+      }
+    ],
+    "1.4 Write the example tests for the reserved field name \"n\"": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778801
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326347062
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326497104
+      }
+    ],
+    "2.1 Copy the file, check its SHA-256 and add the registry entry": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778843
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325938190
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326034264
+      }
+    ],
+    "2.2 Write the registry and class map tests": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778882
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326044652
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326292065
+      }
+    ],
+    "3.1 Add the ZIP clause to the where builder": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778928
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326044719
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326292875
+      }
+    ],
+    "3.2 Add the optional headers argument to the transport": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325778972
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326044798
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326293437
+      }
+    ],
+    "3.3 Capture request headers in the fake fetch": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779011
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326300004
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326341296
+      }
+    ],
+    "3.4 Move the ArcGIS code into its dialect file and rewire the feed": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779064
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326347508
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326496619
+      }
+    ],
+    "3.5 Add the Socrata dialect and its feed branch": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779139
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326503918
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326560314
+      }
+    ],
+    "3.6 Add the ZIP check and the Geocoder text for a kept row": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779193
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326504019
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326561072
+      }
+    ],
+    "3.7 Read the dataset date for a Socrata source": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779248
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326566103
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326620895
+      }
+    ],
+    "3.8 Type the row's ZIP in the sample": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779287
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326566637
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326621707
+      }
+    ],
+    "3.9 Pass the app token and the group cap through the scripts": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779330
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326627258
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326723688
+      }
+    ],
+    "3.10 Add the nys building to the recorder": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779373
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326728549
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326827851
+      }
+    ],
+    "3.11 Set the version to 0.5.0 and add the env example": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779413
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326300083
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326341818
+      }
+    ],
+    "4. Checkpoint - Build compiles": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779449
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326833165
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326854130
+      }
+    ],
+    "5.1 Write the property test for the ZIP in the where text": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779495
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326863187
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327012628
+      }
+    ],
+    "5.2 Write the example tests for the where builders": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779544
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326863265
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327012721
+      }
+    ],
+    "5.3 Write the property tests for the Socrata dialect": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779605
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326863335
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327013360
+      }
+    ],
+    "5.4 Write the property test that ArcGIS requests are unchanged": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779645
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326863394
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327014151
+      }
+    ],
+    "5.5 Write the property test for missing class fields": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779700
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326863620
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327014613
+      }
+    ],
+    "5.6 Write the example tests for the feed": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779766
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327021316
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327191368
+      }
+    ],
+    "5.7 Write the property test for per-request timeouts": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779814
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327021395
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327191463
+      }
+    ],
+    "5.8 Write the property tests for the ZIP check and the lookup": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779856
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327021927
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327191541
+      }
+    ],
+    "5.9 Write the example tests for the lookup": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779895
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327022476
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327192036
+      }
+    ],
+    "5.10 Extend the timeout property test to Socrata faults": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779934
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327023046
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327192629
+      }
+    ],
+    "5.11 Write the property test for the dataset date": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325779979
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327197977
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327488277
+      }
+    ],
+    "5.12 Write the example tests for the record date": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780021
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327198516
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327489066
+      }
+    ],
+    "5.13 Write the property test for the sample's typed text": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780063
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327199326
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327489860
+      }
+    ],
+    "5.14 Write the example tests for the sample": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780108
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327200125
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327490713
+      }
+    ],
+    "5.15 Write the example tests for the transport headers": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780150
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327200632
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327491289
+      }
+    ],
+    "5.16 Write the property test for the app token": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780191
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327496844
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327653456
+      }
+    ],
+    "5.17 Update the census example test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780324
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327497644
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327654322
+      }
+    ],
+    "5.18 Update the side-only census test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780397
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327498446
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327654955
+      }
+    ],
+    "5.19 Update the census property test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780447
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327499235
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327655673
+      }
+    ],
+    "5.20 Update the Crosscheck example test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780505
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327499885
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327656355
+      }
+    ],
+    "5.21 Update the Crosscheck property test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780568
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327661886
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328406402
+      }
+    ],
+    "5.22 Update the script tests": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780666
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327662681
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328406520
+      }
+    ],
+    "5.23 Update the privacy scan": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780739
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327663476
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328406795
+      }
+    ],
+    "5.24 Update the scan test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780801
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327664171
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328407584
+      }
+    ],
+    "5.25 Update the package test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780863
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795327664397
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328408254
+      }
+    ],
+    "5.26 Update the bundle test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780934
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328413717
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328574443
+      }
+    ],
+    "5.27 Update the recorder property test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325780990
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328414515
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328575224
+      }
+    ],
+    "5.28 Update the recorder example test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325781054
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328415165
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328575834
+      }
+    ],
+    "6.1 Record the nys fixtures": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325781111
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328582770
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328681047
+      }
+    ],
+    "7.1 Add nys to the replay test": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325781202
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328688452
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328800730
+      }
+    ],
+    "8. Checkpoint - All tests pass": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325781287
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328801472
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795331482587
+      },
+      {
+        "executionId": "dd47e4d1-7d02-4c62-a0aa-16592358e611",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795351947122
+      },
+      {
+        "executionId": "56c67ac3-ae12-486b-a506-a717afaf810d",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795353617877
+      }
+    ],
+    "9. Run the live verification and write the report": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795325781358
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795331488188
+      },
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795332331890
+      }
+    ],
+    "2. Copy the NYS file and register it": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326292117
+      }
+    ],
+    "1. Make the validator accept the Socrata dialect and the new spec fields": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326497186
+      }
+    ],
+    "3. Make the engine changes": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795326827942
+      }
+    ],
+    "5. Write the tests": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328575886
+      }
+    ],
+    "6. Record the nys fixtures live": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328681146
+      }
+    ],
+    "7. Replay nys offline": [
+      {
+        "executionId": "cea9c4fc-8343-4977-8de1-b12aad87893f",
+        "chatSessionId": "sess_8c709c8b-d798-470c-9cda-be3ce7c28404",
+        "timestamp": 1795328800799
+      }
+    ]
+  }
+}
