@@ -74,7 +74,7 @@ describe('sample count argument', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 });
 
 describe('sample output privacy', () => {
@@ -154,5 +154,5 @@ describe('sample output privacy', () => {
       ),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 });

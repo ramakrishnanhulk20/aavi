@@ -1,4 +1,5 @@
 import * as arcgis from './dialects/arcgis.js';
+import * as ckan from './dialects/ckan.js';
 import * as socrata from './dialects/socrata.js';
 import { guardedJson, TIMEOUT_MS } from './net.js';
 import type { GuardJsonResult } from './net.js';
@@ -6,6 +7,7 @@ import type { FailReason } from './net.js';
 import { declaredParts } from './parts.js';
 import type { Deps, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
+import type { FilterStyle } from './where.js';
 
 export { OBJECT_ID_FIELD } from './dialects/arcgis.js';
 
@@ -57,10 +59,31 @@ export type GroupedRead =
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
-export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record-date';
+export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record-date' | 'range';
 
-// Both dialect files satisfy this. The dialect files hold request text and reply reading only.
+// A sample draws positions 0 to size - 1 and adds first to each, so a table whose ids do not start at 0 still works.
+export interface SampleSpace {
+  size: number;
+  first: number;
+}
+
+export type SampleSpaceOutcome =
+  | { kind: 'space'; size: number; first: number }
+  | { kind: 'bad-count' }
+  | { kind: 'bad-range' }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+export type RangeOutcome =
+  | { kind: 'range'; lo: number; hi: number }
+  | { kind: 'bad-range' }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+// Every dialect file satisfies this. The dialect files hold request text and reply reading only.
 export interface Dialect {
+  filterStyle(spec: SourceSpec): FilterStyle;
+  rangeUrl?(spec: SourceSpec): string;
+  readRange?(body: unknown): RangeOutcome;
   candidateUrl(spec: SourceSpec, where: string, fields: readonly string[], limit: number): string;
   readCandidates(body: unknown, fields: readonly string[], limit: number): FeedOutcome;
   groupedUrl(spec: SourceSpec, fields: readonly string[], cap: number): string;
@@ -75,7 +98,7 @@ export interface Dialect {
   readRecordDate(body: unknown): LayerDateOutcome;
 }
 
-const DIALECTS: Partial<Record<SourceSpec['dialect'], Dialect>> = { arcgis, socrata };
+const DIALECTS: Partial<Record<SourceSpec['dialect'], Dialect>> = { arcgis, socrata, ckan };
 
 function dialectFor(spec: SourceSpec): Dialect {
   const dialect = DIALECTS[spec.dialect];
@@ -86,9 +109,16 @@ function dialectFor(spec: SourceSpec): Dialect {
 // One more than the five candidates we can confirm, so a sixth row proves the list is cut short.
 const CANDIDATE_LIMIT = 6;
 
-export function groupCap(spec: SourceSpec): number {
-  return spec.dialect === 'socrata' ? SOCRATA_MAX_GROUPS : MAX_GROUPS;
+export function filterStyleFor(spec: SourceSpec): FilterStyle {
+  return dialectFor(spec).filterStyle(spec);
 }
+
+export function groupCap(spec: SourceSpec): number {
+  return spec.dialect === 'arcgis' ? MAX_GROUPS : SOCRATA_MAX_GROUPS;
+}
+
+// The limit of crypto randomInt, which draws the Sample_Id.
+const MAX_SAMPLE_SIZE = 2 ** 48 - 1;
 
 // A slow city server gets its own limit from the spec. The default is the shared 10 seconds.
 export function timeoutFor(spec: SourceSpec, kind: RequestKind): number {
@@ -119,6 +149,7 @@ function candidateFields(spec: SourceSpec): string[] {
   if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
   if (spec.cityField !== undefined) names.push(spec.cityField);
   if (spec.zipField !== undefined) names.push(spec.zipField);
+  if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
   return [...new Set(names)];
 }
 
@@ -204,15 +235,59 @@ export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Pro
   return dialect.readRecordDate(result.value);
 }
 
-// The sample reads one address by position. A dialect with a second step finds the row id by
-// position first, because a deep offset is far cheaper when only the id is selected. A dialect with a second step finds the row id by
-// position first, because a deep offset is far cheaper when only the id is selected.
-export async function queryAddressAt(spec: SourceSpec, index: number, deps: Deps = {}): Promise<AddressOutcome> {
-  const where = buildSampleWhere(spec);
+// The sample size. A dialect without a range counts the matching rows. A dialect with a range reads
+// the lowest and highest row id once, so no count scan runs on a large table.
+export async function querySampleSpace(spec: SourceSpec, deps: Deps = {}): Promise<SampleSpaceOutcome> {
+  const where = buildSampleWhere(spec, filterStyleFor(spec));
   if (where === null) return { kind: 'error' };
 
   const dialect = dialectFor(spec);
-  const result = await readJson(spec, 'address', dialect.addressAtUrl(spec, index, where), deps);
+  if (dialect.rangeUrl === undefined || dialect.readRange === undefined) {
+    const total = await queryCount(spec, where, deps);
+    if (total.kind === 'count') return { kind: 'space', size: total.count, first: 0 };
+    return total;
+  }
+
+  const result = await readJson(spec, 'range', dialect.rangeUrl(spec), deps);
+  if (!result.ok) return { kind: 'failed', reason: result.reason };
+  const read = dialect.readRange(result.value);
+  if (read.kind !== 'range') return read;
+  const size = read.hi - read.lo + 1;
+  if (!Number.isSafeInteger(size) || size > MAX_SAMPLE_SIZE) return { kind: 'bad-range' };
+  return { kind: 'space', size, first: read.lo };
+}
+
+// The sample reads one address by position. A dialect with a second step finds the row id by
+// position first, because a deep offset is far cheaper when only the id is selected.
+// A dialect with a range reads by row id instead, and the id is checked here because this is the one
+// place it is written into the request text.
+export async function queryAddressAt(
+  spec: SourceSpec,
+  index: number,
+  deps: Deps = {},
+  space?: SampleSpace,
+): Promise<AddressOutcome> {
+  const where = buildSampleWhere(spec, filterStyleFor(spec));
+  if (where === null) return { kind: 'error' };
+
+  const dialect = dialectFor(spec);
+  let position = index;
+  if (dialect.rangeUrl !== undefined) {
+    if (space === undefined) return { kind: 'error' };
+    position = space.first + index;
+    const last = space.first + space.size - 1;
+    if (
+      !Number.isSafeInteger(index) ||
+      index < 0 ||
+      !Number.isSafeInteger(position) ||
+      position < space.first ||
+      position > last
+    ) {
+      return { kind: 'error' };
+    }
+  }
+
+  const result = await readJson(spec, 'address', dialect.addressAtUrl(spec, position, where), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   const first = dialect.readAddressAt(spec, result.value);
   if (first.kind !== 'row-id') return first;

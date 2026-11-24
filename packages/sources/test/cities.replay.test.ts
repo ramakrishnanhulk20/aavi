@@ -301,3 +301,108 @@ describe('fixture loading', () => {
     }
   });
 });
+
+// Pittsburgh is a CKAN source. Its SQL arrives in one `sql` parameter and its layer file is
+// the flat three-key reduction, so the reply is wrapped in the CKAN envelope here.
+describe('pittsburgh replay', () => {
+  const key = 'pittsburgh';
+  const typedPgh = ['414', 'Grant', 'St,', 'Pittsburgh,', 'PA', '15219'].join(' ');
+  const host = 'data.wprdc.org';
+
+  function replayPgh() {
+    const city = spec(key);
+    const geocode = read(key, 'geocode.json', 'geocode');
+    const candidates = read(key, 'feed-candidates.json', 'candidate rows');
+    const groups = read(key, 'feed-census.json', 'census');
+    const count = read(key, 'feed-count.json', 'count');
+    const layer = read(key, 'layer.json', 'layer');
+    const geocodeByInput = new Map<string, Json>();
+    for (const body of [geocode, ...candidateFiles(key)]) {
+      const input = body.result.input.address.address as string;
+      if (!geocodeByInput.has(input)) geocodeByInput.set(input, body);
+    }
+    const endpoint = new URL(city.endpoint);
+    return createFakeFetch((url): Scripted | undefined => {
+      if (url.hostname === 'geocoding.geo.census.gov') {
+        const body = geocodeByInput.get(url.searchParams.get('address') ?? '');
+        return body === undefined ? undefined : { json: body };
+      }
+      if (url.hostname !== host) return undefined;
+      if (url.pathname === '/api/3/action/resource_show') {
+        return url.searchParams.get('id') === city.resource ? { json: { success: true, result: layer } } : undefined;
+      }
+      if (url.pathname !== endpoint.pathname) return undefined;
+      const sql = url.searchParams.get('sql') ?? '';
+      if (sql.includes('GROUP BY')) return { json: groups };
+      if (sql.includes('count(*)')) return { json: count };
+      return { json: candidates };
+    });
+  }
+
+  it('gives the recorded unknown answer with the dataset date', async () => {
+    const city = spec(key);
+    const fake = replayPgh();
+    const result = await lookup(city, typedPgh, { fetch: fake.fetch, now: () => FETCH_TIME });
+    if (result.state !== 'answer') throw new Error(`${key}: got non-answer ${result.state}`);
+
+    const rows = read(key, 'feed-candidates.json', 'candidate rows').result.records as Json[];
+    expect(overallClass(rows.map((row) => classifyRecord(row, city).overall))).toBe('unknown');
+    expect(result.class).toBe('unknown');
+    expect(result.recordCount).toBe(2);
+    expect(result.asOf).toEqual({ date: '2025-09-23', basis: 'dataset last updated' });
+    expect(result.matchedAddress).toBe(read(key, 'geocode.json', 'geocode').result.addressMatches[0].matchedAddress);
+    expect(result.sourceName).toBe(read(key, 'manifest.json', 'manifest').source);
+    expect(result.sourceUrl).toBe(city.publisherPage);
+    expect(JSON.stringify(result)).not.toContain(FETCH_TIME.toISOString().slice(0, 10));
+    expect(fake.urls.every((u) => new URL(u).protocol === 'https:')).toBe(true);
+  });
+
+  it('puts the ZIP in the filter and never asks for a row in another ZIP', async () => {
+    const fake = replayPgh();
+    await lookup(spec(key), typedPgh, { fetch: fake.fetch, now: () => FETCH_TIME });
+    const urls = fake.urls.map((u) => new URL(u));
+
+    const filters = urls
+      .filter((u) => u.hostname === host && (u.searchParams.get('sql') ?? '').includes('WHERE'))
+      .map((u) => u.searchParams.get('sql') as string);
+    expect(filters).toHaveLength(1);
+    expect(filters[0]).toContain(`a."PROPERTYZIP" = '15219'`);
+
+    // The church row sits in a different ZIP. Only 15219 may reach the Geocoder.
+    const geocoded = urls
+      .filter((u) => u.hostname === 'geocoding.geo.census.gov')
+      .map((u) => u.searchParams.get('address') ?? '');
+    expect(geocoded.length).toBeGreaterThan(0);
+    expect(geocoded.every((a) => a.endsWith('15219'))).toBe(true);
+  });
+
+  it('counts the recorded census by combined sides', async () => {
+    const city = spec(key);
+    const fake = replayPgh();
+    const result = await census(city, { fetch: fake.fetch, now: () => FETCH_TIME });
+    const rows = read(key, 'feed-census.json', 'census').result.records as Json[];
+
+    const worked: Record<Class, number> = { lead: 0, 'galvanized-requiring-replacement': 0, unknown: 0, 'non-lead': 0 };
+    let total = 0;
+    for (const row of rows) {
+      worked[classifyRecord(row, city).overall] += row.n;
+      total += row.n;
+    }
+
+    expect(result.basis).toBe('combined sides');
+    expect(result.total).toBe(582_184);
+    expect(total).toBe(582_184);
+    expect(result.counts).toEqual(worked);
+    expect(read(key, 'feed-count.json', 'count').result.records[0].n).toBe(582_184);
+    expect(fake.urls.every((u) => ['data.wprdc.org'].includes(new URL(u).hostname))).toBe(true);
+  });
+
+  it('has every file its manifest lists', () => {
+    const manifest = read(key, 'manifest.json', 'manifest');
+    for (const file of manifest.files as string[]) expect(existsSync(`${ROOT}${key}/${file}`)).toBe(true);
+  });
+
+  it('names the key and the kind of a missing file', () => {
+    expect(() => read(key, 'absent.json', 'layer')).toThrow('fixture missing: pittsburgh layer');
+  });
+});

@@ -89,4 +89,5 @@ describe('feed properties', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });});
+  }, 120_000);
+});

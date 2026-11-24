@@ -1,4 +1,4 @@
-import type { GeocoderMatch } from './types.js';
+import type { GeocoderMatch, SourceSpec } from './types.js';
 
 export interface HomeKey {
   houseNumber: string;
@@ -59,4 +59,22 @@ export function splitMatched(match: GeocoderMatch): HomeKey | null {
   const town = typeof components.city === 'string' ? asciiUpper(trimEdges(components.city)) : '';
 
   return { houseNumber: firstToken, streetPart: parts.join(' '), zip: components.zip, town };
+}
+
+// Lookup and the sample both build a row's address here, so the Geocoder sees
+// the same text on both paths. Prefix and spaced values are returned untrimmed
+// because that is what the confirm step accepted before split existed.
+export function rowAddress(spec: SourceSpec, row: Readonly<Record<string, unknown>>): string | null {
+  if (spec.addressPattern === 'split') {
+    if (spec.houseNumberField === undefined) return null;
+    const number = row[spec.houseNumberField];
+    const street = row[spec.addressField];
+    if (typeof number !== 'string' || typeof street !== 'string') return null;
+    const trimmedNumber = trimEdges(number);
+    const trimmedStreet = trimEdges(street);
+    if (trimmedNumber === '' || trimmedStreet === '') return null;
+    return `${trimmedNumber} ${trimmedStreet}`;
+  }
+  const address = row[spec.addressField];
+  return nonEmptyString(address) ? address : null;
 }

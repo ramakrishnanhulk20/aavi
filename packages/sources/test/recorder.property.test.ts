@@ -1,4 +1,4 @@
-// Does not cover the live services, the real Geocoder wording or any city other than Denver and New York State.
+// Does not cover the live services, the real Geocoder wording or any city other than Denver, New York State and Pittsburgh.
 // Does not cover transport failures or file contents other than the reduced nys layer.json. recorder.test.ts covers the happy path.
 import fc from 'fast-check';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -28,7 +28,25 @@ const BAD = [
 const NYS_VIEW_KEPT = { id: 'j63k-4n92', name: 'Lead Service Line Inventory', rowsUpdatedAt: 1_700_000_000 };
 const NYS_VIEW = { ...NYS_VIEW_KEPT, columns: [{ cachedContents: { top: [{ item: 'column sample text' }] } }] };
 
-type City = 'denver' | 'nys';
+// Pittsburgh keeps the house number and the street in two columns, so its rows are built from parts too.
+const PITT_GOOD_PARTS: [string, string][] = [['414', 'GRANT ST'], ['414', 'grant st'], ['414', 'N GRANT ST'], ['414', 'GRANT STREET']];
+const PITT_BAD_PARTS: [string, string][] = [
+  ['4140', 'GRANT ST'],
+  ['1414', 'GRANT ST'],
+  ['41', 'GRANT ST'],
+  ['414', 'GRANTS ST'],
+  ['414', 'GRANTON AVE'],
+  ['414', 'NW GRANT ST'],
+  ['414', 'NN GRANT ST'],
+  ['414', 'WALNUT ST'],
+  ['', 'GRANT ST'],
+  ['414', ''],
+];
+const PITT_GOOD = PITT_GOOD_PARTS.map(([n, s]) => at(n, s));
+const PITT_BAD = PITT_BAD_PARTS.map(([n, s]) => at(n, s)).concat(['']);
+const PITT_VIEW = { id: '2ddfd798-b71a-4f78-bc17-8c54c6a30511', name: 'Lead Risk', last_modified: '2024-05-01T00:00:00' };
+
+type City = 'denver' | 'nys' | 'pittsburgh';
 
 interface Plan {
   city: City;
@@ -38,7 +56,7 @@ interface Plan {
 }
 
 const plan: fc.Arbitrary<Plan> = fc.record({
-  city: fc.constantFrom<City>('denver', 'nys'),
+  city: fc.constantFrom<City>('denver', 'nys', 'pittsburgh'),
   allGood: fc.boolean(),
   initialGood: fc.boolean(),
   rows: fc.array(
@@ -57,6 +75,27 @@ const choices = fc.record({
 });
 
 function matchBody(address: string, city: City): unknown {
+  if (city === 'pittsburgh') {
+    return {
+      tigerLine: { side: 'R', tigerLineId: '1' },
+      coordinates: { x: -79.99, y: 40.44 },
+      addressComponents: {
+        zip: '15219',
+        streetName: 'GRANT',
+        preType: '',
+        city: 'PITTSBURGH',
+        preDirection: '',
+        suffixDirection: '',
+        fromAddress: '400',
+        state: 'PA',
+        suffixType: 'ST',
+        toAddress: '499',
+        suffixQualifier: '',
+        preQualifier: '',
+      },
+      matchedAddress: address,
+    };
+  }
   if (city === 'nys') {
     return {
       tigerLine: { side: 'R', tigerLineId: '1' },
@@ -106,10 +145,26 @@ const geocoderReply = (addresses: string[], city: City): Scripted => ({
 function script(p: Plan, c: { initial: number; rowAddress: number[]; match: number[] }) {
   const good = (flag: boolean): boolean => p.allGood || flag;
   const list = (flag: boolean, n: number): string => {
-    const options = p.city === 'nys' ? (flag ? NYS_GOOD : NYS_BAD) : flag ? GOOD : BAD;
+    const options =
+      p.city === 'pittsburgh'
+        ? flag
+          ? PITT_GOOD
+          : PITT_BAD
+        : p.city === 'nys'
+          ? flag
+            ? NYS_GOOD
+            : NYS_BAD
+          : flag
+            ? GOOD
+            : BAD;
     return options[n % options.length] as string;
   };
   const rowAddresses = p.rows.map((row, i) => list(good(row.addressGood), c.rowAddress[i] as number));
+  const pittRows = p.rows.map((row, i) => {
+    const parts = good(row.addressGood) ? PITT_GOOD_PARTS : PITT_BAD_PARTS;
+    const [number, street] = parts[(c.rowAddress[i] as number) % parts.length] as [string, string];
+    return { PROPERTYHOUSENUM: number, PROPERTYADDRESS: street, PROPERTYZIP: '15219' };
+  });
   const matchLists = p.rows.map((row, i) =>
     row.matchesGood.map((flag, j) => list(good(flag), c.match[(i * 2 + j) % 8] as number)),
   );
@@ -119,6 +174,16 @@ function script(p: Plan, c: { initial: number; rowAddress: number[]; match: numb
       const call = geocoderCalls++;
       if (call === 0) return geocoderReply([list(good(p.initialGood), c.initial)], p.city);
       return geocoderReply(matchLists[call - 1] ?? [], p.city);
+    }
+    if (p.city === 'pittsburgh') {
+      if (url.pathname.endsWith('/resource_show')) return { json: { success: true, result: PITT_VIEW } };
+      const sql = url.searchParams.get('sql') ?? '';
+      const records = sql.includes('GROUP BY')
+        ? [{ public_status: 'UNKNOWN', private_status: 'UNKNOWN', n: 3 }]
+        : sql.includes('count(*)')
+          ? [{ n: 3 }]
+          : pittRows;
+      return { json: { success: true, result: { records } } };
     }
     if (p.city === 'nys') {
       if (url.pathname.startsWith('/api/views/')) return { json: NYS_VIEW };

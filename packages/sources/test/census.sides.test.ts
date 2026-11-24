@@ -344,3 +344,48 @@ describe('census side only, examples', () => {
     });
   }
 });
+
+describe('census side only, CKAN group counts', () => {
+  const pittsburgh = specFor('pittsburgh');
+  const utility = pittsburgh?.utilitySide?.official;
+  const home = pittsburgh?.homeSide?.official;
+  if (!pittsburgh || !utility || !home) throw new Error('the Pittsburgh spec must declare both side fields');
+
+  // CKAN sends counts as JSON numbers and wraps rows in result.records.
+  const reply = (records: Record<string, unknown>[]) => ({ json: { success: true, result: { records } } });
+  const records = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ [utility.field]: `V${i}`, [home.field]: 'LEAD', n: 1 }));
+
+  it('accepts exactly 5,000 groups', async () => {
+    const fake = createFakeFetch(() => reply(records(5000)));
+    const result = await census(pittsburgh, { fetch: fake.fetch });
+    expect(result.basis).toBe('combined sides');
+    expect(result.total).toBe(5000);
+    expect(result.counts.lead).toBe(5000);
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('refuses 5,001 groups with too-many-groups and no counts', async () => {
+    const fake = createFakeFetch(() => reply(records(5001)));
+    let value: unknown;
+    let error: unknown;
+    try {
+      value = await census(pittsburgh, { fetch: fake.fetch });
+    } catch (e) {
+      error = e;
+    }
+    expect(value).toBeUndefined();
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('reads a missing group key as null and classifies the line as unknown', async () => {
+    const fake = createFakeFetch(() => reply([{ [home.field]: 'NOT LEAD', n: 4 }]));
+    const result = await census(pittsburgh, { fetch: fake.fetch });
+    expect(result.rawCounts).toEqual({ '[null,"NOT LEAD"]': 4 });
+    expect(result.counts.unknown).toBe(4);
+    expect(result.counts['non-lead']).toBe(0);
+    expect(result.total).toBe(4);
+  });
+});

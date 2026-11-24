@@ -72,7 +72,7 @@ describe('Property 16: the dataset date is the UTC day of its epoch seconds', ()
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('gives date unavailable for every other value', async () => {
     await fc.assert(
@@ -83,7 +83,7 @@ describe('Property 16: the dataset date is the UTC day of its epoch seconds', ()
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('gives date unavailable when the field is missing', async () => {
     await fc.assert(

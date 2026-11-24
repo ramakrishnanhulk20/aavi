@@ -7,6 +7,7 @@ import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 import { rowIdFor, twoStepReply } from './helpers/rowIds.js';
+import { createCkanServer } from './helpers/ckanServer.js';
 
 const spec = detroitSpec;
 
@@ -232,6 +233,101 @@ describe('sample of a Socrata spec with a ZIP column', () => {
     expect(summary.unresolved).toBe(3);
     expect(summary.selected).toBe(1);
     expect(Object.values(summary.counts).reduce((x, y) => x + y, 0)).toBe(1);
+  });
+});
+
+describe('sample of a CKAN spec with a second table', () => {
+  const pittsburgh = specFor('pittsburgh') as SourceSpec;
+  const LEAD = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
+  const ADDRESSES = '65855e14-549e-4992-b5be-d629afc676fa';
+  type Parcel = { id: number; number?: unknown; street?: unknown; zip?: unknown; noRecord?: boolean };
+
+  function serverFor(parcels: Parcel[]) {
+    const leadRows = parcels.map((p) => ({ _id: p.id, parcel_id: `P${p.id}`, public_status: 'UNKNOWN', private_status: 'UNKNOWN' }));
+    const rows = parcels
+      .filter((p) => p.noRecord !== true)
+      .map((p) => ({
+        PARID: `P${p.id}`,
+        PROPERTYHOUSENUM: p.number,
+        PROPERTYADDRESS: p.street,
+        PROPERTYZIP: p.zip,
+      }));
+    const server = createCkanServer({
+      leadResource: LEAD,
+      leadRows,
+      address: { resource: ADDRESSES, rows, leadKey: 'parcel_id', key: 'PARID' },
+    });
+    const asked: string[] = [];
+    const fake = createFakeFetch((url, call) => {
+      if (url.host === 'geocoding.geo.census.gov') {
+        asked.push(url.searchParams.get('address') ?? '');
+        return { json: { result: { addressMatches: [] } } };
+      }
+      return server.route(url, call);
+    });
+    return { server, fake, asked };
+  }
+
+  it('reads the range once, reads rows by _id and types "<address>, PA <ZIP>" into the lookup', async () => {
+    const streets = makeAddresses(3);
+    const parcels: Parcel[] = streets.map((street, i) => ({
+      id: 10 + i,
+      number: String(i + 1),
+      street,
+      zip: String(15201 + i),
+    }));
+    const { server, fake, asked } = serverFor(parcels);
+    const summary = await runSample(pittsburgh, 3, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    expect(server.kinds.filter((k) => k === 'range')).toHaveLength(1);
+    expect(server.kinds.filter((k) => k === 'sample-row')).toHaveLength(3);
+    expect(server.kinds.filter((k) => k === 'count')).toHaveLength(0);
+    expect(summary.selected).toBe(3);
+    expect(summary.unresolved).toBe(0);
+    expect(asked.sort()).toEqual(parcels.map((p) => `${p.number} ${p.street}, PA ${p.zip}`).sort());
+  });
+
+  it('writes the sample-row request as the golden SQL', async () => {
+    const [street] = makeAddresses(1);
+    const { server, fake } = serverFor([{ id: 7, number: '1', street, zip: '15201' }]);
+    await runSample(pittsburgh, 1, { fetch: fake.fetch, randomInt: () => 0 });
+
+    expect(server.sqls.filter((s, i) => server.kinds[i] === 'range')).toEqual([
+      `SELECT min(l."_id") AS lo, max(l."_id") AS hi FROM "${LEAD}" l`,
+    ]);
+    expect(server.sqls.filter((s, i) => server.kinds[i] === 'sample-row')).toEqual([
+      `SELECT a."PROPERTYADDRESS", a."PROPERTYHOUSENUM", a."PROPERTYZIP" FROM "${ADDRESSES}" a JOIN "${LEAD}" l ON l."parcel_id" = a."PARID" WHERE l."_id" = 7 LIMIT 1`,
+    ]);
+  });
+
+  it('counts no record, a blank number, a blank street and a blank ZIP as unresolved with no lookup', async () => {
+    const [a, b, c, d, e] = makeAddresses(5);
+    const parcels: Parcel[] = [
+      { id: 1, number: '1', street: a, zip: '15201' },
+      { id: 2, noRecord: true },
+      { id: 3, number: '  ', street: b, zip: '15202' },
+      { id: 4, number: '4', street: ' ', zip: '15203' },
+      { id: 5, number: '5', street: c, zip: '   ' },
+      { id: 6, number: '6', street: d, zip: null },
+      { id: 7, number: '7', street: e, zip: 15204 },
+    ];
+    const { fake, asked } = serverFor(parcels);
+    const summary = await runSample(pittsburgh, 7, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    expect(asked).toEqual([`1 ${a}, PA 15201`]);
+    expect(summary.selected).toBe(1);
+    expect(summary.unresolved).toBe(6);
+  });
+
+  it('stops with bad-range and makes no lookup when the range reply is unusable', async () => {
+    const server = createCkanServer({
+      leadResource: LEAD,
+      leadRows: [],
+      address: { resource: ADDRESSES, rows: [], leadKey: 'parcel_id', key: 'PARID' },
+    });
+    const empty = createFakeFetch(server.route);
+    await expect(runSample(pittsburgh, 1, { fetch: empty.fetch })).rejects.toMatchObject({ kind: 'bad-range' });
+    expect(server.kinds).toEqual(['range']);
   });
 });
 

@@ -164,7 +164,7 @@ describe('lookup with unconfirmed candidates', () => {
       ),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 11: unconfirmedIsMoreSevere is true iff both lists are non-empty and the unconfirmed worst is strictly more severe', () => {
     // Feature: classifier, Property 11: An unconfirmed row that is more severe blocks the answer

@@ -1,6 +1,6 @@
 {
   "name": "@aavi/sources",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -21,10 +21,11 @@
   "scripts": {
     "build": "tsc",
     "test": "tsc --noEmit -p tsconfig.test.json && vitest --run",
-    "census": "node dist/scripts/census.js",
-    "crosscheck": "node dist/scripts/crosscheck.js",
-    "lookup": "node dist/scripts/lookup.js",
-    "sample": "node dist/scripts/sample.js"
+    "census": "node --dns-result-order=ipv4first dist/scripts/census.js",
+    "crosscheck": "node --dns-result-order=ipv4first dist/scripts/crosscheck.js",
+    "lookup": "node --dns-result-order=ipv4first dist/scripts/lookup.js",
+    "record-fixtures": "node --dns-result-order=ipv4first dist/scripts/record-fixtures.js",
+    "sample": "node --dns-result-order=ipv4first dist/scripts/sample.js"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

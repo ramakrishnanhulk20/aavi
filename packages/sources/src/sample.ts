@@ -1,6 +1,6 @@
 import { randomInt as cryptoRandomInt } from 'node:crypto';
 import { trimEdges } from './address.js';
-import { queryAddressAt, queryCount } from './feed.js';
+import { filterStyleFor, queryAddressAt, querySampleSpace } from './feed.js';
 import { lookup } from './lookup.js';
 import type { Deps, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
@@ -76,16 +76,18 @@ export function formatSummary(
   return lines.join('\n');
 }
 
-// A row with no usable ZIP, or a city-less spec with no city, gives null: no text is typed and no lookup is made.
+// The row's own ZIP is used so the typed text matches what a visitor would type. A missing or blank ZIP gives
+// null: no text is typed and no lookup is made. A spec without a ZIP column keeps the 0.5.0 city and state
+// text, because its rows can never carry a ZIP and the sample would otherwise look up nothing.
 export function sampleInput(spec: SourceSpec, row: { address: string | null; zip: string | null }): string | null {
-  if (spec.zipField !== undefined) {
-    if (typeof row.zip !== 'string') return null;
-    const zip = trimEdges(row.zip);
-    if (zip === '') return null;
-    return `${row.address ?? ''}, ${spec.locality.state} ${zip}`;
+  if (spec.zipField === undefined) {
+    if (spec.locality.city === undefined) return null;
+    return `${row.address ?? ''}, ${spec.locality.city}, ${spec.locality.state}`;
   }
-  if (spec.locality.city === undefined) return null;
-  return `${row.address ?? ''}, ${spec.locality.city}, ${spec.locality.state}`;
+  if (typeof row.zip !== 'string') return null;
+  const zip = trimEdges(row.zip);
+  if (zip === '') return null;
+  return `${row.address ?? ''}, ${spec.locality.state} ${zip}`;
 }
 
 function emptyCounts(): Record<SampleState, number> {
@@ -100,16 +102,17 @@ function emptyCounts(): Record<SampleState, number> {
 }
 
 export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}): Promise<SampleSummary> {
-  const where = buildSampleWhere(spec);
+  const where = buildSampleWhere(spec, filterStyleFor(spec));
   if (where === null) throw new SampleError('bad-spec');
 
-  const total = await queryCount(spec, where, deps);
-  if (total.kind === 'failed') throw new SampleError(total.reason);
-  if (total.kind === 'error') throw new SampleError('feed-error');
-  if (total.kind === 'bad-count') throw new SampleError('bad-count');
+  const space = await querySampleSpace(spec, deps);
+  if (space.kind === 'failed') throw new SampleError(space.reason);
+  if (space.kind === 'error') throw new SampleError('feed-error');
+  if (space.kind === 'bad-count') throw new SampleError('bad-count');
+  if (space.kind === 'bad-range') throw new SampleError('bad-range');
 
   const draw = deps.randomInt ?? cryptoRandomInt;
-  const indices = selectIndices(total.count, count, draw);
+  const indices = selectIndices(space.size, count, draw);
 
   const counts = emptyCounts();
   const elapsed: number[] = [];
@@ -119,7 +122,7 @@ export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}
   // One row at a time keeps the load on the city's server small. The address stays in a
   // local variable of this iteration and is never stored, printed or put in an error (C40).
   for (const index of indices) {
-    const row = await queryAddressAt(spec, index, deps);
+    const row = await queryAddressAt(spec, index, deps, space);
     if (row.kind === 'failed') throw new SampleError(row.reason);
     if (row.kind === 'error') throw new SampleError('feed-error');
     // The layer shrank after the count call, so this index no longer exists.

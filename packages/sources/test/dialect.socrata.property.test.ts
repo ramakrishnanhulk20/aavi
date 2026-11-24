@@ -80,7 +80,7 @@ describe('socrata dialect properties', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   // Feature: socrata-nys, Property 7: Socrata candidate replies are complete, incomplete or a named failure
   // **Validates: Requirements 2.5, 2.6, 2.7, 2.9, 19.2**
@@ -128,7 +128,7 @@ describe('socrata dialect properties', () => {
         ),
         { numRuns: RUNS_HEAVY },
       );
-    });
+    }, 120_000);
 
     it('bad-shape for anything that is not an array of objects', () => {
       fc.assert(

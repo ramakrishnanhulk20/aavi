@@ -8,10 +8,15 @@ import type {
 } from '../feed.js';
 import { quoteRowId } from '../quote.js';
 import type { SourceSpec } from '../types.js';
-import { MATCH_ALL } from '../where.js';
+import { BARE_STYLE, MATCH_ALL } from '../where.js';
+import type { FilterStyle } from '../where.js';
 
 // The system row id. It is the sort key and the handle for the second read.
 const ROW_ID_FIELD = ':id';
+
+export function filterStyle(_spec: SourceSpec): FilterStyle {
+  return BARE_STYLE;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

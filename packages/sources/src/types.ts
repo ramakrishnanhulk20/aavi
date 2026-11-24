@@ -17,19 +17,25 @@ export type AsOfSpec =
   | { kind: 'row-field'; field: string }
   | { kind: 'layer-edit' };
 
-export type AddressPattern = 'prefix' | 'spaced';
+export type AddressPattern = 'prefix' | 'spaced' | 'split';
 
 export interface SourceSpec {
   key: string;
   name: string;
   publisherPage: string;
-  dialect: 'arcgis' | 'socrata';
+  dialect: 'arcgis' | 'socrata' | 'ckan';
   endpoint: string;
+  // ckan only: the lead table, a lower-case UUID.
+  resource?: string;
+  // ckan only: the table that holds the address columns, joined to the lead table.
+  addressTable?: { resource: string; key: string; leadKey: string };
   locality: { city?: string; state: string };
   addressField: string;
   addressPattern: AddressPattern;
   cityField?: string;
   zipField?: string;
+  // Split pattern only: the column that holds the house number apart from the street.
+  houseNumberField?: string;
   timeoutMs?: number;
   groupTimeoutMs?: number;
   exclude?: { field: string; value: string };

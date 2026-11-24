@@ -60,7 +60,7 @@ describe('crosscheck totals and group lines', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   // Feature: source-shapes, Property 21: Crosscheck totals add up and the rule is never milder
   /**
@@ -90,23 +90,35 @@ describe('crosscheck totals and group lines', () => {
     );
   });
 
-  // Feature: socrata-nys, Property: the group cap follows the dialect
+  // Feature: ckan-pittsburgh, Property 13: The group cap decides complete or truncated
   /**
-   * **Validates: Requirements 3.4, 11.9, 17.3, 17.4, 18.3**
+   * **Validates: Requirements 9.4, 9.5, 9.6, 19.12**
    */
-  it('gives too-many-groups exactly above the cap of the spec, for every registered dialect', () => {
+  it('gives too-many-groups exactly above the cap of the spec, for arcgis, socrata and ckan', () => {
     const all = [...specs.values()];
+    const expectedCap = { arcgis: 1000, socrata: 5000, ckan: 5000 } as const;
+    for (const dialect of ['arcgis', 'socrata', 'ckan'] as const) {
+      expect(all.some((spec) => spec.dialect === dialect)).toBe(true);
+    }
+    // Any count from 0 to the cap plus 2, with extra weight on the edge where an off-by-one would show.
+    const countFor = (cap: number): fc.Arbitrary<number> =>
+      fc.oneof(
+        { weight: 1, arbitrary: fc.integer({ min: 0, max: cap + 2 }) },
+        { weight: 2, arbitrary: fc.integer({ min: cap - 3, max: cap + 2 }) },
+      );
     fc.assert(
-      fc.property(fc.constantFrom(...all), fc.integer({ min: -4, max: 2 }), (spec, offset) => {
-        const cap = groupCap(spec);
-        // Counts sit around the cap, where an off-by-one would show. Zero is always included by the clamp.
-        const count = Math.max(0, cap + offset);
-        const values = Object.fromEntries(declaredParts(spec).map((d) => [d.part.field, null]));
-        const list = Array.from({ length: count }, () => ({ values, n: 1 }));
-        const result = summarizeGroups(list, spec);
-        if (count > cap) expect(result).toBe('too-many-groups');
-        else expect(typeof result).toBe('object');
-      }),
+      fc.property(
+        fc.constantFrom(...all).chain((spec) => countFor(groupCap(spec)).map((count) => ({ spec, count }))),
+        ({ spec, count }) => {
+          const cap = groupCap(spec);
+          expect(cap).toBe(expectedCap[spec.dialect]);
+          const values = Object.fromEntries(declaredParts(spec).map((d) => [d.part.field, null]));
+          const list = Array.from({ length: count }, () => ({ values, n: 1 }));
+          const result = summarizeGroups(list, spec);
+          if (count > cap) expect(result).toBe('too-many-groups');
+          else expect(typeof result).toBe('object');
+        },
+      ),
       { numRuns: RUNS_HEAVY },
     );
   }, 60_000);

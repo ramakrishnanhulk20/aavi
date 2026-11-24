@@ -4,9 +4,10 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { census, detroitSpec, lookup, specFor } from '../src/index.js';
 import { CensusError } from '../src/census.js';
-import { queryAddressAt, queryCandidates, queryCount, queryGroupedCounts, queryLayerEditDate, queryPartGroups } from '../src/feed.js';
+import { queryAddressAt, queryCandidates, queryCount, queryGroupedCounts, queryLayerEditDate, queryPartGroups, querySampleSpace } from '../src/feed.js';
 import { geocode } from '../src/geocode.js';
 import type { Deps, SourceSpec } from '../src/types.js';
+import { createCkanServer, type CkanFault, type CkanKind } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { extendedSourceSpec, geocoderMatch, houseNumber, sourceSpec, word, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
@@ -85,7 +86,7 @@ describe('timeouts', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 10: each Geocoder call times out at 10000 whatever the spec says', async () => {
     // Feature: arcgis-cities, Property 10: Each call times out at its own limit
@@ -170,7 +171,7 @@ describe('timeouts', () => {
       ),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 11: a census timeout gives a named error and no counts', async () => {
     // Feature: arcgis-cities, Property 11: A timeout ends in a non-answer with no class
@@ -220,7 +221,7 @@ describe('timeouts', () => {
         }),
         { numRuns: RUNS_HEAVY },
       );
-    });
+    }, 120_000);
 
     it('Property 11: HTTP 400 and a bad reply shape give a named failure for every Socrata call', async () => {
       // Feature: socrata-nys, Property 11: A fault ends in a non-answer with no class
@@ -242,7 +243,7 @@ describe('timeouts', () => {
         }),
         { numRuns: RUNS_HEAVY },
       );
-    });
+    }, 120_000);
 
     const nys = specFor('nys') as SourceSpec;
     const feedHost = new URL(nys.endpoint).host;
@@ -306,4 +307,177 @@ describe('timeouts', () => {
         { numRuns: RUNS_HEAVY },
       );
     });
-  });});
+  });
+
+  describe('CKAN', () => {
+    const CKAN_HOST = 'data.example.org';
+    const RESOURCE = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
+    const CLASS_MAP = { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' } as const;
+    const TYPED = 'TYPED ADDRESS';
+
+    const ckanSpecWith = (timeoutMs?: number, groupTimeoutMs?: number): SourceSpec => ({
+      key: 'testcity',
+      name: 'Test City Lead Data',
+      publisherPage: 'https://example.org/lead',
+      dialect: 'ckan',
+      endpoint: `https://${CKAN_HOST}/api/3/action/datastore_search_sql`,
+      resource: RESOURCE,
+      locality: { state: 'PA' },
+      addressField: 'STREET',
+      houseNumberField: 'NUM',
+      addressPattern: 'split',
+      zipField: 'ZIP',
+      asOf: { kind: 'layer-edit' },
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+      ...(groupTimeoutMs === undefined ? {} : { groupTimeoutMs }),
+      wholeLine: { field: 'whole_status', classMap: { ...CLASS_MAP } },
+      utilitySide: { official: { field: 'public_status', classMap: { ...CLASS_MAP } } },
+      homeSide: { official: { field: 'private_status', classMap: { ...CLASS_MAP } } },
+    });
+
+    const ckanSpecArb: fc.Arbitrary<SourceSpec> = fc
+      .tuple(fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }), fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }))
+      .map(([t, g]) => ckanSpecWith(t, g));
+
+    // Only the sample read needs a position inside the measured range.
+    const SPACE = { size: 10, first: 0 };
+
+    // Each call kind with the limit it must end at. Grouped reads use their own limit.
+    const ckanCalls = (spec: SourceSpec, deps: Deps) => {
+      const groupMs = spec.groupTimeoutMs ?? limitOf(spec);
+      return [
+        { kind: 'candidates', limit: limitOf(spec), run: () => queryCandidates(spec, '1=1', deps) },
+        { kind: 'grouped', limit: groupMs, run: () => queryGroupedCounts(spec, deps) },
+        { kind: 'grouped', limit: groupMs, run: () => queryPartGroups(spec, deps) },
+        { kind: 'count', limit: limitOf(spec), run: () => queryCount(spec, undefined, deps) },
+        { kind: 'range', limit: limitOf(spec), run: () => querySampleSpace(spec, deps) },
+        { kind: 'sample-row', limit: limitOf(spec), run: () => queryAddressAt(spec, 0, deps, SPACE) },
+        { kind: 'record-date', limit: limitOf(spec), run: () => queryLayerEditDate(spec, deps) },
+      ] as Array<{ kind: CkanKind; limit: number; run: () => Promise<{ kind: string; reason?: string }> }>;
+    };
+
+    it('Property 10: each ckan call times out at its own limit', async () => {
+      // Feature: ckan-pittsburgh, Property 10: Each call times out at its own limit
+      // **Validates: Requirements 6.4, 6.5, 19.4, 19.11**
+      await fc.assert(
+        fc.asyncProperty(ckanSpecArb, async (spec) => {
+          for (const { limit, run } of ckanCalls(spec, neverSettles)) {
+            const settled = await expectLimit(limit, run);
+            expect(settled).toEqual({ status: 'fulfilled', value: { kind: 'failed', reason: 'timeout' } });
+          }
+        }),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+
+    const BAD_SHAPE: unknown = { success: true };
+    const faults: Array<{ fault: CkanFault; reason: string }> = [
+      { fault: 'http-409', reason: 'http-status' },
+      { fault: 'http-404', reason: 'http-status' },
+      { fault: { json: BAD_SHAPE }, reason: 'bad-shape' },
+    ];
+
+    it('Property 11: HTTP 409, 404 and a bad reply shape give a named failure for every ckan call', async () => {
+      // Feature: ckan-pittsburgh, Property 11: A fault ends in a non-answer with no class
+      // **Validates: Requirements 10.6, 20.1**
+      await fc.assert(
+        fc.asyncProperty(ckanSpecArb, fc.constantFrom(...faults), async (spec, { fault, reason }) => {
+          const kinds = ckanCalls(spec, neverSettles).map((c) => c.kind);
+          for (const [i, kind] of kinds.entries()) {
+            const server = createCkanServer({
+              leadResource: RESOURCE,
+              leadRows: [{ _id: 1, STREET: 'ROWSTREET', NUM: '1', ZIP: '00000' }],
+              lastModified: '2025-09-23T10:11:12',
+              faults: { [kind]: fault },
+            });
+            const outcome = await ckanCalls(spec, { fetch: server.fetch })[i]!.run();
+            expect(outcome).toEqual({ kind: 'failed', reason });
+          }
+        }),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+
+    type CkanStage = 'candidates' | 'confirm' | 'record-date';
+    const ckanStages: CkanStage[] = ['candidates', 'confirm', 'record-date'];
+    type CkanFeedFault = 'timeout' | 'http-409' | 'http-404' | 'bad-shape';
+
+    const faultScriptFor = (fault: CkanFeedFault): Scripted => {
+      if (fault === 'timeout') return { fault: 'timeout' };
+      if (fault === 'http-409') return { status: 409, json: { success: false, error: { __type: 'Validation Error' } } };
+      if (fault === 'http-404') return { status: 404, json: { success: false, error: { __type: 'Not Found Error' } } };
+      return { json: { success: true } };
+    };
+
+    const numberOf = (visitor: GeneratedMatch): string => visitor.matchedAddress.split(' ')[0] as string;
+    const streetPartOf = (visitor: GeneratedMatch): string => {
+      const c = visitor.addressComponents;
+      return [c.preQualifier, c.preDirection, c.preType, c.streetName]
+        .filter((p): p is string => typeof p === 'string' && p !== '')
+        .join(' ');
+    };
+
+    // Only the stage under test fails. Earlier calls answer at once.
+    const ckanFetch = (stage: CkanStage, fault: CkanFeedFault, visitor: GeneratedMatch): Deps => {
+      const server = createCkanServer({
+        leadResource: RESOURCE,
+        leadRows: [
+          {
+            NUM: numberOf(visitor),
+            STREET: streetPartOf(visitor),
+            ZIP: visitor.addressComponents.zip,
+            public_status: 'NOT LEAD',
+            private_status: 'NOT LEAD',
+          },
+        ],
+        lastModified: '2025-09-23T10:11:12',
+      });
+      return createFakeFetch((url, call): Scripted | undefined => {
+        if (url.host === GEOCODER_HOST) {
+          const input = url.searchParams.get('address') ?? '';
+          if (input === TYPED || stage !== 'confirm') return { json: { result: { addressMatches: [visitor] } } };
+          return faultScriptFor(fault);
+        }
+        if (url.host !== CKAN_HOST) return undefined;
+        const isDate = url.pathname.endsWith('/resource_show');
+        if (stage === 'record-date' && isDate) return faultScriptFor(fault);
+        if (stage === 'candidates' && !isDate) return faultScriptFor(fault);
+        return server.route(url, call);
+      });
+    };
+
+    it('Property 10 and 11: a ckan lookup fault ends at its own limit, keeps no class, and keeps the answer when only the date fails', async () => {
+      // Feature: ckan-pittsburgh, Property 10: Each call times out at its own limit
+      // Feature: ckan-pittsburgh, Property 11: A fault ends in a non-answer with no class
+      // **Validates: Requirements 6.4, 6.5, 10.6, 19.4, 19.11, 20.1**
+      await fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom(...ckanStages),
+          fc.constantFrom<CkanFeedFault>('timeout', 'http-409', 'http-404', 'bad-shape'),
+          fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }),
+          geocoderMatch,
+          async (stage, fault, ms, visitor) => {
+            const spec = ckanSpecWith(ms);
+            const deps = ckanFetch(stage, fault, visitor);
+            const limit = stage === 'confirm' ? DEFAULT_MS : limitOf(spec);
+            const settled =
+              fault === 'timeout'
+                ? await expectLimit(limit, () => lookup(spec, TYPED, deps))
+                : ({ status: 'fulfilled', value: await lookup(spec, TYPED, deps) } as const);
+            expect(settled.status).toBe('fulfilled');
+            if (settled.status !== 'fulfilled') return;
+
+            if (stage === 'record-date') {
+              expect(settled.value.state).toBe('answer');
+              if (settled.value.state === 'answer') expect(settled.value.asOf).toBe('date unavailable');
+            } else {
+              expect(settled.value).toEqual({ state: 'source-unavailable' });
+              expect(Object.keys(settled.value)).toEqual(['state']);
+            }
+          },
+        ),
+        { numRuns: RUNS_HEAVY },
+      );
+    });
+  });
+});

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main, recordFixtures } from '../scripts/record-fixtures.js';
 import { resolveSource } from '../scripts/resolveSource.js';
+import { createCkanServer } from './helpers/ckanServer.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import type { FakeFetch, Scripted } from './helpers/fakeFetch.js';
 
@@ -212,6 +213,82 @@ describe('recordFixtures', () => {
       '65 Niagara Sq, NY 14202',
       '65 Niagara Square, NY 14202',
     ]);
+
+    expect(hashAll(FIXTURES)).toEqual(before);
+  });
+
+  it('records pittsburgh: every file, a flat three-key layer.json, and the row text sent to the Geocoder', async () => {
+    const spec = resolveSource('pittsburgh');
+    if (spec === 'unknown-source' || spec.addressTable === undefined) throw new Error('test setup: unknown key');
+    const lead = spec.resource as string;
+    // Parts are joined here so no file holds a full address. The third row is in another ZIP.
+    const house = ['4', '14'].join('');
+    const street = ['GRANT', 'ST'].join(' ');
+    const rows = [
+      { PARID: 'P1', PROPERTYHOUSENUM: house, PROPERTYADDRESS: street, PROPERTYZIP: '15219' },
+      { PARID: 'P2', PROPERTYHOUSENUM: house, PROPERTYADDRESS: street, PROPERTYZIP: '15219' },
+      { PARID: 'P3', PROPERTYHOUSENUM: house, PROPERTYADDRESS: street, PROPERTYZIP: '15222' },
+    ];
+    const leadRows = rows.map((row, i) => ({
+      _id: i + 1,
+      parcel_id: row.PARID,
+      public_status: 'NOT LEAD',
+      private_status: 'UNKNOWN',
+    }));
+    const ckan = createCkanServer({
+      leadResource: lead,
+      leadRows,
+      lastModified: '2026-02-01T08:30:00',
+      address: { resource: spec.addressTable.resource, rows, leadKey: spec.addressTable.leadKey, key: spec.addressTable.key },
+    });
+    const geoBody = {
+      result: {
+        addressMatches: [
+          {
+            matchedAddress: `${house} ${street}, PITTSBURGH, PA, 15219`,
+            addressComponents: { zip: '15219', streetName: 'GRANT', preType: '', city: 'PITTSBURGH', preDirection: '', preQualifier: '' },
+          },
+        ],
+      },
+    };
+    const fake = createFakeFetch((url, call): Scripted | undefined => {
+      if (url.hostname === 'geocoding.geo.census.gov') return { json: geoBody };
+      return ckan.route(url, call);
+    });
+
+    const before = hashAll(FIXTURES);
+    const outDir = join(tmp, 'pittsburgh');
+    const result = await recordFixtures('pittsburgh', fake.fetch, outDir, () => NOW);
+
+    const expected = [
+      'geocode.json',
+      'feed-candidates.json',
+      'geocode-candidate-1.json',
+      'geocode-candidate-2.json',
+      'feed-census.json',
+      'feed-count.json',
+      'layer.json',
+      'manifest.json',
+    ];
+    expect(result).toEqual({ ok: true, files: expected });
+    expect(readdirSync(outDir).sort()).toEqual([...expected].sort());
+    expect(JSON.parse(readFileSync(join(outDir, 'layer.json'), 'utf8'))).toEqual({
+      id: lead,
+      name: 'scripted',
+      last_modified: '2026-02-01T08:30:00',
+    });
+    expect(JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))).toEqual({
+      key: 'pittsburgh',
+      source: spec.name,
+      recorded: '2026-03-04',
+      files: expected.filter((name) => name !== 'manifest.json'),
+    });
+
+    const sent = fake.urls
+      .map((raw) => new URL(raw))
+      .filter((url) => url.hostname === 'geocoding.geo.census.gov')
+      .map((url) => url.searchParams.get('address'));
+    expect(sent.slice(1)).toEqual([`${house} ${street}, PA 15219`, `${house} ${street}, PA 15219`]);
 
     expect(hashAll(FIXTURES)).toEqual(before);
   });

@@ -6,10 +6,15 @@ import type {
   LayerDateOutcome,
 } from '../feed.js';
 import type { SourceSpec } from '../types.js';
-import { MATCH_ALL } from '../where.js';
+import { BARE_STYLE, MATCH_ALL } from '../where.js';
+import type { FilterStyle } from '../where.js';
 
 // Rows are ordered by it so "the first candidate in Feed order" is the same row on every run.
 export const OBJECT_ID_FIELD = 'OBJECTID';
+
+export function filterStyle(_spec: SourceSpec): FilterStyle {
+  return BARE_STYLE;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

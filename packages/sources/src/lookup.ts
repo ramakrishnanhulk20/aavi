@@ -2,7 +2,7 @@ import { buildAnswer } from './answer.js';
 import { layerEditAsOf } from './asof.js';
 import { splitMatched } from './address.js';
 import { confirmCandidates, unconfirmedIsMoreSevere } from './confirm.js';
-import { queryCandidates, readFeedReply } from './feed.js';
+import { filterStyleFor, queryCandidates, readFeedReply } from './feed.js';
 import { geocode } from './geocode.js';
 import { assertValidSpec } from './spec.js';
 import type { LookupResult, NonAnswer, NonAnswerState, Deps, SourceSpec } from './types.js';
@@ -36,7 +36,7 @@ export async function lookup(spec: SourceSpec, typedAddress: unknown, deps: Deps
     const home = splitMatched(visitor);
     if (home === null) return nonAnswer('source-unavailable');
 
-    const where = buildCandidateWhere(spec, home);
+    const where = buildCandidateWhere(spec, home, filterStyleFor(spec));
     if (where === null) return nonAnswer('no-exact-match');
 
     const feed = await queryCandidates(spec, where, deps, readFeedReply);

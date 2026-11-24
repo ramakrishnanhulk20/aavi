@@ -6,6 +6,7 @@ import { queryCount } from '../src/feed.js';
 import { detroitSpec, specFor } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
+import { createCkanServer } from './helpers/ckanServer.js';
 
 // The real package.json is valid, so a bad version can only be reached by replacing
 // what packageVersion returns. Unset, the mock reads the real file.
@@ -79,7 +80,7 @@ describe('census from recorded fixtures', () => {
     const fake = createFakeFetch(() => ({ json: censusReply }));
     const result = await census(detroitSpec, { fetch: fake.fetch });
     const onDisk = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) as { version: string };
-    expect(onDisk.version).toBe('0.5.0');
+    expect(onDisk.version).toBe('0.6.0');
     expect(result.version).toBe(onDisk.version);
   });
 });
@@ -228,5 +229,77 @@ describe('census group counts on Socrata and ArcGIS', () => {
     const error = await failure(census(fast, { fetch: fake.fetch }));
     expect(error).toBeInstanceOf(CensusError);
     expect((error as CensusError).kind).toBe('transport-limit');
+  });
+});
+
+describe('census group counts on CKAN', () => {
+  const pittsburgh = specFor('pittsburgh')!;
+
+  // Each group differs on the utility side, so every record is its own group.
+  const ckanGroups = (count: number) => ({
+    success: true,
+    result: {
+      records: Array.from({ length: count }, (_, i) => ({ public_status: 'Value ' + i, private_status: 'LEAD', n: 1 })),
+    },
+  });
+
+  async function failure(promise: Promise<unknown>): Promise<unknown> {
+    return promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+  }
+
+  it('accepts exactly 5000 groups', async () => {
+    const fake = createFakeFetch(() => ({ json: ckanGroups(5000) }));
+    const result = await census(pittsburgh, { fetch: fake.fetch });
+    expect(result.total).toBe(5000);
+    expect(result.counts.lead).toBe(5000);
+  });
+
+  it('gives too-many-groups and no counts for 5001 groups', async () => {
+    const fake = createFakeFetch(() => ({ json: ckanGroups(5001) }));
+    const error = await failure(census(pittsburgh, { fetch: fake.fetch }));
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('too-many-groups');
+    expect(error).not.toHaveProperty('counts');
+  });
+
+  it('gives bad-count when a group n is not a whole count', async () => {
+    for (const bad of ['3', '', -1, 1.5, null, undefined, Number.MAX_SAFE_INTEGER + 2]) {
+      const records = [
+        { public_status: 'LEAD', private_status: 'LEAD', n: 3 },
+        { public_status: 'NOT LEAD', private_status: 'NOT LEAD', n: bad },
+      ];
+      const fake = createFakeFetch(() => ({ json: { success: true, result: { records } } }));
+      expect(await kindOf(census(pittsburgh, { fetch: fake.fetch }))).toBe('bad-count');
+    }
+  });
+
+  it('gives a named error and no counts when the grouped call times out', async () => {
+    const fast = { ...pittsburgh, groupTimeoutMs: 1000 };
+    const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+    const error = await failure(census(fast, { fetch: fake.fetch }));
+    expect(error).toBeInstanceOf(CensusError);
+    expect((error as CensusError).kind).toBe('transport-limit');
+  });
+
+  it('counts both sides together and names the basis combined sides', async () => {
+    const server = createCkanServer({
+      leadResource: pittsburgh.resource as string,
+      leadRows: [
+        { public_status: 'LEAD', private_status: 'NOT LEAD' },
+        { public_status: 'NOT LEAD', private_status: 'NOT LEAD' },
+        { public_status: 'NOT LEAD', private_status: 'NOT LEAD' },
+        { public_status: 'NOT LEAD', private_status: 'UNKNOWN' },
+        { public_status: 'NOT LEAD', private_status: 'typo' },
+      ],
+    });
+    const result = await census(pittsburgh, { fetch: server.fetch });
+    expect(result.basis).toBe('combined sides');
+    expect(result.total).toBe(5);
+    expect(result.counts.lead).toBe(1);
+    expect(result.counts['non-lead']).toBe(2);
+    expect(result.counts.unknown).toBe(2);
   });
 });

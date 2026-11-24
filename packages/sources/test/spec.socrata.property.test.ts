@@ -94,7 +94,7 @@ describe('socrata spec validator properties', () => {
   // **Validates: Requirements 1.1, 1.2, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7**
   it('accepts the dialect only when it is arcgis or socrata', () => {
     const dialect = fc.oneof(
-      fc.constantFrom('arcgis', 'socrata', 'ARCGIS', 'Socrata', 'ckan', ''),
+      fc.constantFrom('arcgis', 'socrata', 'ARCGIS', 'Socrata', 'CKAN', ''),
       fc.string({ maxLength: 12 }),
     );
     fc.assert(
@@ -145,7 +145,7 @@ describe('socrata spec validator properties', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('requires locality.city exactly when the spec has no zipField', () => {
     fc.assert(

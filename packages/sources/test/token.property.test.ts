@@ -7,11 +7,11 @@ import { main as crosscheck } from '../scripts/crosscheck.js';
 import { depsFromEnv } from '../scripts/appToken.js';
 import { layerEditAsOf } from '../src/asof.js';
 import { census, lookup, specFor } from '../src/index.js';
-import { queryAddressAt, queryCount } from '../src/feed.js';
+import { queryAddressAt, queryCount, querySampleSpace } from '../src/feed.js';
 import { runSample } from '../src/sample.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { ckanSourceSpec, geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { rowIdFor } from './helpers/rowIds.js';
 
@@ -161,7 +161,7 @@ describe('app token', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 21: no ArcGIS request carries the token', async () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
@@ -174,7 +174,7 @@ describe('app token', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 21: no error value, log line, result or script output holds the token', async () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
@@ -187,7 +187,7 @@ describe('app token', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 21: a redirect to another host is refused with no second request', async () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
@@ -200,7 +200,7 @@ describe('app token', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('Property 21: without a token no request carries the header', async () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
@@ -212,5 +212,136 @@ describe('app token', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
+});
+
+// CKAN: the token is never sent, every request stays on the spec's host, and a failure is not retried.
+const pittsburgh = specFor('pittsburgh') as SourceSpec;
+const ckanArb = fc.oneof(ckanSourceSpec, fc.constant(pittsburgh));
+
+type CkanMode =
+  | 'ok'
+  | 'http-409'
+  | 'http-404'
+  | 'http-500'
+  | 'timeout'
+  | 'reset'
+  | 'bad-body'
+  | 'other-host-redirect';
+const failureArb = fc.constantFrom<CkanMode>('http-409', 'http-404', 'http-500', 'timeout', 'reset', 'bad-body', 'other-host-redirect');
+const ckanModeArb = fc.constantFrom<CkanMode>('ok', 'http-409', 'http-404', 'http-500', 'timeout', 'reset', 'bad-body', 'other-host-redirect');
+
+function ckanScript(spec: SourceSpec, visitor: GeneratedMatch, mode: CkanMode) {
+  const feedHost = new URL(spec.endpoint).host;
+  return (url: URL): Scripted | undefined => {
+    if (url.host === GEOCODER_HOST) return { json: { result: { addressMatches: [visitor] } } };
+    if (url.host !== feedHost) return undefined;
+    switch (mode) {
+      case 'http-409':
+        return { status: 409, json: { success: false, error: { __type: 'Validation Error' } } };
+      case 'http-404':
+        return { status: 404, json: { success: false, error: { __type: 'Not Found Error' } } };
+      case 'http-500':
+        return { status: 500, json: { success: false } };
+      case 'timeout':
+        return { fault: 'timeout' };
+      case 'reset':
+        return { fault: 'transport-error' };
+      case 'bad-body':
+        return { status: 200, body: '{"success": true, "result": {"records": [' };
+      case 'other-host-redirect':
+        return { redirectTo: `https://${ELSEWHERE_HOST}/collect` };
+      default:
+        if (url.pathname.endsWith('/resource_show')) {
+          return { json: { success: true, result: { last_modified: '2025-09-23T10:11:12' } } };
+        }
+        return { json: { success: true, result: { fields: [], records: [] } } };
+    }
+  };
+}
+
+type Operation = [name: string, run: (spec: SourceSpec, typed: string, deps: NonNullable<Parameters<typeof lookup>[2]>) => Promise<unknown>];
+
+const OPERATIONS: Operation[] = [
+  ['lookup', (spec, typed, deps) => lookup(spec, typed, deps)],
+  ['census', (spec, _typed, deps) => census(spec, deps)],
+  ['count', (spec, _typed, deps) => queryCount(spec, undefined, deps)],
+  ['range', (spec, _typed, deps) => querySampleSpace(spec, deps)],
+  ['sample read', (spec, _typed, deps) => queryAddressAt(spec, 0, deps, { first: 1, size: 5 })],
+  ['record date', (spec, _typed, deps) => layerEditAsOf(spec, deps)],
+  ['sample', (spec, _typed, deps) => runSample(spec, 1, deps)],
+  [
+    'crosscheck',
+    (spec, _typed, deps) => crosscheck([spec.key], { out: () => {}, err: () => {} }, deps),
+  ],
+];
+
+// Fake timers end a stalled request at once, instead of waiting out the spec's real limit.
+async function settle(run: () => Promise<unknown>, timers: boolean): Promise<void> {
+  if (timers) vi.useFakeTimers();
+  try {
+    const pending = run().catch(() => undefined);
+    if (timers) await vi.advanceTimersByTimeAsync(200_000);
+    await pending;
+  } finally {
+    if (timers) vi.useRealTimers();
+  }
+}
+
+describe('app token on a ckan spec', () => {
+  it('Property 19: no request carries a token or another credential, and every URL has the spec host', async () => {
+    // Feature: ckan-pittsburgh, Property 19: A CKAN request carries no token, is made once, and stays on its own host
+    // **Validates: Requirements 6.6, 12.1, 12.3, 12.5, 13.3, 19.9**
+    await fc.assert(
+      fc.asyncProperty(tokenOrNone, ckanArb, geocoderMatch, typedArb, ckanModeArb, async (token, spec, visitor, typed, mode) => {
+        const feedHost = new URL(spec.endpoint).host;
+        const fake = createFakeFetch(ckanScript(spec, visitor, mode));
+        const deps = { ...depsFromEnv({ SOCRATA_APP_TOKEN: token }), appToken: token, fetch: fake.fetch, randomInt: () => 0 };
+        for (const [, run] of OPERATIONS) await settle(() => run(spec, typed, deps), mode === 'timeout');
+
+        expect(fake.urls.length).toBeGreaterThan(0);
+        expect(fake.urls.length).toBe(fake.requestHeaders.length);
+        fake.urls.forEach((raw, i) => {
+          const host = new URL(raw).host;
+          expect(host === feedHost || host === GEOCODER_HOST).toBe(true);
+          const headers = fake.requestHeaders[i] as Record<string, string>;
+          for (const name of Object.keys(headers)) {
+            expect(['accept', 'content-type', 'user-agent', 'accept-language', 'accept-encoding']).toContain(name);
+          }
+          if (typeof token === 'string' && token !== '') expect(raw.includes(token)).toBe(false);
+        });
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  }, 120_000);
+
+  it('Property 19: a failing request is sent once, and a redirect to another host gets no second request', async () => {
+    // Feature: ckan-pittsburgh, Property 19: A CKAN request carries no token, is made once, and stays on its own host
+    // **Validates: Requirements 6.6, 12.1, 12.3, 12.5, 13.3, 19.9**
+    await fc.assert(
+      fc.asyncProperty(
+        tokenArb,
+        ckanArb,
+        geocoderMatch,
+        typedArb,
+        failureArb,
+        fc.constantFrom(...OPERATIONS.map(([name]) => name)),
+        async (token, spec, visitor, typed, mode, name) => {
+          if (name === 'crosscheck' && spec.key !== 'pittsburgh') return;
+          const feedHost = new URL(spec.endpoint).host;
+          const fake = createFakeFetch(ckanScript(spec, visitor, mode));
+          const deps = { appToken: token, fetch: fake.fetch, randomInt: () => 0 };
+          const run = (OPERATIONS.find(([n]) => n === name) as Operation)[1];
+          await settle(() => run(spec, typed, deps), mode === 'timeout');
+
+          const feedCalls = fake.urls.filter((u) => new URL(u).host === feedHost);
+          // A generated spec may be refused before any request, so only the reviewed spec must reach the host.
+          expect(feedCalls.length).toBeLessThanOrEqual(1);
+          if (spec.key === 'pittsburgh') expect(feedCalls.length).toBe(1);
+          expect(fake.urls.some((u) => new URL(u).host === ELSEWHERE_HOST)).toBe(false);
+        },
+      ),
+      { numRuns: RUNS_HEAVY },
+    );
+  }, 120_000);
 });

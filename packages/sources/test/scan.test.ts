@@ -194,10 +194,35 @@ describe('static scans', () => {
       const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
       for (const s of specifiers) expect(forbiddenImports.test(s), `${f.rel} imports ${s}`).toBe(false);
     }
-    const words = /\b(?:Pittsburgh|Chicago|Newark|Milwaukee|Cleveland|CKAN|Crew\s*App|aavi-watch)\b|water\s*system\s*boundar/i;
+    const words = /\b(?:Pittsburgh|Chicago|Newark|Milwaukee|Cleveland|Crew\s*App|aavi-watch)\b|water\s*system\s*boundar/i;
     const acronyms = /\b(?:EPA|SODA|SDWIS)\b/;
     const found = (text: string): boolean => words.test(text) || acronyms.test(text);
-    expect(ALL.filter((f) => found(f.code)).map((f) => f.rel)).toEqual([]);
+    // Pittsburgh is a registered city: specs.ts imports its data file and the fixture recorder
+    // names its public building. No other city name is allowed anywhere.
+    const pittsburghHomes = new Set(['src/specs.ts', 'scripts/record-fixtures.ts']);
+    const stripPittsburgh = (f: Scanned): string => (pittsburghHomes.has(f.rel) ? f.code.replace(/pittsburgh/gi, '') : f.code);
+    expect(ALL.filter((f) => found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
+    expect(filesMatching(ALL, /\bPittsburgh\b/i).filter((rel) => !pittsburghHomes.has(rel))).toEqual([]);
+  });
+
+  it('the CKAN name appears only where the dialect is named or read', () => {
+    // The dialect value is data in the spec files and the one place a spec picks a reader.
+    // Any other file naming it would mean dialect behaviour has leaked out of src/dialects.
+    const allowed = new Set([
+      'src/types.ts',
+      'src/spec.ts',
+      'src/specs.ts',
+      'src/dialects/ckan.ts',
+      'src/feed.ts',
+      'src/where.ts',
+      'src/quote.ts',
+      'src/sample.ts',
+      'src/index.ts',
+      'src/asof.ts',
+      'scripts/record-fixtures.ts',
+    ]);
+    const offenders = ALL.filter((f) => /\bckan\b/i.test(f.code) && !allowed.has(f.rel)).map((f) => f.rel);
+    expect(offenders).toEqual([]);
   });
 
   it('no file in src imports node:fs or node:path', () => {
@@ -240,13 +265,58 @@ describe('static scans', () => {
   it('dialect files hold request text and reply reading only', () => {
     const ten = ['candidateUrl', 'readCandidates', 'groupedUrl', 'readGroups', 'countUrl', 'readCount', 'addressAtUrl', 'readAddressAt', 'recordDateUrl', 'readRecordDate'];
     const dialects = SRC.filter((f) => f.rel.startsWith('src/dialects/'));
-    expect(dialects.map((f) => f.rel)).toEqual(['src/dialects/arcgis.ts', 'src/dialects/socrata.ts']);
+    expect(dialects.map((f) => f.rel)).toEqual(['src/dialects/arcgis.ts', 'src/dialects/ckan.ts', 'src/dialects/socrata.ts']);
     for (const f of dialects) {
       expect(f.code, f.rel).not.toMatch(/\bguardedJson\b/);
+      expect(f.code, f.rel).toMatch(/export\s+function\s+filterStyle\b/);
+      expect(f.code, f.rel).not.toMatch(/\bappToken\b/);
       const specifiers = [...f.code.matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
       for (const s of specifiers) expect(/(^|\/)net(\.js)?$/.test(s), `${f.rel} imports ${s}`).toBe(false);
       const exported = [...f.code.matchAll(/export\s+function\s+(\w+)/g)].map((m) => m[1] as string).filter((n) => ten.includes(n));
       expect({ rel: f.rel, names: exported.sort() }).toEqual({ rel: f.rel, names: [...ten].sort() });
+    }
+  });
+
+  it('ckan.ts imports no other dialect, holds no absolute URL and no fetch', () => {
+    const ckan = SRC.find((f) => f.rel === 'src/dialects/ckan.ts');
+    expect(ckan).toBeDefined();
+    const specifiers = [...(ckan?.code ?? '').matchAll(/(?:from|import|require\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string);
+    for (const s of specifiers) expect(/(^|\/)(arcgis|socrata)(\.js)?$/.test(s), `ckan.ts imports ${s}`).toBe(false);
+    expect(ckan?.strings.filter((s) => /https?:\/\//.test(s))).toEqual([]);
+    expect(ckan?.code).not.toMatch(/\bfetch\b/);
+  });
+
+  it('where.ts calls quoteLiteral once, inside the quote helper', () => {
+    const where = SRC.find((f) => f.rel === 'src/where.ts');
+    expect(where).toBeDefined();
+    const code = where?.code ?? '';
+    expect(code.match(/\bquoteLiteral\s*\(/g)?.length).toBe(1);
+    const start = code.indexOf('function quote(');
+    const end = code.indexOf('\n}', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(code.slice(start, end)).toMatch(/\bquoteLiteral\s*\(/);
+  });
+
+  it('no SQL template in a dialect file holds a semicolon, a block comment or a line comment', () => {
+    // A quoted value is refused for these in quote.ts and the ckan filter. The templates
+    // are the other way text could reach the server, so they must not carry them either.
+    // The two-hyphen string in ckan.ts is the refusal test, a plain string and not a template.
+    const dialects = SRC.filter((f) => f.rel.startsWith('src/dialects/'));
+    const hits = dialects.flatMap((f) =>
+      f.strings
+        .filter((s) => s.startsWith('`') && /\b(?:SELECT|FROM)\b/.test(s) && /;|\/\*|--/.test(s))
+        .map((s) => `${f.rel}: ${s}`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it('every package script that runs a built script sets ipv4first right after node', () => {
+    // The Census geocoder is unreachable over IPv6 from some hosts, so name lookup must prefer IPv4.
+    const pkg = JSON.parse(readFileSync(join(PACKAGE_FOLDER, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    const running = Object.entries(pkg.scripts).filter(([, cmd]) => /dist\/scripts\//.test(cmd) && /\bnode\b/.test(cmd));
+    expect(running.length).toBeGreaterThan(0);
+    for (const [name, cmd] of running) {
+      expect(cmd, name).toMatch(/\bnode\s+--dns-result-order=ipv4first\b/);
     }
   });
 

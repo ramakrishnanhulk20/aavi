@@ -28,10 +28,27 @@ export function asOfFromValue(value: unknown, basis: AsOfBasis): AsOf {
   }
 }
 
+// CKAN last_modified is a local timestamp with no zone. Only its day is kept, so no
+// zone guess can move the date.
+export function lastModifiedAsOf(value: unknown): AsOf {
+  try {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(value)) {
+      return 'date unavailable';
+    }
+    const day = value.slice(0, 10);
+    const checked = dayTextAsOf(day, 'record date');
+    if (checked === 'date unavailable') return 'date unavailable';
+    return { date: day, basis: 'dataset last updated' };
+  } catch {
+    return 'date unavailable';
+  }
+}
+
 export async function layerEditAsOf(spec: SourceSpec, deps: Deps): Promise<AsOf> {
   try {
     const outcome = await queryLayerEditDate(spec, deps);
     if (outcome.kind !== 'value') return 'date unavailable';
+    if (spec.dialect === 'ckan') return lastModifiedAsOf(outcome.value);
     if (spec.dialect !== 'socrata') return asOfFromValue(outcome.value, 'layer last edited');
     // Socrata rowsUpdatedAt is epoch seconds. Milliseconds fall outside the range and are refused.
     const seconds = outcome.value;

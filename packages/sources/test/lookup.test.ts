@@ -10,8 +10,9 @@ import { buildAnswer } from '../src/answer.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { detroitSpec, lookup } from '../src/index.js';
 import { specFor } from '../src/specs.js';
-import type { GeocoderMatch } from '../src/types.js';
+import type { Answer, GeocoderMatch, SourceSpec } from '../src/types.js';
 import { buildCandidateWhere } from '../src/where.js';
+import { createCkanServer, type CkanRow } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 
 // Passes every call to the real classifier. A row whose whole-line value is this text makes it
@@ -23,7 +24,7 @@ vi.mock('../src/classify.js', async (importOriginal) => {
   return {
     ...real,
     classifyRecord: (row: any, spec: any) => {
-      if (row?.[spec.wholeLine!.field] === 'THROW-IN-CLASSIFY') throw new TypeError('forced');
+      if (row?.[spec.wholeLine?.field] === 'THROW-IN-CLASSIFY') throw new TypeError('forced');
       return real.classifyRecord(row, spec);
     },
   };
@@ -569,4 +570,140 @@ describe('lookup on a Socrata layer that declares a ZIP column', () => {
       expect(result).not.toHaveProperty('class');
     },
   );
+});
+
+// Does not cover a live CKAN server or the sample. Rows are built at run time from the recorded
+// Geocoder match for a public building, and the scripted datastore answers every candidate request.
+describe('lookup on a CKAN layer', () => {
+  const RESOURCE = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
+  const HOST = 'data.example.org';
+  const TYPED = woodwardTyped;
+  const home = splitMatched(woodwardMatch)!;
+  const visitorZip = home.zip;
+  const otherZip = visitorZip === '00000' ? '00001' : '00000';
+  const askedFor = `${home.houseNumber} ${home.streetPart}, PA ${visitorZip}`;
+  const CLASS_MAP = { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' } as const;
+
+  const ckan: SourceSpec = {
+    key: 'testcity',
+    name: 'Test City Lead Data',
+    publisherPage: 'https://example.org/lead',
+    dialect: 'ckan',
+    endpoint: `https://${HOST}/api/3/action/datastore_search_sql`,
+    resource: RESOURCE,
+    locality: { state: 'PA' },
+    addressField: 'STREET',
+    houseNumberField: 'NUM',
+    addressPattern: 'split',
+    zipField: 'ZIP',
+    asOf: { kind: 'layer-edit' },
+    utilitySide: { official: { field: 'public_status', classMap: { ...CLASS_MAP } } },
+    homeSide: { official: { field: 'private_status', classMap: { ...CLASS_MAP } } },
+  };
+
+  function row(status: string, over: CkanRow = {}): CkanRow {
+    return {
+      NUM: home.houseNumber,
+      STREET: home.streetPart,
+      ZIP: visitorZip,
+      public_status: status,
+      private_status: 'NOT LEAD',
+      ...over,
+    };
+  }
+
+  function ckanTransport(rows: CkanRow[], opts: { unfiltered?: boolean; geocoder?: unknown } = {}) {
+    const server = createCkanServer({
+      leadResource: RESOURCE,
+      leadRows: rows,
+      lastModified: '2025-09-23T10:11:12',
+      ...(opts.unfiltered ? { faults: { candidates: 'unfiltered' as const } } : {}),
+    });
+    const asked: string[] = [];
+    const fake = createFakeFetch((url, call): Scripted | undefined => {
+      if (url.host === GEOCODER_HOST) {
+        const text = url.searchParams.get('address') ?? '';
+        if (text === TYPED) return { json: opts.geocoder ?? woodwardGeocode };
+        asked.push(text);
+        return { json: text === askedFor ? woodwardGeocode : { result: { addressMatches: [] } } };
+      }
+      return server.route(url, call);
+    });
+    const requests = () => fake.urls.filter((u) => new URL(u).host === HOST);
+    return { fetch: fake.fetch, asked, requests };
+  }
+
+  it('the same house in two ZIPs, both returned, answers from the visitor ZIP only', async () => {
+    const t = ckanTransport([row('LEAD', { ZIP: otherZip }), row('NOT LEAD', { ZIP: ` ${visitorZip}\t` })], {
+      unfiltered: true,
+    });
+    const result = await lookup(ckan, TYPED, { fetch: t.fetch });
+    expect(result).toMatchObject({ state: 'answer', recordCount: 1, class: 'non-lead' });
+    expect(t.asked).toEqual([askedFor]);
+  });
+
+  it('two parcels at one home give the most severe class and recordCount 2', async () => {
+    const t = ckanTransport([row('NOT LEAD'), row('LEAD')]);
+    const result = await lookup(ckan, TYPED, { fetch: t.fetch });
+    expect(result.state).toBe('answer');
+    expect((result as Answer).class).toBe('lead');
+    expect((result as Answer).recordCount).toBe(2);
+  });
+
+  it('the Geocoder text for a kept row is the row address, PA and the ZIP', async () => {
+    const t = ckanTransport([row('NOT LEAD', { NUM: ` ${home.houseNumber}\n`, STREET: `\t${home.streetPart} ` })], {
+      unfiltered: true,
+    });
+    const result = await lookup(ckan, TYPED, { fetch: t.fetch });
+    expect(result.state).toBe('answer');
+    expect(t.asked).toEqual([`${home.houseNumber} ${home.streetPart}, PA ${visitorZip}`]);
+  });
+
+  it.each([
+    ['a blank ZIP', { ZIP: '  ' }],
+    ['a ZIP that is a number', { ZIP: 48226 }],
+    ['a null ZIP', { ZIP: null }],
+    ['a blank house number', { NUM: ' \t' }],
+    ['a house number that is a number', { NUM: 5 }],
+    ['a null house number', { NUM: null }],
+    ['a blank street', { STREET: '  ' }],
+    ['a street that is a number', { STREET: 7 }],
+    ['a null street', { STREET: null }],
+  ])('a row with %s is unconfirmed and never sent to the Geocoder', async (_label, over) => {
+    const lone = ckanTransport([row('LEAD', over)], { unfiltered: true });
+    expect(await lookup(ckan, TYPED, { fetch: lone.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(lone.asked).toEqual([]);
+
+    const blocking = ckanTransport([row('NOT LEAD'), row('LEAD', over)], { unfiltered: true });
+    expect(await lookup(ckan, TYPED, { fetch: blocking.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
+    expect(blocking.asked).toEqual([askedFor]);
+  });
+
+  it('six rows give could-not-confirm-unique-match', async () => {
+    const t = ckanTransport(Array.from({ length: 6 }, () => row('NOT LEAD')));
+    expect(await lookup(ckan, TYPED, { fetch: t.fetch })).toEqual({ state: 'could-not-confirm-unique-match' });
+    expect(t.asked).toEqual([]);
+  });
+
+  it.each([
+    ['house number', (m: any) => (m.matchedAddress = `${home.houseNumber}% ${m.matchedAddress.split(' ').slice(1).join(' ')}`)],
+    ['street', (m: any) => (m.addressComponents.streetName = `${m.addressComponents.streetName}%`)],
+  ])('a refused %s sends no request and gives no-exact-match', async (_label, change) => {
+    const refused = structuredClone(woodwardGeocode);
+    change(refused.result.addressMatches[0]);
+    const t = ckanTransport([row('LEAD')], { geocoder: refused });
+    expect(await lookup(ckan, TYPED, { fetch: t.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(t.requests()).toHaveLength(0);
+  });
+
+  it('a Geocoder match with no ZIP gives source-unavailable and no candidate request', async () => {
+    const noZip = structuredClone(woodwardGeocode);
+    delete noZip.result.addressMatches[0].addressComponents.zip;
+    const t = ckanTransport([row('LEAD')], { geocoder: noZip });
+    const result = await lookup(ckan, TYPED, { fetch: t.fetch });
+    expect(result).toEqual({ state: 'source-unavailable' });
+    expect(t.requests()).toHaveLength(0);
+  });
 });

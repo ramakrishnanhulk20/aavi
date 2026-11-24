@@ -164,10 +164,20 @@ function need(key: string): SourceSpec {
   return spec;
 }
 
-const KEYS = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron', 'nys'];
+const KEYS = [
+  'detroit',
+  'denver',
+  'philadelphia',
+  'dallas',
+  'stlouis',
+  'dc',
+  'akron',
+  'nys',
+  'pittsburgh',
+];
 
 describe('registry', () => {
-  it('holds exactly the eight keys', () => {
+  it('holds exactly the nine keys', () => {
     expect([...specs.keys()].sort()).toEqual([...KEYS].sort());
   });
 
@@ -277,6 +287,86 @@ describe('classifier examples on the new specs', () => {
     expect(oneUnknown.overall).toBe('unknown');
     const oneMissing = classifyRecord({ utilstatus: 2, utilmaterial: 81, custmaterial: 81 }, stl);
     expect(oneMissing.overall).toBe('unknown');
+  });
+});
+
+// The object under "Pittsburgh file" in the ckan-pittsburgh design.
+const PITTSBURGH_DESIGN = {
+  key: 'pittsburgh',
+  name: 'Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data',
+  publisherPage: 'https://data.wprdc.org/dataset/lead-risk',
+  dialect: 'ckan',
+  endpoint: 'https://data.wprdc.org/api/3/action/datastore_search_sql',
+  resource: '2ddfd798-b71a-4f78-bc17-8c54c6a30511',
+  addressTable: { resource: '65855e14-549e-4992-b5be-d629afc676fa', key: 'PARID', leadKey: 'parcel_id' },
+  locality: { state: 'PA' },
+  addressField: 'PROPERTYADDRESS',
+  houseNumberField: 'PROPERTYHOUSENUM',
+  addressPattern: 'split',
+  zipField: 'PROPERTYZIP',
+  timeoutMs: 30000,
+  asOf: { kind: 'layer-edit' },
+  utilitySide: {
+    official: {
+      field: 'public_status',
+      classMap: { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' },
+    },
+  },
+  homeSide: {
+    official: {
+      field: 'private_status',
+      classMap: { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' },
+    },
+  },
+};
+
+describe('pittsburgh spec', () => {
+  const row = (pub: unknown, priv: unknown) => ({ public_status: pub, private_status: priv });
+
+  it('file equals the object in the design, entry by entry', () => {
+    const parsed = JSON.parse(readFileSync(join(PACKAGE_FOLDER, 'sources', 'pittsburgh.json'), 'utf8'));
+    expect(parsed).toStrictEqual(PITTSBURGH_DESIGN);
+  });
+
+  it('both class maps list exactly LEAD, NOT LEAD and UNKNOWN', () => {
+    const spec = need('pittsburgh');
+    for (const map of [spec.utilitySide?.official?.classMap, spec.homeSide?.official?.classMap]) {
+      expect(Object.keys(map ?? {}).sort()).toEqual(['LEAD', 'NOT LEAD', 'UNKNOWN']);
+    }
+  });
+
+  it('declares no wholeLine, cityField, exclude or groupTimeoutMs', () => {
+    const spec = need('pittsburgh') as unknown as Record<string, unknown>;
+    for (const name of ['wholeLine', 'cityField', 'exclude', 'groupTimeoutMs']) {
+      expect(name in spec).toBe(false);
+    }
+  });
+
+  it('NOT LEAD on both sides reads non-lead', () => {
+    const r = classifyRecord(row('NOT LEAD', 'NOT LEAD'), need('pittsburgh'));
+    expect(r.utilitySide).toMatchObject({ class: NL });
+    expect(r.homeSide).toMatchObject({ class: NL });
+    expect(r.overall).toBe(NL);
+  });
+
+  it('NO LINE, blanks, null, lower case, unlisted text and non-text values read unknown', () => {
+    const spec = need('pittsburgh');
+    for (const value of ['NO LINE', '', ' ', 'not lead', 'Not Lead', 'COPPER', 'NOT  LEAD', 5, true, {}, null]) {
+      const r = classifyRecord(row(value, 'NOT LEAD'), spec);
+      expect(r.utilitySide).toMatchObject({ class: UN });
+      expect(r.overall).toBe(UN);
+    }
+  });
+
+  it('UNKNOWN on one side and null on the other reads unknown overall', () => {
+    const r = classifyRecord(row('UNKNOWN', null), need('pittsburgh'));
+    expect(r.overall).toBe(UN);
+  });
+
+  it('LEAD on one side and NOT LEAD on the other reads lead', () => {
+    const spec = need('pittsburgh');
+    expect(classifyRecord(row('LEAD', 'NOT LEAD'), spec).overall).toBe(LD);
+    expect(classifyRecord(row('NOT LEAD', 'LEAD'), spec).overall).toBe(LD);
   });
 });
 

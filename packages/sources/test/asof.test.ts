@@ -287,3 +287,83 @@ describe('Socrata dataset date', () => {
     expect(result).toMatchObject({ asOf: { date: '2023-11-18', basis: 'layer last edited' } });
   });
 });
+
+describe('CKAN dataset date', () => {
+  const pittsburgh = specFor('pittsburgh') as SourceSpec;
+  const UNAVAILABLE = 'date unavailable';
+
+  async function read(reply: Scripted) {
+    const fake = createFakeFetch(() => reply);
+    const asOf = await layerEditAsOf(pittsburgh, { fetch: fake.fetch });
+    return { asOf, urls: fake.urls };
+  }
+  const modified = (value: unknown): Scripted => ({ json: { success: true, result: { last_modified: value } } });
+
+  it('keeps the day of the live form, with the dataset last updated basis', async () => {
+    expect((await read(modified('2025-09-23T14:05:11.123456'))).asOf).toEqual({
+      date: '2025-09-23',
+      basis: 'dataset last updated',
+    });
+    expect((await read(modified('2025-09-23T14:05:11'))).asOf).toEqual({
+      date: '2025-09-23',
+      basis: 'dataset last updated',
+    });
+  });
+
+  it('accepts both bounds', async () => {
+    expect((await read(modified('2000-01-01T00:00:00'))).asOf).toEqual({ date: '2000-01-01', basis: 'dataset last updated' });
+    expect((await read(modified('2100-01-01T00:00:00'))).asOf).toEqual({ date: '2100-01-01', basis: 'dataset last updated' });
+  });
+
+  it.each([
+    ['a Z suffix', '2025-09-23T14:05:11Z'],
+    ['an offset suffix', '2025-09-23T14:05:11+00:00'],
+    ['an impossible day', '2026-02-30T00:00:00'],
+    ['a day before the lower bound', '1999-12-31T00:00:00'],
+    ['a day after the upper bound', '2100-01-02T00:00:00'],
+    ['a day with no time', '2025-09-23'],
+    ['a trailing newline', '2025-09-23T14:05:11\n'],
+    ['a number', 1_758_636_311_000],
+    ['null', null],
+  ])('gives date unavailable for %s', async (_name, value) => {
+    expect((await read(modified(value))).asOf).toBe(UNAVAILABLE);
+  });
+
+  it.each([
+    ['a server error', { fault: 'server-error' } as Scripted],
+    ['an oversize body', { fault: 'oversize-body' } as Scripted],
+    ['a malformed body', { fault: 'malformed-json' } as Scripted],
+    ['success not true', { json: { success: false, result: { last_modified: '2025-09-23T00:00:00' } } } as Scripted],
+    ['no result', { json: { success: true } } as Scripted],
+  ])('gives date unavailable after %s', async (_name, reply) => {
+    expect((await read(reply)).asOf).toBe(UNAVAILABLE);
+  });
+
+  it('gives date unavailable after a timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+      const pending = layerEditAsOf(pittsburgh, { fetch: fake.fetch });
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(await pending).toBe(UNAVAILABLE);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks resource_show with the resource id on the spec own host, once', async () => {
+    const { urls } = await read(modified('2025-09-23T00:00:00'));
+    expect(urls).toHaveLength(1);
+    const url = new URL(urls[0]!);
+    expect(url.host).toBe(new URL(pittsburgh.endpoint).host);
+    expect(url.pathname).toBe('/api/3/action/resource_show');
+    expect(url.searchParams.get('id')).toBe(pittsburgh.resource);
+  });
+
+  it('keeps the ArcGIS and Socrata bases', async () => {
+    const nys = specFor('nys') as SourceSpec;
+    const fake = createFakeFetch(() => ({ json: { rowsUpdatedAt: 1_700_000_000 } }));
+    expect(await layerEditAsOf(nys, { fetch: fake.fetch })).toEqual({ date: '2023-11-14', basis: 'dataset last updated' });
+    expect(layerSpec.dialect).toBe('arcgis');
+  });
+});

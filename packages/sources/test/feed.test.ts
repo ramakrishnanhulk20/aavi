@@ -1,5 +1,5 @@
-// Does not cover the where clause. The property file covers
-// outFields for generated specs. Network faults are scripted, not recorded.
+// Does not cover the where clause, generated specs or CKAN reply parsing. The property files
+// and the dialect tests do. Network faults are scripted, not recorded.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import {
   queryGroupedCounts,
   queryLayerEditDate,
   queryPartGroups,
+  querySampleSpace,
   timeoutFor,
 } from '../src/feed.js';
 import { TIMEOUT_MS } from '../src/net.js';
@@ -415,5 +416,147 @@ describe('queryAddressAt for nys', () => {
     );
     const out = await queryAddressAt(nysSpec, 0, { fetch: down.fetch });
     expect(out.kind).toBe('failed');
+  });
+});
+
+const pittsburghSpec = specFor('pittsburgh') as SourceSpec;
+
+function ckanOk(records: Record<string, unknown>[]): Scripted {
+  return { json: { success: true, result: { fields: [], records } } };
+}
+
+function sqlOfUrl(url: string | undefined): string {
+  return paramsOf(url).get('sql') as string;
+}
+
+describe('groupCap for ckan', () => {
+  it('is 5000 for ckan and socrata, and 1000 for arcgis', () => {
+    expect(groupCap(pittsburghSpec)).toBe(5000);
+    expect(groupCap(nysSpec)).toBe(5000);
+    expect(groupCap(detroitSpec)).toBe(1000);
+  });
+});
+
+describe('timeoutFor for ckan', () => {
+  const base = { ...pittsburghSpec, timeoutMs: undefined, groupTimeoutMs: undefined } as SourceSpec;
+  const kinds = ['candidates', 'group', 'count', 'address', 'record-date', 'range'] as const;
+
+  it.each(kinds)('uses the shared default for %s when the spec sets nothing', (kind) => {
+    expect(timeoutFor(base, kind)).toBe(TIMEOUT_MS);
+  });
+
+  it.each(kinds)('uses timeoutMs for %s and groupTimeoutMs only for group', (kind) => {
+    const spec = { ...base, timeoutMs: 20000, groupTimeoutMs: 90000 } as SourceSpec;
+    expect(timeoutFor(spec, kind)).toBe(kind === 'group' ? 90000 : 20000);
+  });
+
+  it('gives Pittsburgh 30000 for the grouped request', () => {
+    expect(timeoutFor(pittsburghSpec, 'group')).toBe(30000);
+  });
+
+  it('waits 30000 ms for Pittsburgh grouped counts before the timeout', async () => {
+    vi.useFakeTimers();
+    const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+    const pending = queryPartGroups(pittsburghSpec, { fetch: fake.fetch });
+    let settled = false;
+    void pending.then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(29999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({ kind: 'failed', reason: 'timeout' });
+  });
+});
+
+describe('candidate fields', () => {
+  it('ends the Pittsburgh select list with the house number column', async () => {
+    const fake = createFakeFetch(() => ckanOk([]));
+    await queryCandidates(pittsburghSpec, '1=1', { fetch: fake.fetch });
+    const list = /^SELECT (.+?) FROM /.exec(sqlOfUrl(fake.urls[0]))?.[1] as string;
+    expect(list.endsWith(`a."${pittsburghSpec.houseNumberField}"`)).toBe(true);
+  });
+
+  it('keeps Detroit outFields equal to the 0.5.0 string', async () => {
+    const fake = createFakeFetch(() => ({ json: { features: [] } }));
+    await queryCandidates(detroitSpec, '1=1', { fetch: fake.fetch });
+    expect(paramsOf(fake.urls[0]).get('outFields')).toBe(
+      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL',
+    );
+  });
+});
+
+describe('queryAddressAt for a ckan spec', () => {
+  const space = { size: 10, first: 100 };
+
+  it.each([
+    ['below the range', -1, space],
+    ['above the range', 10, space],
+    ['a fractional index', 1.5, space],
+    ['not a number', Number.NaN, space],
+    ['no space', 1, undefined],
+  ])('gives error with no request for %s', async (_name, index, given) => {
+    const fake = createFakeFetch(() => ckanOk([]));
+    const out = await queryAddressAt(pittsburghSpec, index, { fetch: fake.fetch }, given);
+    expect(out).toEqual({ kind: 'error' });
+    expect(fake.calls()).toBe(0);
+  });
+
+  it.each([0, 9])('asks for the row id first + %i', async (index) => {
+    const fake = createFakeFetch(() => ckanOk([]));
+    const out = await queryAddressAt(pittsburghSpec, index, { fetch: fake.fetch }, space);
+    expect(out).toEqual({ kind: 'unresolved' });
+    expect(fake.calls()).toBe(1);
+    expect(sqlOfUrl(fake.urls[0])).toContain(`l."_id" = ${100 + index}`);
+  });
+});
+
+describe('querySampleSpace for a ckan spec', () => {
+  async function spaceFor(lo: unknown, hi: unknown) {
+    const fake = createFakeFetch(() => ckanOk([{ lo, hi }]));
+    return { out: await querySampleSpace(pittsburghSpec, { fetch: fake.fetch }), fake };
+  }
+
+  it('gives size and first from lo and hi with one request', async () => {
+    const { out, fake } = await spaceFor(5, 14);
+    expect(out).toEqual({ kind: 'space', size: 10, first: 5 });
+    expect(fake.calls()).toBe(1);
+  });
+
+  it('accepts a size of exactly 2^48 - 1', async () => {
+    const { out } = await spaceFor(0, 2 ** 48 - 2);
+    expect(out).toEqual({ kind: 'space', size: 2 ** 48 - 1, first: 0 });
+  });
+
+  it('gives bad-range for a size above 2^48 - 1', async () => {
+    const { out } = await spaceFor(0, 2 ** 48 - 1);
+    expect(out).toEqual({ kind: 'bad-range' });
+  });
+
+  it.each([
+    ['lo above hi', 9, 3],
+    ['a null range', null, null],
+    ['a negative lo', -1, 4],
+  ])('gives bad-range for %s', async (_name, lo, hi) => {
+    expect((await spaceFor(lo, hi)).out).toEqual({ kind: 'bad-range' });
+  });
+});
+
+describe('the app token on a ckan request', () => {
+  it('is never sent, even when deps.appToken is set', async () => {
+    const fake = createFakeFetch((url) =>
+      url.pathname.endsWith('resource_show')
+        ? { json: { success: true, result: { last_modified: '2024-01-01' } } }
+        : ckanOk([{ n: 1, lo: 1, hi: 2 }]),
+    );
+    const deps = { fetch: fake.fetch, appToken: 'secret-token-value' };
+    await queryCandidates(pittsburghSpec, '1=1', deps);
+    await queryPartGroups(pittsburghSpec, deps);
+    await queryCount(pittsburghSpec, undefined, deps);
+    await queryLayerEditDate(pittsburghSpec, deps);
+    await querySampleSpace(pittsburghSpec, deps);
+    await queryAddressAt(pittsburghSpec, 0, deps, { size: 2, first: 1 });
+    expect(fake.calls()).toBe(6);
+    for (const headers of fake.requestHeaders) expect(Object.keys(headers)).not.toContain('x-app-token');
   });
 });

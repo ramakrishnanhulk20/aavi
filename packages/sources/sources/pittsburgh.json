@@ -1,0 +1,18 @@
+{
+  "key": "pittsburgh",
+  "name": "Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data",
+  "publisherPage": "https://data.wprdc.org/dataset/lead-risk",
+  "dialect": "ckan",
+  "endpoint": "https://data.wprdc.org/api/3/action/datastore_search_sql",
+  "resource": "2ddfd798-b71a-4f78-bc17-8c54c6a30511",
+  "addressTable": {"resource": "65855e14-549e-4992-b5be-d629afc676fa", "key": "PARID", "leadKey": "parcel_id"},
+  "locality": {"state": "PA"},
+  "addressField": "PROPERTYADDRESS",
+  "houseNumberField": "PROPERTYHOUSENUM",
+  "addressPattern": "split",
+  "zipField": "PROPERTYZIP",
+  "timeoutMs": 30000,
+  "asOf": {"kind": "layer-edit"},
+  "utilitySide": {"official": {"field": "public_status", "classMap": {"LEAD": "lead", "NOT LEAD": "non-lead", "UNKNOWN": "unknown"}}},
+  "homeSide": {"official": {"field": "private_status", "classMap": {"LEAD": "lead", "NOT LEAD": "non-lead", "UNKNOWN": "unknown"}}}
+}

@@ -3,6 +3,8 @@
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  filterStyleFor,
+  querySampleSpace,
   queryAddressAt,
   queryCandidates,
   queryCount,
@@ -13,7 +15,7 @@ import {
 import { geocode } from '../src/geocode.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 import { buildSampleWhere } from '../src/where.js';
-import { extendedSourceSpec, word } from './helpers/generators.js';
+import { ckanSourceSpec, extendedSourceSpec, word } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const DEFAULT_MS = 10_000;
@@ -83,6 +85,48 @@ describe('per-request timeouts', () => {
       { numRuns: RUNS_HEAVY },
     );
   });
+
+  it('Property 21: a grouped CKAN request uses groupTimeoutMs, else timeoutMs, else 10000', async () => {
+    // Feature: ckan-pittsburgh, Property 21: Each CKAN request uses its own timeout
+    // **Validates: Requirements 9.10, 10.9, 19.11**
+    await fc.assert(
+      fc.asyncProperty(ckanSourceSpec, async (spec) => {
+        const limit = groupLimit(spec);
+        const calls: Array<() => Promise<unknown>> = [() => queryPartGroups(spec, neverSettles)];
+        if (spec.wholeLine) calls.push(() => queryGroupedCounts(spec, neverSettles));
+        for (const call of calls) {
+          expect(await expectLimit(limit, call)).toEqual({ kind: 'failed', reason: 'timeout' });
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('Property 21: every other CKAN request, range included, uses timeoutMs and never groupTimeoutMs', async () => {
+    // Feature: ckan-pittsburgh, Property 21: Each CKAN request uses its own timeout
+    // **Validates: Requirements 9.10, 10.9, 19.11**
+    await fc.assert(
+      fc.asyncProperty(ckanSourceSpec, async (spec) => {
+        const limit = ownLimit(spec);
+        const calls: Array<() => Promise<unknown>> = [
+          () => queryCandidates(spec, '1=1', neverSettles),
+          () => queryCount(spec, undefined, neverSettles),
+          () => queryLayerEditDate(spec, neverSettles),
+        ];
+        // A spec with no sample filter returns an error before any request, so it has no timeout to check.
+        if (buildSampleWhere(spec, filterStyleFor(spec)) !== null) {
+          calls.push(
+            () => querySampleSpace(spec, neverSettles),
+            () => queryAddressAt(spec, 0, neverSettles, { size: 1, first: 0 }),
+          );
+        }
+        for (const call of calls) {
+          expect(await expectLimit(limit, call)).toEqual({ kind: 'failed', reason: 'timeout' });
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  }, 120_000);
 
   it('Property 20: each Geocoder call times out at 10000', async () => {
     // Feature: socrata-nys, Property 20: Each request uses its own timeout

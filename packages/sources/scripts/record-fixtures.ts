@@ -1,9 +1,10 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { asciiUpper, splitMatched } from '../src/address.js';
+import { asciiUpper, rowAddress, splitMatched } from '../src/address.js';
 import { checkTown, checkZip, rowQuery } from '../src/confirm.js';
 import {
+  filterStyleFor,
   queryCandidates,
   queryCount,
   queryGroupedCounts,
@@ -39,6 +40,7 @@ const BUILDINGS: Readonly<Record<string, Building>> = {
   dc: { number: '2000', typedStreet: '14th St NW', word: '14TH', tail: 'Washington, DC 20009' },
   akron: { number: '166', typedStreet: 'S High St', word: 'HIGH', tail: 'Akron, OH 44308' },
   nys: { number: '65', typedStreet: 'Niagara Sq', word: 'NIAGARA', tail: 'Buffalo, NY 14202' },
+  pittsburgh: { number: '414', typedStreet: 'Grant St', word: 'GRANT', tail: 'Pittsburgh, PA 15219' },
 };
 
 export interface Io {
@@ -112,6 +114,29 @@ function reduceView(text: string): string {
   return `${JSON.stringify(kept)}\n`;
 }
 
+// A CKAN resource_show reply wraps the resource in `result`. Only id, name and last_modified are
+// kept, flat, because the rest of the reply is not needed to read the record date.
+const RESOURCE_KEEP = ['id', 'name', 'last_modified'] as const;
+
+function reduceResource(text: string): string {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new Abort('bad-resource');
+  }
+  const result =
+    typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>).result
+      : undefined;
+  if (typeof result !== 'object' || result === null || Array.isArray(result)) throw new Abort('bad-resource');
+  const kept: Record<string, unknown> = {};
+  for (const name of RESOURCE_KEEP) {
+    if (Object.hasOwn(result, name)) kept[name] = (result as Record<string, unknown>)[name];
+  }
+  return `${JSON.stringify(kept)}\n`;
+}
+
 // Everything is held in memory until every check has passed.
 async function collect(
   spec: SourceSpec,
@@ -134,7 +159,7 @@ async function collect(
   if (home === null) throw new Abort('building-components');
   out.push({ name: 'geocode.json', text: geoText });
 
-  const where = buildCandidateWhere(spec, home);
+  const where = buildCandidateWhere(spec, home, filterStyleFor(spec));
   if (where === null) throw new Abort('building-where');
   const feed = await queryCandidates(spec, where, calls);
   if (feed.kind !== 'rows') throw new Abort(failKind(feed));
@@ -142,8 +167,8 @@ async function collect(
   if (feed.rows.length === 0) throw new Abort('no-candidates');
 
   for (const row of feed.rows) {
-    const address = row[spec.addressField];
-    if (typeof address !== 'string' || !passes(address)) throw new Abort('candidate-not-building');
+    const address = rowAddress(spec, row);
+    if (address === null || !passes(address)) throw new Abort('candidate-not-building');
   }
   out.push({ name: 'feed-candidates.json', text: feedText });
 
@@ -153,7 +178,8 @@ async function collect(
     const town = checkTown(spec, row, home.town);
     const zip = checkZip(spec, row, home.zip);
     if (town === 'differs' || town === 'unusable' || zip === 'differs' || zip === 'unusable') continue;
-    const address = row[spec.addressField] as string;
+    const address = rowAddress(spec, row);
+    if (address === null) continue;
     const reply = await geocode(rowQuery(spec, address, home.zip), calls);
     if (!reply.ok) throw new Abort(reply.reason);
     const text = transport.take();
@@ -181,7 +207,9 @@ async function collect(
     const layer = await queryLayerEditDate(spec, calls);
     if (layer.kind !== 'value') throw new Abort(failKind(layer));
     const text = transport.take();
-    out.push({ name: 'layer.json', text: spec.dialect === 'socrata' ? reduceView(text) : text });
+    const reduced =
+      spec.dialect === 'socrata' ? reduceView(text) : spec.dialect === 'ckan' ? reduceResource(text) : text;
+    out.push({ name: 'layer.json', text: reduced });
   }
 
   return out;

@@ -6,6 +6,7 @@ import stlouis from '../sources/stlouis.json' with { type: 'json' };
 import dc from '../sources/dc.json' with { type: 'json' };
 import akron from '../sources/akron.json' with { type: 'json' };
 import nys from '../sources/nys.json' with { type: 'json' };
+import pittsburgh from '../sources/pittsburgh.json' with { type: 'json' };
 import { assertValidSpec } from './spec.js';
 import type { SourceSpec } from './types.js';
 
@@ -30,6 +31,7 @@ export const specs: ReadonlyMap<string, SourceSpec> = register([
   ['dc', dc],
   ['akron', akron],
   ['nys', nys],
+  ['pittsburgh', pittsburgh],
 ]);
 
 export function specFor(key: string): SourceSpec | undefined {

@@ -1,0 +1,193 @@
+import { rowAddress } from '../address.js';
+import type {
+  AddressStepOne,
+  CountOutcome,
+  FeedOutcome,
+  GroupedRead,
+  LayerDateOutcome,
+  RangeOutcome,
+} from '../feed.js';
+import type { SourceSpec } from '../types.js';
+import { MATCH_ALL } from '../where.js';
+import type { FilterStyle } from '../where.js';
+
+// Every request is one SELECT sent as the single sql parameter, so the text is always encoded
+// and cannot add a parameter (C20). Identifiers are plain names and lower-case UUIDs, checked by
+// the spec validator, so no double quote can reach them.
+
+const ROW_ID_COLUMN = '_id';
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function leadColumn(field: string): string {
+  return `l."${field}"`;
+}
+
+function addressColumn(field: string): string {
+  return `a."${field}"`;
+}
+
+// With a second table, the address, house number, ZIP and town columns live in it.
+function column(spec: SourceSpec, field: string): string {
+  if (spec.addressTable === undefined) return leadColumn(field);
+  const inAddressTable =
+    field === spec.addressField ||
+    field === spec.houseNumberField ||
+    field === spec.zipField ||
+    field === spec.cityField;
+  return inAddressTable ? addressColumn(field) : leadColumn(field);
+}
+
+function from(spec: SourceSpec, joined: boolean): string {
+  const lead = `"${spec.resource ?? ''}" l`;
+  if (joined && spec.addressTable !== undefined) {
+    const t = spec.addressTable;
+    return `FROM "${t.resource}" a JOIN ${lead} ON ${leadColumn(t.leadKey)} = ${addressColumn(t.key)}`;
+  }
+  return `FROM ${lead}`;
+}
+
+function sqlUrl(spec: SourceSpec, sql: string): string {
+  const url = new URL(spec.endpoint);
+  url.search = new URLSearchParams({ sql }).toString();
+  return url.toString();
+}
+
+// quoteLiteral already refuses a semicolon and an asterisk, so two hyphens are the only way
+// left to start a SQL comment.
+export function filterStyle(spec: SourceSpec): FilterStyle {
+  return {
+    column: (field) => column(spec, field),
+    accepts: (quoted) => !quoted.includes('--'),
+  };
+}
+
+function recordsOf(body: unknown): Record<string, unknown>[] | null {
+  if (!isObject(body) || body.success !== true) return null;
+  const result = body.result;
+  if (!isObject(result) || !Array.isArray(result.records)) return null;
+  const out: Record<string, unknown>[] = [];
+  for (const record of result.records as unknown[]) {
+    if (!isObject(record)) return null;
+    out.push(record);
+  }
+  return out;
+}
+
+// A declared key the row omits becomes null, which the classifier reads as unknown (C1).
+// Undeclared keys are dropped (C27).
+export function completeRow(raw: Record<string, unknown>, fields: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const field of fields) out[field] = Object.hasOwn(raw, field) ? raw[field] : null;
+  return out;
+}
+
+// CKAN sends counts as JSON numbers. -0 is refused because its text key would merge with a real 0.
+export function readWholeNumber(value: unknown): number | null {
+  if (typeof value !== 'number') return null;
+  if (!Number.isSafeInteger(value) || value < 0 || Object.is(value, -0)) return null;
+  return value;
+}
+
+export function candidateUrl(spec: SourceSpec, where: string, fields: readonly string[], limit: number): string {
+  const list = fields.map((f) => column(spec, f)).join(', ');
+  return sqlUrl(spec, `SELECT ${list} ${from(spec, true)} WHERE ${where} LIMIT ${limit}`);
+}
+
+export function readCandidates(body: unknown, fields: readonly string[], limit: number): FeedOutcome {
+  const records = recordsOf(body);
+  if (records === null) return { kind: 'failed', reason: 'bad-shape' };
+  // A cut-short list could hide the exact home, so it is never treated as complete (C7, C21).
+  if (records.length >= limit) return { kind: 'incomplete' };
+  return { kind: 'rows', rows: records.map((r) => completeRow(r, fields)) };
+}
+
+// The counts are the lead table's own, so the grouped query never joins. The limit is one above
+// the cap, so a list exactly cap long is complete and a longer one is visibly too long.
+export function groupedUrl(spec: SourceSpec, fields: readonly string[], cap: number): string {
+  const list = fields.map(leadColumn).join(', ');
+  return sqlUrl(spec, `SELECT ${list}, count(*) AS n ${from(spec, false)} GROUP BY ${list} ORDER BY ${list} LIMIT ${cap + 1}`);
+}
+
+export function readGroups(body: unknown, fields: readonly string[]): GroupedRead {
+  const records = recordsOf(body);
+  if (records === null) return { kind: 'failed', reason: 'bad-shape' };
+  return {
+    kind: 'rows',
+    rows: records.map((r) => ({ ...completeRow(r, fields), n: readWholeNumber(r.n) })),
+    serverCut: false,
+  };
+}
+
+export function countUrl(spec: SourceSpec, where: string | undefined): string {
+  if (where === undefined || where === MATCH_ALL) {
+    return sqlUrl(spec, `SELECT count(*) AS n ${from(spec, false)}`);
+  }
+  return sqlUrl(spec, `SELECT count(*) AS n ${from(spec, true)} WHERE ${where}`);
+}
+
+export function readCount(body: unknown): CountOutcome {
+  const records = recordsOf(body);
+  const row = records?.[0];
+  if (records === null || records.length !== 1 || row === undefined || !Object.hasOwn(row, 'n')) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  const n = readWholeNumber(row.n);
+  return n === null ? { kind: 'bad-count' } : { kind: 'count', count: n };
+}
+
+// The lowest and highest row id. A join has no stable row position, so the sample draws ids.
+export function rangeUrl(spec: SourceSpec): string {
+  const id = leadColumn(ROW_ID_COLUMN);
+  return sqlUrl(spec, `SELECT min(${id}) AS lo, max(${id}) AS hi ${from(spec, false)}`);
+}
+
+export function readRange(body: unknown): RangeOutcome {
+  const records = recordsOf(body);
+  const row = records?.[0];
+  if (records === null || records.length !== 1 || row === undefined) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  const lo = readWholeNumber(row.lo);
+  const hi = readWholeNumber(row.hi);
+  if (lo === null || hi === null || lo > hi) return { kind: 'bad-range' };
+  return { kind: 'range', lo, hi };
+}
+
+// The id is a Sample_Id that feed.ts checked as a whole number inside the measured range.
+export function addressAtUrl(spec: SourceSpec, id: number, where: string): string {
+  const names = [spec.addressField];
+  if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
+  if (spec.zipField !== undefined) names.push(spec.zipField);
+  const list = names.map((f) => column(spec, f)).join(', ');
+  const filter = where === MATCH_ALL ? '' : ` AND ${where}`;
+  return sqlUrl(spec, `SELECT ${list} ${from(spec, true)} WHERE ${leadColumn(ROW_ID_COLUMN)} = ${id}${filter} LIMIT 1`);
+}
+
+// An id gap is expected in the table, so a missing record or an unusable address is unresolved.
+export function readAddressAt(spec: SourceSpec, body: unknown): AddressStepOne {
+  const records = recordsOf(body);
+  if (records === null) return { kind: 'failed', reason: 'bad-shape' };
+  const row = records[0];
+  if (row === undefined) return { kind: 'unresolved' };
+  const address = rowAddress(spec, row);
+  if (address === null) return { kind: 'unresolved' };
+  const zip = spec.zipField === undefined ? undefined : row[spec.zipField];
+  return { kind: 'address', address, zip: typeof zip === 'string' ? zip : null };
+}
+
+export function recordDateUrl(spec: SourceSpec): string {
+  const url = new URL(spec.endpoint);
+  url.pathname = '/api/3/action/resource_show';
+  url.search = new URLSearchParams({ id: spec.resource ?? '' }).toString();
+  return url.toString();
+}
+
+export function readRecordDate(body: unknown): LayerDateOutcome {
+  if (!isObject(body) || body.success !== true || !isObject(body.result)) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  return { kind: 'value', value: body.result.last_modified };
+}

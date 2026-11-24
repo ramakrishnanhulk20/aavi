@@ -203,10 +203,46 @@ export const socrataId: fc.Arbitrary<string> = fc
   .string({ unit: fc.constantFrom(...[...('abcdefghijklmnopqrstuvwxyz' + DIGITS)]), minLength: 8, maxLength: 8 })
   .map((s) => `${s.slice(0, 4)}-${s.slice(4)}`);
 
-/** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. With extended, it also draws the socrata dialect, zipField, groupTimeoutMs and a missing city. */
-const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
+/** A lower-case host such as `data.abc.example`, built at run time. */
+export const ckanHost: fc.Arbitrary<string> = fc
+  .array(
+    fc
+      .tuple(
+        fc.constantFrom(...[...'abcdefghijklmnopqrstuvwxyz']),
+        fc.string({ unit: fc.constantFrom(...[...('abcdefghijklmnopqrstuvwxyz' + DIGITS)]), minLength: 0, maxLength: 8 }),
+      )
+      .map(([head, tail]) => head + tail),
+    { minLength: 1, maxLength: 3 },
+  )
+  .map((labels) => `${labels.join('.')}.example`);
+
+/** The one reviewed CKAN endpoint form for a host. */
+export const ckanEndpointFor = (host: string): string => `https://${host}/api/3/action/datastore_search_sql`;
+
+/** A lower-case UUID, built at run time. */
+export const resourceId: fc.Arbitrary<string> = fc.uuid().map((id) => id.toLowerCase());
+
+/**
+ * How far a generated spec may go beyond the arcgis-cities schema.
+ * basic: arcgis only. extended: arcgis or socrata, zipField, groupTimeoutMs.
+ * wide: all three dialects, the split pattern and an address table. ckan: wide, ckan only.
+ */
+type SpecMode = 'basic' | 'extended' | 'wide' | 'ckan';
+
+/** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. */
+const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
+  const extended = mode !== 'basic';
+  const wide = mode === 'wide' || mode === 'ckan';
+  return fc
   .record({
     socrata: extended ? fc.boolean() : fc.constant(false),
+    ckan: mode === 'ckan' ? fc.constant(true) : wide ? fc.boolean() : fc.constant(false),
+    host: ckanHost,
+    leadResource: resourceId,
+    hasTable: wide ? fc.boolean() : fc.constant(false),
+    tableResource: resourceId,
+    tableKey: specFieldName,
+    tableLeadKey: specFieldName,
     hasZip: extended ? fc.boolean() : fc.constant(false),
     dropCity: extended ? fc.boolean() : fc.constant(false),
     groupTimeoutMs: extended ? fc.option(fc.integer({ min: 1000, max: 120000 }), { nil: undefined }) : fc.constant(undefined),
@@ -214,7 +250,9 @@ const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
     hasWhole: fc.boolean(),
     hasExclude: fc.boolean(),
     asOfKind: asOfShape,
-    pattern: fc.constantFrom<'prefix' | 'spaced'>('prefix', 'spaced'),
+    pattern: wide
+      ? fc.constantFrom<'prefix' | 'spaced' | 'split'>('prefix', 'spaced', 'split')
+      : fc.constantFrom<'prefix' | 'spaced' | 'split'>('prefix', 'spaced'),
     hasCity: fc.boolean(),
     timeoutMs: fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }),
   })
@@ -228,7 +266,7 @@ const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
         const partCount =
           (top.hasWhole ? 1 : 0) +
           [sides.utility, sides.home].reduce((n, s) => n + (s ? (s.official ? 1 : 0) + s.raise : 0), 0);
-        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + (top.hasCity ? 1 : 0) + (top.hasZip ? 1 : 0) + partCount;
+        const nameCount = 1 + (top.hasExclude ? 1 : 0) + (top.asOfKind === 'row-field' ? 1 : 0) + (top.hasCity ? 1 : 0) + (top.hasZip ? 1 : 0) + (top.pattern === 'split' ? 1 : 0) + partCount;
         return fc
           .record({
             names: fc.uniqueArray(specFieldName, { minLength: nameCount, maxLength: nameCount }),
@@ -247,6 +285,7 @@ const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
                 : { kind: top.asOfKind };
             const cityField = top.hasCity ? (queue.shift() as string) : undefined;
             const zipField = top.hasZip ? (queue.shift() as string) : undefined;
+            const houseNumberField = top.pattern === 'split' ? (queue.shift() as string) : undefined;
             const wholeLine = top.hasWhole ? nextPart() : undefined;
             const buildSide = (s: SideShape | undefined): Side | undefined => {
               if (!s) return undefined;
@@ -261,10 +300,17 @@ const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
               key: 'testcity',
               name: 'Test City Water',
               publisherPage: 'https://example.org/lead',
-              dialect: top.socrata ? 'socrata' : 'arcgis',
-              endpoint: top.socrata
-                ? `https://data.example.org/resource/${top.socrataId}.json`
-                : 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
+              dialect: top.ckan ? 'ckan' : top.socrata ? 'socrata' : 'arcgis',
+              endpoint: top.ckan
+                ? ckanEndpointFor(top.host)
+                : top.socrata
+                  ? `https://data.example.org/resource/${top.socrataId}.json`
+                  : 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
+              ...(top.ckan ? { resource: top.leadResource } : {}),
+              ...(top.ckan && top.hasTable
+                ? { addressTable: { resource: top.tableResource, key: top.tableKey, leadKey: top.tableLeadKey } }
+                : {}),
+              ...(houseNumberField !== undefined ? { houseNumberField } : {}),
               locality: top.dropCity && top.hasZip ? { state: 'TS' } : { city: 'Testville', state: 'TS' },
               addressField,
               addressPattern: top.pattern,
@@ -282,11 +328,18 @@ const buildSourceSpec = (extended: boolean): fc.Arbitrary<SourceSpec> => fc
           });
       }),
   );
+};
 
-export const sourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec(false);
+export const sourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec('basic');
 
 /** Specs of either dialect, with optional zipField, groupTimeoutMs and no locality.city. */
-export const extendedSourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec(true);
+export const extendedSourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec('extended');
+
+/** Specs of all three dialects, with the split pattern and, for ckan, an optional address table. */
+export const wideSourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec('wide');
+
+/** Ckan specs only, for the validator, token and timeout tests. */
+export const ckanSourceSpec: fc.Arbitrary<SourceSpec> = buildSourceSpec('ckan');
 
 /** Just the field-bearing parts of a generated spec, for row builders. */
 export const fieldNames: fc.Arbitrary<FieldNames> = sourceSpec.map((s) => {

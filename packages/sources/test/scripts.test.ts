@@ -13,6 +13,7 @@ import { resolveSource } from '../scripts/resolveSource.js';
 import { depsFromEnv } from '../scripts/appToken.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
+import { createCkanServer } from './helpers/ckanServer.js';
 
 const spec = detroitSpec;
 const realKeys = [...specs.keys()];
@@ -48,16 +49,25 @@ describe('package scripts', () => {
   const packageScripts = scriptsOf(new URL('../package.json', import.meta.url));
   const rootScripts = scriptsOf(new URL('../../../package.json', import.meta.url));
 
+  const IPV4 = '--dns-result-order=ipv4first';
+
   it('defines crosscheck in the package and at the repo root', () => {
-    expect(packageScripts.crosscheck).toBe('node dist/scripts/crosscheck.js');
+    expect(packageScripts.crosscheck).toBe(`node ${IPV4} dist/scripts/crosscheck.js`);
     expect(rootScripts.crosscheck).toBe('npm run crosscheck -w @aavi/sources --');
   });
 
   it('keeps the census, lookup and sample scripts in both files', () => {
     for (const name of ['census', 'lookup', 'sample']) {
-      expect(packageScripts[name]).toBe(`node dist/scripts/${name}.js`);
+      expect(packageScripts[name]).toBe(`node ${IPV4} dist/scripts/${name}.js`);
       expect(rootScripts[name]).toContain(`npm run ${name} -w @aavi/sources`);
     }
+  });
+
+  // The Pittsburgh server publishes an AAAA record that does not answer, so Node must try IPv4 first.
+  it('puts the IPv4-first flag directly after node in every script that runs a file', () => {
+    const running = Object.entries(packageScripts).filter(([, command]) => command.includes('dist/scripts/'));
+    expect(running.map(([name]) => name).sort()).toEqual(['census', 'crosscheck', 'lookup', 'record-fixtures', 'sample']);
+    for (const [, command] of running) expect(command.startsWith(`node ${IPV4} `)).toBe(true);
   });
 });
 
@@ -375,6 +385,151 @@ describe('nys key and the app token', () => {
     expect(out).toEqual([]);
     expect(err).toEqual(['error: unknown-source']);
     expect(fake.calls()).toBe(0);
+  });
+});
+
+describe('pittsburgh key and the CKAN source', () => {
+  const pittsburgh = specFor('pittsburgh')!;
+  const LEAD = pittsburgh.resource as string;
+  const ADDRESSES = pittsburgh.addressTable!.resource;
+  const statuses = ['LEAD', 'NOT LEAD', 'UNKNOWN'];
+  const sampledStreets = ['QXZVWB ST', 'JKMPRT AVE', 'HGFDSN RD'];
+
+  function server() {
+    const leadRows = sampledStreets.map((_, i) => ({
+      _id: i + 1,
+      parcel_id: `P${i + 1}`,
+      public_status: statuses[i % 3],
+      private_status: statuses[(i + 1) % 3],
+    }));
+    const rows = sampledStreets.map((street, i) => ({
+      PARID: `P${i + 1}`,
+      PROPERTYHOUSENUM: String(100 + i),
+      PROPERTYADDRESS: street,
+      PROPERTYZIP: '15201',
+    }));
+    return createCkanServer({
+      leadResource: LEAD,
+      leadRows,
+      address: { resource: ADDRESSES, rows, leadKey: 'parcel_id', key: 'PARID' },
+    });
+  }
+
+  // No geocoder match, so a sampled home ends as unresolved and nothing about it is printed.
+  function withGeocoder(ckan: ReturnType<typeof server>, asked: string[] = []) {
+    return createFakeFetch((url, call) => {
+      if (url.host === 'geocoding.geo.census.gov') {
+        asked.push(url.searchParams.get('address') ?? '');
+        return { json: { result: { addressMatches: [] } } };
+      }
+      return ckan.route(url, call);
+    });
+  }
+
+  function expectClean(lines: string[], extra: string[] = []) {
+    const text = lines.join('\n');
+    expect(text).not.toMatch(/\bSELECT\b|\bFROM\b|\bJOIN\b|\bWHERE\b/i);
+    expect(text).not.toContain('pittsburgh');
+    expect(text).not.toContain(LEAD);
+    expect(text).not.toContain(ADDRESSES);
+    for (const word of [...sampledStreets, ...extra]) expect(text).not.toContain(word);
+  }
+
+  it('census accepts the key, prints the combined-sides census and matches the count', async () => {
+    const ckan = server();
+    const { io, out, err } = fakeIo();
+    const code = await censusMain(['pittsburgh'], io, { fetch: ckan.fetch });
+
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    const result = JSON.parse(out[0]!);
+    expect(result.total).toBe(3);
+    expect(result.basis).toBe('combined sides');
+    expect(out.at(-1)).toBe('returnCountOnly total equals census total: yes');
+    expectClean(out.slice(1));
+  });
+
+  it('crosscheck accepts the key and prints totals without SQL', async () => {
+    const ckan = server();
+    const { io, out, err } = fakeIo();
+    const code = await crosscheckMain(['pittsburgh'], io, { fetch: ckan.fetch });
+
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    expect(out).toContain('rows total 3');
+    expectClean(out);
+  });
+
+  it('sample accepts the key and prints no matched address of a sampled home', async () => {
+    const ckan = server();
+    const asked: string[] = [];
+    const fake = withGeocoder(ckan, asked);
+    const { io, out, err } = fakeIo();
+    const code = await sampleMain(['pittsburgh', '3'], io, { fetch: fake.fetch, randomInt: (max) => max - 1 });
+
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    expect(out[0]).toContain('selected: 3');
+    expect(asked).toHaveLength(3);
+    expectClean(out, asked);
+  });
+
+  it('sample prints only a failure kind when a CKAN request fails', async () => {
+    const ckan = createCkanServer({
+      leadResource: LEAD,
+      leadRows: [{ _id: 1, parcel_id: 'P1' }],
+      address: { resource: ADDRESSES, rows: [], leadKey: 'parcel_id', key: 'PARID' },
+      faults: { 'sample-row': 'http-500' },
+    });
+    const { io, out, err } = fakeIo();
+    const code = await sampleMain(['pittsburgh', '1'], io, { fetch: ckan.fetch, randomInt: () => 0 });
+
+    expect(code).toBe(1);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toMatch(/^error: [a-z-]+$/);
+    expectClean([...out, ...err]);
+  });
+
+  it('lookup reads the address, not the key, and prints a named non-answer without the typed address', async () => {
+    const ckan = server();
+    const fake = createFakeFetch((url, call) =>
+      url.host === 'geocoding.geo.census.gov' ? { fault: 'transport-error' } : ckan.route(url, call),
+    );
+    const { io, out, err } = fakeIo();
+    const code = await lookupMain(['pittsburgh', woodwardTyped], io, { fetch: fake.fetch });
+
+    expect(code).toBe(0);
+    expect(err).toEqual([]);
+    expect(JSON.parse(out[0]!)).toEqual({ state: 'source-unavailable' });
+    expect(fake.urls.some((u) => u.includes('pittsburgh'))).toBe(false);
+    expectClean([...out, ...err], [woodwardTyped]);
+  });
+
+  it('a key near pittsburgh prints only the fixed word and makes no request', async () => {
+    for (const key of ['Pittsburgh', 'PITTSBURGH', 'pittsburgh ', 'pittsburg']) {
+      for (const [main, argv] of [
+        [lookupMain, [key, woodwardTyped]],
+        [censusMain, [key]],
+        [sampleMain, [key, '2']],
+        [crosscheckMain, [key]],
+      ] as Array<[typeof censusMain, string[]]>) {
+        const fake = createFakeFetch(() => ({ fault: 'server-error' }));
+        const { io, out, err } = fakeIo();
+        const code = await main(argv, io, { fetch: fake.fetch });
+
+        expect(code).toBe(1);
+        expect(out).toEqual([]);
+        expect(err).toEqual(['error: unknown-source']);
+        expect(fake.calls()).toBe(0);
+      }
+    }
+  });
+
+  it('keeps the eight earlier sources registered with their keys', () => {
+    expect(realKeys.filter((k) => k !== 'pittsburgh').sort()).toEqual(
+      ['akron', 'dallas', 'dc', 'denver', 'detroit', 'nys', 'philadelphia', 'stlouis'],
+    );
+    expect(realKeys).toContain('pittsburgh');
   });
 });
 

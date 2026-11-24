@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { main, summarizeGroups } from '../scripts/crosscheck.js';
 import { classifyRecord } from '../src/classify.js';
-import { detroitSpec } from '../src/specs.js';
+import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
+import { createCkanServer } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 
 const WHOLE = detroitSpec.wholeLine?.field ?? '';
@@ -243,6 +244,54 @@ describe('crosscheck group cap and timeout', () => {
     expect(r.out.filter((l) => l.startsWith('group\t'))).toHaveLength(1150);
     expect(r.out).toContain('rows less-severe 0');
     expect(r.code).toBe(0);
+  });
+
+  const ckanStatuses = ['LEAD', 'NOT LEAD', 'UNKNOWN'];
+  const ckanServerWith = (count: number) => {
+    const leadRows = Array.from({ length: count }, (_, i) => ({
+      _id: i + 1,
+      parcel_id: `p${i}`,
+      public_status: `u${i}`,
+      private_status: ckanStatuses[i % 3],
+    }));
+    return createCkanServer({
+      leadResource: specFor('pittsburgh')?.resource ?? '',
+      leadRows,
+    });
+  };
+
+  it('prints totals for a ckan group count of 5,000', async () => {
+    const server = ckanServerWith(5000);
+    const { io, out, err } = fakeIo();
+    const code = await main(['pittsburgh'], io, { fetch: server.fetch });
+
+    expect(err).toEqual([]);
+    expect(out).toContain('rows total 5000');
+    expect(out.filter((l) => l.startsWith('group\t'))).toHaveLength(5000);
+    expect(code).toBe(0);
+  });
+
+  it('prints error: too-many-groups and no totals for a ckan group count of 5,001', async () => {
+    const server = ckanServerWith(5001);
+    const { io, out, err } = fakeIo();
+    const code = await main(['pittsburgh'], io, { fetch: server.fetch });
+
+    expect(err).toEqual(['error: too-many-groups']);
+    expect(out).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it('prints error: transport-limit and no totals when the grouped ckan request times out', async () => {
+    vi.useFakeTimers();
+    const fake = createFakeFetch(() => ({ fault: 'timeout' }));
+    const { io, out, err } = fakeIo();
+    const pending = main(['pittsburgh'], io, { fetch: fake.fetch });
+    await vi.advanceTimersByTimeAsync(120_001);
+    const code = await pending;
+
+    expect(err).toEqual(['error: transport-limit']);
+    expect(out).toEqual([]);
+    expect(code).toBe(1);
   });
 
   it('prints a named error and no totals when the grouped Socrata request times out', async () => {

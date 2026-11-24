@@ -526,7 +526,7 @@ describe('8.2, 11.2, 11.3, 11.8: zipField, locality.city and dialect', () => {
   });
 
   it('rejects an unknown dialect at dialect', () => {
-    for (const value of ['ckan', 'Socrata', 'ARCGIS']) {
+    for (const value of ['CKAN', 'Socrata', 'ARCGIS']) {
       expectRejectedAt(change(wholeLineSpec(), (s) => (s.dialect = value)), 'dialect');
     }
   });
@@ -566,4 +566,199 @@ describe('8.9: the reserved field name n', () => {
       }
     });
   }
+});
+
+describe('ckan: validator examples', () => {
+  const host = 'https://data.example.org';
+  const path = '/api/3/action/datastore_search_sql';
+  const goodEndpoint = `${host}${path}`;
+  const lead = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
+  const addresses = '65855e14-549e-4992-b5be-d629afc676fa';
+
+  /** A split-pattern ckan spec built from Detroit's file, with one joined address table. */
+  function ckanSpec(): Obj {
+    return change(wholeLineSpec(), (s) => {
+      s.dialect = 'ckan';
+      s.endpoint = goodEndpoint;
+      s.resource = lead;
+      s.addressTable = { resource: addresses, key: 'PARID', leadKey: 'parcel_id' };
+      s.addressPattern = 'split';
+      s.houseNumberField = 'HOUSENUM';
+    });
+  }
+
+  it('accepts the base ckan spec', () => {
+    expect(() => assertValidSpec(ckanSpec())).not.toThrow();
+    expect(() => assertValidSpec(change(ckanSpec(), (s) => delete s.addressTable))).not.toThrow();
+  });
+
+  const badEndpoints: [string, string][] = [
+    ['upper-case host letter', `https://Data.example.org${path}`],
+    ['port', `https://data.example.org:8443${path}`],
+    ['explicit default port', `https://data.example.org:443${path}`],
+    ['user name', `https://someone@data.example.org${path}`],
+    ['query string', `${goodEndpoint}?a=1`],
+    ['empty query', `${goodEndpoint}?`],
+    ['fragment', `${goodEndpoint}#top`],
+    ['trailing slash', `${goodEndpoint}/`],
+    ['different path', `${host}/api/3/action/datastore_search`],
+    ['extra path segment', `${goodEndpoint}/more`],
+    ['dot segments', `${host}/api/3/action/../action/datastore_search_sql`],
+    ['http scheme', `http://data.example.org${path}`],
+  ];
+
+  it.each(badEndpoints)('rejects %s for ckan at endpoint', (_name, endpoint) => {
+    expectRejectedAt(change(ckanSpec(), (s) => (s.endpoint = endpoint)), 'endpoint');
+  });
+
+  it.each(badEndpoints)('judges %s for arcgis by the https rule only', (name, endpoint) => {
+    const spec = change(wholeLineSpec(), (s) => (s.endpoint = endpoint));
+    if (name === 'http scheme') expectRejectedAt(spec, 'endpoint');
+    else expect(() => assertValidSpec(spec)).not.toThrow();
+  });
+
+  it.each(badEndpoints)('rejects %s for socrata at endpoint, as the ckan path is not a resource path', (_name, endpoint) => {
+    const spec = change(wholeLineSpec(), (s) => {
+      s.dialect = 'socrata';
+      s.endpoint = endpoint;
+    });
+    expectRejectedAt(spec, 'endpoint');
+  });
+
+  describe('resource', () => {
+    it('rejects a ckan spec with no resource', () => {
+      expectRejectedAt(change(ckanSpec(), (s) => delete s.resource), 'resource');
+    });
+
+    it.each([
+      ['upper-case UUID', lead.toUpperCase()],
+      ['one character short', lead.slice(1)],
+      ['one character long', `${lead}0`],
+      ['a quote in place of a digit', `${lead.slice(0, -1)}"`],
+      ['a quote appended', `${lead}"`],
+      ['not text', 7],
+    ])('rejects %s at resource', (_name, value) => {
+      expectRejectedAt(change(ckanSpec(), (s) => (s.resource = value)), 'resource');
+    });
+
+    it('rejects resource on a non-ckan spec', () => {
+      for (const dialect of ['arcgis', 'socrata']) {
+        const spec = change(wholeLineSpec(), (s) => {
+          s.dialect = dialect;
+          if (dialect === 'socrata') s.endpoint = 'https://data.example.org/resource/abcd-1234.json';
+          s.resource = lead;
+        });
+        expectRejectedAt(spec, 'resource');
+      }
+    });
+
+    it('rejects addressTable on a non-ckan spec', () => {
+      for (const dialect of ['arcgis', 'socrata']) {
+        const spec = change(wholeLineSpec(), (s) => {
+          s.dialect = dialect;
+          if (dialect === 'socrata') s.endpoint = 'https://data.example.org/resource/abcd-1234.json';
+          s.addressTable = { resource: addresses, key: 'PARID', leadKey: 'parcel_id' };
+        });
+        expectRejectedAt(spec, 'addressTable');
+      }
+    });
+  });
+
+  describe('addressTable', () => {
+    it('rejects a value that is not an object', () => {
+      for (const value of ['t', 7, null, []]) {
+        expectRejectedAt(change(ckanSpec(), (s) => (s.addressTable = value)), 'addressTable');
+      }
+    });
+
+    it('rejects an extra key and names it', () => {
+      expectRejectedAt(change(ckanSpec(), (s) => ((s.addressTable as Obj).note = 'x')), 'addressTable.note');
+    });
+
+    it.each(['resource', 'key', 'leadKey'])('rejects a missing %s and names it', (name) => {
+      expectRejectedAt(change(ckanSpec(), (s) => delete (s.addressTable as Obj)[name]), `addressTable.${name}`);
+    });
+
+    it('rejects a bad resource', () => {
+      for (const value of [addresses.toUpperCase(), addresses.slice(1), `${addresses.slice(0, -1)}"`, 3]) {
+        expectRejectedAt(change(ckanSpec(), (s) => ((s.addressTable as Obj).resource = value)), 'addressTable.resource');
+      }
+    });
+
+    it.each(['key', 'leadKey'])('rejects a %s that is not an identifier', (name) => {
+      for (const value of ['', '_id', '1abc', 'a b', 'a"b', "a'b", 'a;b', 'n', 4, null]) {
+        expectRejectedAt(change(ckanSpec(), (s) => ((s.addressTable as Obj)[name] = value)), `addressTable.${name}`);
+      }
+    });
+  });
+
+  describe('houseNumberField and the split pattern', () => {
+    it('rejects the split pattern without houseNumberField', () => {
+      expectRejectedAt(change(ckanSpec(), (s) => delete s.houseNumberField), 'houseNumberField');
+    });
+
+    it('rejects a houseNumberField that is not an identifier', () => {
+      for (const value of ['', '_id', '1abc', 'a b', "a'b", 4, null]) {
+        expectRejectedAt(change(ckanSpec(), (s) => (s.houseNumberField = value)), 'houseNumberField');
+      }
+    });
+
+    it.each(['prefix', 'spaced'])('rejects houseNumberField with the %s pattern', (pattern) => {
+      expectRejectedAt(change(ckanSpec(), (s) => (s.addressPattern = pattern)), 'houseNumberField');
+      expectRejectedAt(
+        change(wholeLineSpec(), (s) => {
+          s.addressPattern = pattern;
+          s.houseNumberField = 'HOUSENUM';
+        }),
+        'houseNumberField',
+      );
+    });
+
+    it('accepts the split pattern for arcgis and socrata when houseNumberField is declared', () => {
+      expect(() =>
+        assertValidSpec(
+          change(wholeLineSpec(), (s) => {
+            s.addressPattern = 'split';
+            s.houseNumberField = 'HOUSENUM';
+          }),
+        ),
+      ).not.toThrow();
+    });
+
+    it('names the field and the paths of its first two uses when houseNumberField repeats addressField', () => {
+      const error = expectRejectedAt(
+        change(ckanSpec(), (s) => (s.houseNumberField = 'PROPERTYADDRESS')),
+        'houseNumberField',
+      );
+      expect(error.message).toContain('PROPERTYADDRESS');
+      expect(error.message).toContain('addressField');
+    });
+
+    it('checks houseNumberField after zipField, so the repeat is reported at houseNumberField', () => {
+      const error = expectRejectedAt(change(ckanSpec(), (s) => (s.zipField = 'HOUSENUM')), 'houseNumberField');
+      expect(error.message).toContain('HOUSENUM');
+      expect(error.message).toContain('zipField');
+    });
+
+    it('does not count addressTable.key or addressTable.leadKey as declared fields', () => {
+      const spec = change(ckanSpec(), (s) => {
+        s.addressTable = { resource: addresses, key: 'PROPERTYADDRESS', leadKey: 'HOUSENUM' };
+      });
+      expect(() => assertValidSpec(spec)).not.toThrow();
+    });
+  });
+
+  describe('a declared field named _id', () => {
+    const slots: [string, (s: Obj) => void][] = [
+      ['addressField', (s) => (s.addressField = '_id')],
+      ['cityField', (s) => (s.cityField = '_id')],
+      ['zipField', (s) => (s.zipField = '_id')],
+      ['houseNumberField', (s) => (s.houseNumberField = '_id')],
+      ['exclude.field', (s) => ((s.exclude as Obj).field = '_id')],
+      ['wholeLine.field', (s) => ((s.wholeLine as Obj).field = '_id')],
+    ];
+    it.each(slots)('is rejected at %s', (path, put) => {
+      expectRejectedAt(change(ckanSpec(), put), path);
+    });
+  });
 });

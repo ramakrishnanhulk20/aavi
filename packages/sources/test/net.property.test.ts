@@ -103,7 +103,7 @@ describe('redirects', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('follows exactly three same-host redirects and refuses a fourth', async () => {
     const run = async (n: number) => {

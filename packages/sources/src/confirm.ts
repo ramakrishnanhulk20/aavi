@@ -1,4 +1,4 @@
-import { asciiUpper, trimEdges, type HomeKey } from './address.js';
+import { asciiUpper, rowAddress, trimEdges, type HomeKey } from './address.js';
 import { classifyRecord, SEVERITY_ORDER } from './classify.js';
 import type { FeedRow } from './feed.js';
 import { geocode } from './geocode.js';
@@ -99,8 +99,8 @@ export async function confirmCandidates(
         unsure[index] = true;
         return;
       }
-      const address = row[spec.addressField];
-      if (typeof address !== 'string' || address.length === 0) {
+      const address = rowAddress(spec, row);
+      if (address === null) {
         unsure[index] = true;
         return;
       }

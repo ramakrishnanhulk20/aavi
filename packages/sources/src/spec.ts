@@ -41,12 +41,18 @@ const OPTIONAL_FIELDS = [
   'zipField',
   'timeoutMs',
   'groupTimeoutMs',
+  'resource',
+  'addressTable',
+  'houseNumberField',
 ] as const;
-// The grouped count column is named n in both dialects, so no declared field may use that name.
+// The grouped count column is named n in every dialect, so no declared field may use that name.
 const RESERVED_NAMES: readonly string[] = ['n', 'N'];
 const GROUP_TIMEOUT_MIN_MS = 1000;
 const GROUP_TIMEOUT_MAX_MS = 120000;
 const SOCRATA_PATH = /^\/resource\/[a-z0-9]{4}-[a-z0-9]{4}\.json$/;
+const CKAN_PATH = '/api/3/action/datastore_search_sql';
+// Resource ids are written between double quotes in SQL, so a match cannot hold a quote.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Slow city servers need more than the default, but an unbounded wait would break C21.
 const TIMEOUT_MIN_MS = 1000;
 const TIMEOUT_MAX_MS = 30000;
@@ -95,6 +101,30 @@ function checkSocrataEndpoint(value: string): void {
   if (value !== `${url.protocol}//${url.host}${url.pathname}`) {
     throw new SpecError('endpoint', 'must be written in its plain form');
   }
+}
+
+// Same exact-text rule as the Socrata check, for the one CKAN SQL path.
+function checkCkanEndpoint(value: string): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new SpecError('endpoint', 'must be an absolute URL');
+  }
+  if (url.username !== '' || url.password !== '' || url.port !== '' || url.search !== '' || url.hash !== '') {
+    throw new SpecError('endpoint', 'must not carry credentials, a port, a query or a fragment');
+  }
+  if (url.pathname !== CKAN_PATH) {
+    throw new SpecError('endpoint', `must be the path ${CKAN_PATH}`);
+  }
+  if (value !== `${url.protocol}//${url.host}${url.pathname}`) {
+    throw new SpecError('endpoint', 'must be written in its plain form');
+  }
+}
+
+function checkUuid(value: unknown, label: string): void {
+  if (typeof value !== 'string') throw new SpecError(label, 'must be a string');
+  if (!UUID.test(value)) throw new SpecError(label, 'must be a lower-case UUID');
 }
 
 function checkHttps(field: string, value: string): void {
@@ -165,6 +195,7 @@ function checkDuplicateFields(spec: SourceSpec): void {
   if (spec.asOf.kind === 'row-field') note(spec.asOf.field, 'asOf.field');
   if (spec.cityField !== undefined) note(spec.cityField, 'cityField');
   if (spec.zipField !== undefined) note(spec.zipField, 'zipField');
+  if (spec.houseNumberField !== undefined) note(spec.houseNumberField, 'houseNumberField');
   for (const declared of declaredParts(spec)) note(declared.part.field, `${declared.path}.field`);
 }
 
@@ -186,11 +217,32 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
   for (const field of ['key', 'name', 'publisherPage', 'dialect', 'endpoint', 'addressField']) {
     checkText(spec, field);
   }
-  if (spec.dialect !== 'arcgis' && spec.dialect !== 'socrata') {
-    throw new SpecError('dialect', 'must be arcgis or socrata');
+  if (spec.dialect !== 'arcgis' && spec.dialect !== 'socrata' && spec.dialect !== 'ckan') {
+    throw new SpecError('dialect', 'must be arcgis, socrata or ckan');
   }
   checkHttps('endpoint', spec.endpoint as string);
   if (spec.dialect === 'socrata') checkSocrataEndpoint(spec.endpoint as string);
+  if (spec.dialect === 'ckan') checkCkanEndpoint(spec.endpoint as string);
+
+  if (spec.dialect === 'ckan') {
+    if (!Object.hasOwn(spec, 'resource')) throw new SpecError('resource', 'is required for ckan');
+    checkUuid(spec.resource, 'resource');
+    if (Object.hasOwn(spec, 'addressTable')) {
+      const table = spec.addressTable;
+      if (!isPlainObject(table)) throw new SpecError('addressTable', 'must be an object');
+      const keys = Object.keys(table);
+      for (const name of ['resource', 'key', 'leadKey']) {
+        if (!keys.includes(name)) throw new SpecError(`addressTable.${name}`, 'is required');
+      }
+      checkOnlyKeys(table, 'addressTable', ['resource', 'key', 'leadKey']);
+      checkUuid(table.resource, 'addressTable.resource');
+      checkIdentifier(table.key, 'addressTable.key');
+      checkIdentifier(table.leadKey, 'addressTable.leadKey');
+    }
+  } else {
+    if (Object.hasOwn(spec, 'resource')) throw new SpecError('resource', 'is only for ckan');
+    if (Object.hasOwn(spec, 'addressTable')) throw new SpecError('addressTable', 'is only for ckan');
+  }
   checkHttps('publisherPage', spec.publisherPage as string);
   checkIdentifier(spec.addressField, 'addressField');
 
@@ -202,8 +254,16 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
   }
   checkText(locality, 'state', 'locality.state');
 
-  if (spec.addressPattern !== 'prefix' && spec.addressPattern !== 'spaced') {
-    throw new SpecError('addressPattern', 'must be prefix or spaced');
+  if (spec.addressPattern !== 'prefix' && spec.addressPattern !== 'spaced' && spec.addressPattern !== 'split') {
+    throw new SpecError('addressPattern', 'must be prefix, spaced or split');
+  }
+  if (spec.addressPattern === 'split') {
+    if (!Object.hasOwn(spec, 'houseNumberField')) {
+      throw new SpecError('houseNumberField', 'is required for the split pattern');
+    }
+    checkIdentifier(spec.houseNumberField, 'houseNumberField');
+  } else if (Object.hasOwn(spec, 'houseNumberField')) {
+    throw new SpecError('houseNumberField', 'is only for the split pattern');
   }
 
   if (Object.hasOwn(spec, 'exclude')) {

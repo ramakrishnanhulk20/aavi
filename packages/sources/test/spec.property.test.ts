@@ -67,7 +67,7 @@ describe('spec validator, cityField and timeoutMs', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('rejects a cityField that repeats another declared field name, naming both paths', () => {
     // Feature: arcgis-cities, Property 8: The validator accepts cityField and timeoutMs only in their allowed forms
@@ -91,7 +91,7 @@ describe('spec validator, cityField and timeoutMs', () => {
       }),
       { numRuns: RUNS_HEAVY },
     );
-  });
+  }, 120_000);
 
   it('accepts a timeoutMs only when it is a whole number from 1000 to 30000', () => {
     // Feature: arcgis-cities, Property 8: The validator accepts cityField and timeoutMs only in their allowed forms

@@ -1,7 +1,9 @@
 // Does not cover the random inputs, which where.property.test.ts holds.
 // Does not cover how a live server reads the filter.
+// Does not cover the CKAN request text, which the CKAN dialect tests hold.
 import { describe, expect, it } from 'vitest';
-import { MATCH_ALL, buildCandidateWhere, buildSampleWhere } from '../src/where.js';
+import { BARE_STYLE, MATCH_ALL, buildCandidateWhere, buildExclusionClause, buildSampleWhere } from '../src/where.js';
+import { filterStyle } from '../src/dialects/ckan.js';
 import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 
@@ -102,5 +104,58 @@ describe('buildSampleWhere without a city', () => {
   it('gives null when cityField is declared and the spec has no city', () => {
     const { city: _city, ...noCity } = denver.locality;
     expect(buildSampleWhere({ ...denver, locality: noCity })).toBeNull();
+  });
+});
+describe('Pittsburgh split filter in the CKAN style', () => {
+  const pittsburgh = specFor('pittsburgh') as SourceSpec;
+  // Public building: the City-County Building.
+  const key = { houseNumber: '414', streetPart: 'GRANT', zip: '15219', town: '' };
+  const style = filterStyle(pittsburgh);
+
+  it('writes the measured filter with table aliases', () => {
+    expect(buildCandidateWhere(pittsburgh, key, style)).toBe(
+      `a."PROPERTYHOUSENUM" = '414' AND UPPER(a."PROPERTYADDRESS") LIKE 'GRANT%' AND a."PROPERTYZIP" = '15219'`,
+    );
+  });
+
+  it('refuses a street with two hyphens in the CKAN style and accepts it in the bare style', () => {
+    const dashed = { ...key, streetPart: 'A--B' };
+    expect(buildCandidateWhere(pittsburgh, dashed, style)).toBeNull();
+    expect(buildCandidateWhere(pittsburgh, dashed, BARE_STYLE)).toBe(
+      `PROPERTYHOUSENUM = '414' AND UPPER(PROPERTYADDRESS) LIKE 'A--B%' AND PROPERTYZIP = '15219'`,
+    );
+  });
+
+  it('gives null for a split spec with no houseNumberField', () => {
+    const { houseNumberField: _field, ...rest } = pittsburgh;
+    expect(buildCandidateWhere(rest as SourceSpec, key, style)).toBeNull();
+  });
+
+  it('gives MATCH_ALL for the sample filter and the exclusion clause', () => {
+    expect(buildSampleWhere(pittsburgh, style)).toBe(MATCH_ALL);
+    expect(buildExclusionClause(pittsburgh, style)).toBe(MATCH_ALL);
+  });
+});
+
+describe('filter text of the existing specs', () => {
+  it('Detroit is unchanged', () => {
+    const key = { houseNumber: '2', streetPart: 'WOODWARD AVE', zip: '48226', town: '' };
+    expect(buildCandidateWhere(detroitSpec, key)).toBe(
+      "UPPER(PROPERTYADDRESS) LIKE '2 WOODWARD AVE%' AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')",
+    );
+    expect(buildExclusionClause(detroitSpec)).toBe("(SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')");
+  });
+
+  it('Denver is unchanged', () => {
+    const key = { houseNumber: '1', streetPart: 'BROADWAY', zip: '80203', town: 'DENVER' };
+    expect(buildCandidateWhere(denver, key)).toBe(
+      "UPPER(prem_full_addr) LIKE '1 BROADWAY%' AND UPPER(PREM_CITY) = 'DENVER'",
+    );
+    expect(buildExclusionClause(denver)).toBe(MATCH_ALL);
+  });
+
+  it('NYS is unchanged', () => {
+    const key = { houseNumber: '65', streetPart: 'NIAGARA', zip: '14202', town: '' };
+    expect(buildCandidateWhere(nys, key)).toBe("UPPER(street_address) LIKE '65 NIAGARA%' AND zip_code = '14202'");
   });
 });
