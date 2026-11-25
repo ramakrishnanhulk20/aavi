@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BUILDINGS } from '../scripts/buildings.js';
 import { specs } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 
@@ -198,8 +199,8 @@ describe('static scans', () => {
     const acronyms = /\b(?:EPA|SODA|SDWIS)\b/;
     const found = (text: string): boolean => words.test(text) || acronyms.test(text);
     // Pittsburgh is a registered city: specs.ts imports its data file and the fixture recorder
-    // names its public building. No other city name is allowed anywhere.
-    const pittsburghHomes = new Set(['src/specs.ts', 'scripts/record-fixtures.ts']);
+    // names its public building, and buildings.ts lists one public building per registered city. No other city name is allowed anywhere.
+    const pittsburghHomes = new Set(['src/specs.ts', 'scripts/record-fixtures.ts', 'scripts/buildings.ts']);
     const stripPittsburgh = (f: Scanned): string => (pittsburghHomes.has(f.rel) ? f.code.replace(/pittsburgh/gi, '') : f.code);
     expect(ALL.filter((f) => found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
     expect(filesMatching(ALL, /\bPittsburgh\b/i).filter((rel) => !pittsburghHomes.has(rel))).toEqual([]);
@@ -246,6 +247,31 @@ describe('static scans', () => {
 
   it('no script calls classify(', () => {
     expect(filesMatching(SCRIPTS, /\bclassify\s*\(/)).toEqual([]);
+  });
+
+  it('gate.ts and prove.ts exist and never call classify(', () => {
+    for (const rel of ['scripts/gate.ts', 'scripts/prove.ts']) {
+      const file = SCRIPTS.find((f) => f.rel === rel);
+      expect(file, rel).toBeDefined();
+      expect(file?.code, rel).not.toMatch(/\bclassify\s*\(/);
+    }
+    // The rule for src still holds with the new scripts present.
+    const outside = ALL.filter((f) => !['src/classify.ts', 'src/census.ts'].includes(f.rel));
+    expect(filesMatching(outside, /\bclassify\s*\(/)).toEqual([]);
+  });
+
+  it('no file under scripts holds a full building address as one text literal', () => {
+    const forms = Object.values(BUILDINGS).flatMap((b) => [
+      `${b.number} ${b.typedStreet}`,
+      `${b.number} ${b.typedStreet}, ${b.tail}`,
+      `${b.number} ${b.typedStreet} ${b.tail}`,
+    ]);
+    expect(forms.length).toBe(27);
+    const normal = (s: string): string => s.replace(/\s+/g, ' ').toLowerCase();
+    const hits = SCRIPTS.flatMap((f) =>
+      f.strings.filter((s) => forms.some((a) => normal(s).includes(normal(a)))).map((s) => `${f.rel}: ${s}`),
+    );
+    expect(hits).toEqual([]);
   });
 
   it('asOfFromValue is defined once in asof.ts and used by answer.ts', () => {

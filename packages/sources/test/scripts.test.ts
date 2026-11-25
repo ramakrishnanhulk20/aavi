@@ -66,7 +66,7 @@ describe('package scripts', () => {
   // The Pittsburgh server publishes an AAAA record that does not answer, so Node must try IPv4 first.
   it('puts the IPv4-first flag directly after node in every script that runs a file', () => {
     const running = Object.entries(packageScripts).filter(([, command]) => command.includes('dist/scripts/'));
-    expect(running.map(([name]) => name).sort()).toEqual(['census', 'crosscheck', 'lookup', 'record-fixtures', 'sample']);
+    expect(running.map(([name]) => name).sort()).toEqual(['census', 'crosscheck', 'gate', 'lookup', 'prove', 'record-fixtures', 'sample']);
     for (const [, command] of running) expect(command.startsWith(`node ${IPV4} `)).toBe(true);
   });
 });

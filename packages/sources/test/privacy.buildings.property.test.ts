@@ -1,0 +1,117 @@
+// Does not cover the full allow list of test/privacy.test.ts, only the rule for scripts/buildings.ts.
+// That file exports no scan helper and importing it would run its tests again, so this file
+// keeps a small copy of the address shape and checks one rule: a building from the BUILDINGS table
+// is allowed in scripts/buildings.ts and nowhere else. Locations are limited to ones the full scan also rejects.
+// Property 15. Validates: Requirements 11.10, 15.16.
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, sep } from 'node:path';
+import fc from 'fast-check';
+import { describe, it } from 'vitest';
+import { BUILDINGS } from '../scripts/buildings.js';
+import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+const WORD = "(?:[A-Za-z][A-Za-z'.-]*|\\d+(?:[Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])(?![A-Za-z]))";
+const ADDRESS_SHAPE = new RegExp(`(?<![\\w./-])(\\d{1,6})(?:[A-Za-z]|\\/\\d+)?[ \\t]+(${WORD}(?:[ \\t]+${WORD})*)`, 'g');
+const ALLOWED_HOME = 'scripts/buildings.ts';
+
+const entries = Object.entries(BUILDINGS);
+const squash = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+function listFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? listFiles(full) : [full];
+  });
+}
+
+// A planted building is an offender when its number and street match a table entry exactly
+// and the file is not the allowed home.
+function offenders(root: string): string[] {
+  const found: string[] = [];
+  for (const file of listFiles(root)) {
+    const rel = relative(root, file).split(sep).join('/');
+    if (rel === ALLOWED_HOME) continue;
+    for (const m of readFileSync(file, 'utf8').matchAll(ADDRESS_SHAPE)) {
+      const words = squash(m[2] ?? '');
+      if (entries.some(([, b]) => b.number === m[1] && words === squash(b.typedStreet))) {
+        found.push(file);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+function inTemp(run: (temp: string, plant: (rel: string, text: string) => string) => void): void {
+  const temp = mkdtempSync(join(tmpdir(), 'privacy-buildings-'));
+  try {
+    run(temp, (rel, text) => {
+      const full = join(temp, ...rel.split('/'));
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text);
+      return full;
+    });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+const buildingIndex = fc.nat({ max: entries.length - 1 });
+const fileName = fc.stringMatching(/^[a-z]{3,8}$/);
+
+// Folders the full scan rejects every building in. A city folder is chosen apart, since it must be another city's.
+const offendingFolders = ['src', 'scripts', 'apps/web', 'docs/security', 'packages/other', 'test/fixtures/unlisted'];
+const offendingExtensions = ['ts', 'json', 'md', 'txt'];
+
+describe('Property 15: the privacy scan finds a planted building anywhere outside its allowed home', () => {
+  it('flags a building planted in any other location', () => {
+    fc.assert(
+      fc.property(
+        buildingIndex,
+        fc.constantFrom(...offendingFolders),
+        fileName,
+        fc.constantFrom(...offendingExtensions),
+        (index, folder, name, ext) => {
+          const [, building] = entries[index] as [string, (typeof entries)[number][1]];
+          inTemp((temp, plant) => {
+            const planted = plant(`${folder}/${name}.${ext}`, `// ${[building.number, building.typedStreet].join(' ')}\n`);
+            if (JSON.stringify(offenders(temp)) !== JSON.stringify([planted])) {
+              throw new Error(`not flagged: ${folder}/${name}.${ext} for ${entries[index]?.[0]}`);
+            }
+          });
+        },
+      ),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('flags a building planted in another city fixture folder', () => {
+    fc.assert(
+      fc.property(buildingIndex, fc.nat({ max: entries.length - 2 }), fileName, (index, shift, name) => {
+        const [, building] = entries[index] as [string, (typeof entries)[number][1]];
+        const otherKey = (entries[(index + 1 + shift) % entries.length] as [string, unknown])[0];
+        inTemp((temp, plant) => {
+          const planted = plant(`test/fixtures/${otherKey}/${name}.json`, `${[building.number, building.typedStreet].join(' ')}\n`);
+          if (JSON.stringify(offenders(temp)) !== JSON.stringify([planted])) {
+            throw new Error(`not flagged in ${otherKey}`);
+          }
+        });
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('allows a building in scripts/buildings.ts', () => {
+    fc.assert(
+      fc.property(buildingIndex, (index) => {
+        const [, building] = entries[index] as [string, (typeof entries)[number][1]];
+        inTemp((temp, plant) => {
+          plant(ALLOWED_HOME, `// ${[building.number, building.typedStreet].join(' ')}\n`);
+          if (offenders(temp).length !== 0) throw new Error('allowed home was flagged');
+        });
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+});

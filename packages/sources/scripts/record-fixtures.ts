@@ -14,34 +14,10 @@ import {
 import { geocode } from '../src/geocode.js';
 import { buildCandidateWhere } from '../src/where.js';
 import { depsFromEnv } from './appToken.js';
+import { BUILDINGS, buildingAddress } from './buildings.js';
+import type { Building } from './buildings.js';
 import { resolveSource } from './resolveSource.js';
 import type { Deps, SourceSpec } from '../src/types.js';
-
-interface Building {
-  number: string;
-  typedStreet: string;
-  word: string;
-  tail: string;
-}
-
-// One public or commercial building per city. The number and the street are kept apart
-// and joined at run time, so this file holds no full address. Detroit has no entry on
-// purpose: its fixtures are never rewritten.
-const BUILDINGS: Readonly<Record<string, Building>> = {
-  denver: { number: '10', typedStreet: 'W 14th Ave Pkwy', word: '14TH', tail: 'Denver, CO 80204' },
-  philadelphia: {
-    number: '1400',
-    typedStreet: 'John F Kennedy Blvd',
-    word: 'JOHN',
-    tail: 'Philadelphia, PA 19107',
-  },
-  dallas: { number: '1500', typedStreet: 'Marilla St', word: 'MARILLA', tail: 'Dallas, TX 75201' },
-  stlouis: { number: '1200', typedStreet: 'Market St', word: 'MARKET', tail: 'St. Louis, MO 63103' },
-  dc: { number: '2000', typedStreet: '14th St NW', word: '14TH', tail: 'Washington, DC 20009' },
-  akron: { number: '166', typedStreet: 'S High St', word: 'HIGH', tail: 'Akron, OH 44308' },
-  nys: { number: '65', typedStreet: 'Niagara Sq', word: 'NIAGARA', tail: 'Buffalo, NY 14202' },
-  pittsburgh: { number: '414', typedStreet: 'Grant St', word: 'GRANT', tail: 'Pittsburgh, PA 15219' },
-};
 
 export interface Io {
   out: (line: string) => void;
@@ -149,7 +125,7 @@ async function collect(
   const passes = addressCheck(spec.key);
   const out: Recorded[] = [];
 
-  const geo = await geocode(`${building.number} ${building.typedStreet}, ${building.tail}`, calls);
+  const geo = await geocode(buildingAddress(building), calls);
   if (!geo.ok) throw new Abort(geo.reason);
   const geoText = transport.take();
   const match = geo.matches[0];
@@ -215,7 +191,8 @@ async function collect(
   return out;
 }
 
-// Records one city into outDir. A key with no building, including detroit, makes no call and writes nothing.
+// Records one city into outDir. Detroit is refused by name because its fixtures are never rewritten,
+// even though the shared table holds a detroit building. A key with no building makes no call and writes nothing.
 export async function recordFixtures(
   key: string,
   transport: typeof fetch,
@@ -223,6 +200,7 @@ export async function recordFixtures(
   now: () => Date = () => new Date(),
   appToken?: string,
 ): Promise<RecordResult> {
+  if (key === 'detroit') return { ok: false, kind: 'unknown-source' };
   const spec = resolveSource(key);
   if (spec === 'unknown-source' || !Object.hasOwn(BUILDINGS, key)) return { ok: false, kind: 'unknown-source' };
   const building = BUILDINGS[key];
@@ -254,7 +232,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}, out
   }
   const root = outRoot ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
   // The key is a table key before it becomes a path part, so it cannot add a segment.
-  const result = Object.hasOwn(BUILDINGS, key)
+  const result = key !== 'detroit' && Object.hasOwn(BUILDINGS, key)
     ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now, deps.appToken)
     : ({ ok: false, kind: 'unknown-source' } as const);
   if (!result.ok) {

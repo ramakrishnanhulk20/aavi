@@ -8,9 +8,9 @@
       "matcher": "write",
       "action": {
         "type": "command",
-        "command": "node .kiro/hooks/scripts/block-em-dash.mjs",
-        "timeout": 10
-      }
+        "command": "node .kiro/hooks/scripts/block-em-dash.mjs"
+      },
+      "timeout": 10
     }
   ]
 }

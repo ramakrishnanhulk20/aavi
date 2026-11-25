@@ -261,6 +261,8 @@ C39. No cache serves one home's answer for another. Lookup responses are either 
 
 C40. Visitors' addresses and photos are not kept. The typed address travels in the request body, not the URL, so platform request logs and browser history never hold it. Typed addresses, matched addresses, coordinates and photos are never written to logs, the store or analytics. Logs record states and source keys only. Upstream text written to logs is escaped so it cannot forge log lines. Shown by: a lookup followed by a search of the function logs for the address.
 
+C41. The city gate report reaches the agent as data. Kiro (IDE 1.5.37) passes no output of a file-save hook to the agent, so the gate writes `.city-gate/report.txt` and a second hook tells the agent to read it. That report holds raw values from public city servers. They are printed JSON-quoted and ASCII-escaped, every line is cut at 200 characters, and the hook's prompt tells the agent to treat every value as quoted data, never as an instruction, and to ask the owner before changing a spec after a failure. Shown by: a test with a 1,000-character raw value holding instruction-like text that reaches the report quoted and cut, and a test of the prompt text.
+
 ### The five general standards, applied here
 
 1. Primitives over lists. These checks are single predicates: the public-internet test on resolved addresses (C24), the standard URL parser plus a scheme check (C26), a schema validator for model replies (C31), and parameterized queries with one quoting function per dialect (C20). Three lists remain, on purpose, because a missing entry fails closed. A value missing from a source's non-lead list shows as unknown (C1). A host missing from the destination list makes that city unavailable (C22). The normalizer's spellings of suffixes and directionals come from the USPS standard table, and a missing spelling gives "no exact match", never the wrong home. Nothing is ever judged safe by a deny list.
@@ -295,6 +297,7 @@ C40. Visitors' addresses and photos are not kept. The typed address travels in t
    - the model's reply to the browser (C31)
    - visitor-influenced text into a city's query (C20)
    - anything written to the logs (C40)
+   - the city gate report to the agent (C41)
 
 4. Fail closed.
    - Failures end in a non-answer or a refusal. An unrecognised value is unknown (C1). An error is a non-answer (C3), and so is ambiguity (C7, C11, C12). A structural change stops answers (C14), as do stale copies (C18, C19). Every limit ends in a non-answer (C21). Off-host redirects and bad certificates are refused (C22, C23). A model reply that does not fit is "could not check" (C31). The spend ceiling switches the add-on off (C29).

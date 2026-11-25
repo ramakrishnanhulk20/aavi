@@ -1,7 +1,7 @@
 // Does not cover which class a record gets (overall.property.test.ts), lookup or census behaviour.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { classify, classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
+import { classify, classifyRecord, engineKeyFor, SEVERITY_ORDER } from '../src/classify.js';
 import type { Class } from '../src/types.js';
 import { detroitSpec } from '../src/specs.js';
 import { feedRow, sourceSpec } from './helpers/generators.js';
@@ -391,5 +391,80 @@ describe('Property 10: the classified record has one shape and keeps the city wo
       }),
       { numRuns: RUNS_HEAVY },
     );
+  });
+});
+
+describe('Property 11: engineKeyFor agrees with the reader', () => {
+  function mapWith(key: string): Record<string, Class> {
+    const map: Record<string, Class> = {};
+    // defineProperty makes "__proto__" an own key instead of setting the prototype.
+    Object.defineProperty(map, key, { value: 'lead', enumerable: true, configurable: true, writable: true });
+    return map;
+  }
+
+  const names = ['constructor', '__proto__', 'toString', 'hasOwnProperty', ...keys];
+  const trimPad = fc.stringMatching(/^[ \t\r\n]{0,5}$/);
+  const oddSpace = fc.constantFrom('\u00a0', '\u2003', '\ufeff', '\u000b', '\u3000');
+  const inputs: fc.Arbitrary<unknown> = fc.oneof(
+    fc.string(),
+    fc.string({ unit: 'binary' }),
+    trimPad,
+    fc.constantFrom('', ' ', '\u00a0', '-0', '0', 'constructor', '__proto__', 'Err:508', '#REF!'),
+    fc.tuple(trimPad, fc.constantFrom(...names), trimPad).map(([a, k, b]) => a + k + b),
+    fc
+      .tuple(fc.constantFrom(...keys), fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }))
+      .map(([k, mask]) => alterCase(k, mask)),
+    fc.tuple(fc.constantFrom(...keys), fc.constantFrom(...keys)).map(([a, b]) => `${a} ${b}`),
+    fc.tuple(oddSpace, fc.constantFrom(...names), oddSpace).map(([a, k, b]) => a + k + b),
+    fc.tuple(fc.constantFrom(...names), oddSpace, fc.constantFrom(...names)).map(([a, s, b]) => a + s + b),
+    fc.constantFrom(-0, 0, 1, -1, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER, 2 ** 53, 1.5, NaN, Infinity),
+    fc.integer(),
+    fc.maxSafeInteger(),
+    fc.double(),
+    fc.constantFrom(null, undefined, true, 10n),
+    fc.anything(),
+  );
+
+  it('returns null exactly when the reader reads unknown without a lookup', () => {
+    // Feature: city-gate, Property 11: engineKeyFor agrees with the reader
+    // **Validates: Requirements 4.4, 15.15**
+    fc.assert(
+      fc.property(inputs, (raw) => {
+        const key = engineKeyFor(raw);
+        const candidate = typeof raw === 'string' ? trimmedLikeClassifier(raw) : typeof raw === 'number'
+            ? String(raw)
+            : '';
+        // The map lists the candidate, so only engineKeyFor can make the reader answer unknown.
+        const readsListed = classify(raw, mapWith(candidate)) === 'lead';
+        expect(key !== null).toBe(readsListed);
+        expect(classify(raw, {})).toBe('unknown');
+        if (key === null) return;
+        if (typeof raw === 'string') {
+          expect(key).toBe(trimmedLikeClassifier(raw));
+          expect(key).not.toBe('');
+        } else {
+          expect(typeof raw).toBe('number');
+          expect(Number.isSafeInteger(raw)).toBe(true);
+          expect(Object.is(raw, -0)).toBe(false);
+          expect(key).toBe(String(raw));
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('gives the expected key for the named edge values', () => {
+    // **Validates: Requirements 4.4, 15.15**
+    expect(engineKeyFor(-0)).toBeNull();
+    expect(engineKeyFor(0)).toBe('0');
+    expect(engineKeyFor('-0')).toBe('-0');
+    expect(engineKeyFor('constructor')).toBe('constructor');
+    expect(engineKeyFor(' __proto__\n')).toBe('__proto__');
+    expect(engineKeyFor('\u00a0')).toBe('\u00a0');
+    expect(engineKeyFor('a b')).toBe('a b');
+    expect(engineKeyFor(' \t\r\n')).toBeNull();
+    expect(engineKeyFor(2 ** 53)).toBeNull();
+    expect(classify('__proto__', mapWith('__proto__'))).toBe('lead');
+    expect(classify('constructor', mapWith('constructor'))).toBe('lead');
   });
 });

@@ -33,6 +33,20 @@ function trimAscii(text: string): string {
   return text.slice(start, end);
 }
 
+// The one rule that turns a raw value into a class map key. Null means the value
+// reads unknown without any lookup. Scripts that report on values use this, so they hold no second copy.
+export function engineKeyFor(raw: unknown): string | null {
+  let key: string;
+  if (typeof raw === 'string') {
+    key = trimAscii(raw);
+  } else if (typeof raw === 'number' && Number.isSafeInteger(raw) && !Object.is(raw, -0)) {
+    key = String(raw);
+  } else {
+    return null;
+  }
+  return key === '' ? null : key;
+}
+
 // The one place a raw value becomes a class. Every failure is unknown, never a default class (C1, C3).
 function readValue(raw: unknown, classMap: unknown): Class {
   try {
@@ -41,15 +55,8 @@ function readValue(raw: unknown, classMap: unknown): Class {
     for (const mapped of Object.values(classMap)) {
       if (!isClass(mapped)) return 'unknown';
     }
-    let key: string;
-    if (typeof raw === 'string') {
-      key = trimAscii(raw);
-    } else if (typeof raw === 'number' && Number.isSafeInteger(raw) && !Object.is(raw, -0)) {
-      key = String(raw);
-    } else {
-      return 'unknown';
-    }
-    if (key === '') return 'unknown';
+    const key = engineKeyFor(raw);
+    if (key === null) return 'unknown';
     // hasOwn keeps "constructor" and "__proto__" from resolving through the prototype chain.
     if (!Object.hasOwn(classMap, key)) return 'unknown';
     const mapped: unknown = (classMap as Record<string, unknown>)[key];

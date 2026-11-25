@@ -1,4 +1,4 @@
-export { classify, classifyRecord, overallClass, SEVERITY_ORDER } from './classify.js';
+export { classify, classifyRecord, engineKeyFor, overallClass, SEVERITY_ORDER } from './classify.js';
 export { census, CensusError } from './census.js';
 export { lookup } from './lookup.js';
 export { quoteLiteral } from './quote.js';

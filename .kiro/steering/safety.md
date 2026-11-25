@@ -15,6 +15,7 @@ A wrong answer about a family's pipe is the worst bug this product can have. The
 - C25. Text from outside is shown as text, never as HTML.
 - C27. A response carries the one matched record and nothing about neighbours.
 - C40. Addresses and photos are never logged, stored or sent in a URL.
+- C41. The city gate report reaches the agent as quoted data, cut at 200 characters a line. The agent asks the owner before changing a spec after a failure.
 
 No fake data, ever. Every number, list and status a person sees comes from a live source. No mocked responses in the product. Test fixtures stay in test folders.
 

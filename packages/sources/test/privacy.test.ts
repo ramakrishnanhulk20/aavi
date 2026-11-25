@@ -133,7 +133,8 @@ function isBuilding(shape: Shape, building: Building): boolean {
 }
 
 // Which buildings a file may hold. A city folder holds its own. Top-level fixture files hold
-// Detroit's two. Test sources and spec Markdown may hold any. Every other file holds none.
+// Detroit's two. Test sources, scripts/buildings.ts and spec Markdown may hold any. Every other
+// file holds none.
 function buildingsAllowedIn(root: string, file: string): Building[] {
   const parts = relative(root, file).split(sep);
   if (parts.join('/') === BROADWAY_MATCHES_FILE) {
@@ -144,6 +145,7 @@ function buildingsAllowedIn(root: string, file: string): Building[] {
     return BUILDINGS.filter((b) => b.key === key);
   }
   if (parts[0] === 'test' && file.endsWith('.ts')) return BUILDINGS;
+  if (parts.join('/') === 'scripts/buildings.ts') return BUILDINGS;
   if (parts[0] === '..' && parts[1] === '..' && parts[2] === '.kiro' && parts[3] === 'specs' && file.endsWith('.md')) {
     return BUILDINGS;
   }

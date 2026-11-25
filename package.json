@@ -9,7 +9,9 @@
     "build": "npm run build -w @aavi/sources",
     "census": "npm run census -w @aavi/sources --",
     "crosscheck": "npm run crosscheck -w @aavi/sources --",
+    "gate": "npm run gate -w @aavi/sources --",
     "lookup": "npm run lookup -w @aavi/sources --",
+    "prove": "npm run prove -w @aavi/sources --",
     "sample": "npm run sample -w @aavi/sources --"
   }
 }
