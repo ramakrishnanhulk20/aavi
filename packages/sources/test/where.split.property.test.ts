@@ -281,7 +281,7 @@ describe('visitor text in the SQL', () => {
             if (url.host === 'geocoding.geo.census.gov') return { json: { result: { addressMatches: [match] } } };
             return undefined;
           });
-          const result = await lookup(spec, 'typed text', { fetch: fake.fetch });
+          const result = await lookup(spec, match.matchedAddress, { fetch: fake.fetch });
           expect(result).toEqual({ state: 'no-exact-match' });
           expect(fake.urls.filter((u) => new URL(u).host === feedHost)).toHaveLength(0);
         },

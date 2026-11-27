@@ -97,7 +97,7 @@ describe('sample output privacy', () => {
 
   // Feature: core-slice, Property 18: Sample output and errors never contain a sampled address
   // **Validates: Requirements 13.7, 13.8, 13.10**
-  it('Property 18: stdout and stderr never contain a sampled address, and the summary has six state lines and a whole median', async () => {
+  it('Property 18: stdout and stderr never contain a sampled address, and the summary has seven state lines and a whole median', async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(address, { minLength: 1, maxLength: 8 }),
@@ -138,12 +138,12 @@ describe('sample output privacy', () => {
             expect(err).toHaveLength(0);
             expect(out).toHaveLength(1);
             const lines = out[0]!.split('\n');
-            expect(lines).toHaveLength(8);
+            expect(lines).toHaveLength(9);
             expect(lines[0]).toMatch(/^selected: \d+$/);
             SAMPLE_STATES.forEach((state, i) => {
               expect(lines[i + 1]).toMatch(new RegExp(`^${state}: \\d+$`));
             });
-            expect(lines[7]).toMatch(/^median ms per lookup: \d+$/);
+            expect(lines[8]).toMatch(/^median ms per lookup: \d+$/);
           } else {
             expect(code).toBe(1);
             expect(out).toHaveLength(0);

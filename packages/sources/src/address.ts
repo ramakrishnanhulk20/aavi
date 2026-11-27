@@ -28,6 +28,18 @@ export function asciiUpper(s: string): string {
   return out;
 }
 
+function foldLine(text: string): string {
+  return asciiUpper(text).replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// The one comparison between what the visitor typed and the Geocoder's line.
+// It has no street type or direction table: any such table would be a second
+// matching rule, and a home could be answered for under a name the visitor
+// never typed.
+export function sameLine(typed: string, matched: string): boolean {
+  return foldLine(typed) === foldLine(matched);
+}
+
 function nonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }

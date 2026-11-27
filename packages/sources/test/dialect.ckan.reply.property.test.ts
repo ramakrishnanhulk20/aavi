@@ -6,7 +6,7 @@ import { main } from '../scripts/crosscheck.js';
 import { census, CensusError } from '../src/census.js';
 import { classifyRecord } from '../src/classify.js';
 import { completeRow, readCandidates, readCount, readGroups, readRange, readWholeNumber } from '../src/dialects/ckan.js';
-import { groupCap, queryGroupedCounts, queryPartGroups, readFeedReply } from '../src/feed.js';
+import { groupCap, queryGroupedCounts, queryPartGroups, readFeedReply, ROW_ID_PROPERTY } from '../src/feed.js';
 import { GEOCODER_URL } from '../src/geocode.js';
 import { lookup } from '../src/lookup.js';
 import { specFor } from '../src/specs.js';
@@ -26,8 +26,12 @@ const keyText = fc.string({ unit: fc.constantFrom(...'abcxyz_'), minLength: 1, m
 const keyArb = fc.oneof(keyText, fc.constantFrom('constructor', 'toString', 'valueOf', 'hasOwnProperty'));
 const plainObject = fc.dictionary(keyArb, fc.jsonValue({ maxDepth: 2 }), { maxKeys: 5 });
 
+// A record with the whole-number _id the candidate reader requires.
+const withId = fc.tuple(plainObject, fc.nat()).map(([o, id]) => ({ ...o, _id: id }));
+
 const element = fc.oneof(
-  { weight: 8, arbitrary: plainObject },
+  { weight: 12, arbitrary: withId },
+  { weight: 2, arbitrary: plainObject },
   { weight: 1, arbitrary: fc.constant(null) },
   { weight: 1, arbitrary: fc.string({ maxLength: 5 }) },
   { weight: 1, arbitrary: fc.integer() },
@@ -73,6 +77,11 @@ function expectedRecords(body: unknown): Record<string, unknown>[] | null {
   return result.records as Record<string, unknown>[];
 }
 
+function hasGoodId(record: Record<string, unknown>): boolean {
+  const id = record._id;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id >= 0 && !Object.is(id, -0);
+}
+
 const wrap = (records: unknown[]) => ({ success: true, result: { records } });
 
 describe('CKAN reply readers', () => {
@@ -94,7 +103,16 @@ describe('CKAN reply readers', () => {
           expect(readRange(body)).toEqual({ kind: 'failed', reason: 'bad-shape' });
           return;
         }
-        expect(candidates).toEqual({ kind: 'rows', rows: records.map((r) => completeRow(r, fields)) });
+        if (!records.every(hasGoodId)) {
+          expect(candidates).toEqual({ kind: 'failed', reason: 'bad-shape' });
+        } else if (records.length >= LIMIT) {
+          expect(candidates).toEqual({ kind: 'incomplete' });
+        } else {
+          expect(candidates).toEqual({
+            kind: 'rows',
+            rows: records.map((r) => ({ ...completeRow(r, fields), [ROW_ID_PROPERTY]: String(r._id) })),
+          });
+        }
         expect(groups.kind).toBe('rows');
         if (groups.kind === 'rows') expect(groups.rows).toHaveLength(records.length);
       }),
@@ -116,9 +134,9 @@ describe('CKAN reply readers', () => {
           expect(Object.is(row[field], expected)).toBe(true);
         }
 
-        const candidates = readCandidates(wrap([record]), fields, LIMIT);
+        const candidates = readCandidates(wrap([{ ...record, _id: 41 }]), fields, LIMIT);
         expect(candidates.kind).toBe('rows');
-        if (candidates.kind === 'rows') expect(candidates.rows[0]).toEqual(row);
+        if (candidates.kind === 'rows') expect(candidates.rows[0]).toEqual({ ...row, [ROW_ID_PROPERTY]: '41' });
 
         const groups = readGroups(wrap([record]), fields);
         expect(groups.kind).toBe('rows');
@@ -141,7 +159,7 @@ describe('CKAN reply readers', () => {
     });
     fc.assert(
       fc.property(ckanSourceSpec, stray, (spec, extra) => {
-        const read = readFeedReply(wrap([extra]), spec);
+        const read = readFeedReply(wrap([{ ...extra, _id: 7 }]), spec);
         expect(read.kind).toBe('rows');
         if (read.kind !== 'rows') return;
         expect(classifyRecord(read.rows[0], spec).overall).toBe('unknown');
@@ -156,7 +174,7 @@ describe('CKAN reply readers', () => {
    */
   it('Property 11: six or more records give incomplete from the reader', () => {
     fc.assert(
-      fc.property(fc.array(plainObject, { minLength: LIMIT, maxLength: 12 }), (records) => {
+      fc.property(fc.array(withId, { minLength: LIMIT, maxLength: 12 }), (records) => {
         expect(readCandidates(wrap(records), ['a'], LIMIT)).toEqual({ kind: 'incomplete' });
         expect(readFeedReply(wrap(records), pittsburgh)).toEqual({ kind: 'incomplete' });
       }),
@@ -174,6 +192,7 @@ describe('CKAN reply readers', () => {
       PROPERTYADDRESS: fc.constantFrom('GRANT ST', 'OTHER ST'),
       PROPERTYHOUSENUM: fc.constantFrom('414', '1'),
       PROPERTYZIP: fc.constant('15219'),
+      _id: fc.nat(),
       public_status: status,
       private_status: status,
     });

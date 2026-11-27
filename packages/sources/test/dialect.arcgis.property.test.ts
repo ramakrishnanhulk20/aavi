@@ -1,9 +1,10 @@
 // Does not cover the Socrata dialect, the network guard, or any live ArcGIS server.
-// The reference functions below are a hand copy of the 0.4.0 ArcGIS builders and readers.
+// The reference functions below are a hand copy of the 0.4.0 ArcGIS builders and readers,
+// with the one change since: candidate requests ask for OBJECTID and each returned row carries it.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import * as arcgis from '../src/dialects/arcgis.js';
-import { queryCandidates } from '../src/feed.js';
+import { queryCandidates, ROW_ID_PROPERTY } from '../src/feed.js';
 import type { SourceSpec } from '../src/types.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
@@ -36,7 +37,7 @@ const ref = {
     return refQuery(endpoint, {
       f: 'json',
       where,
-      outFields: fields.join(','),
+      outFields: [...new Set([...fields, 'OBJECTID'])].join(','),
       returnGeometry: 'false',
       orderByFields: 'OBJECTID',
       resultRecordCount: String(limit),
@@ -75,8 +76,16 @@ const ref = {
     if (refHasError(body)) return { kind: 'error' };
     const rows = refAttributes(body.features);
     if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+    const withIds: Record<string, unknown>[] = [];
+    for (const row of rows) {
+      const id = row.OBJECTID;
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || Object.is(id, -0)) {
+        return { kind: 'failed', reason: 'bad-shape' };
+      }
+      withIds.push({ ...row, [ROW_ID_PROPERTY]: String(id) });
+    }
     if (body.exceededTransferLimit === true || rows.length >= limit) return { kind: 'incomplete' };
-    return { kind: 'rows', rows };
+    return { kind: 'rows', rows: withIds };
   },
   readGroups(body: unknown): unknown {
     if (!refIsObject(body)) return { kind: 'failed', reason: 'bad-shape' };
@@ -120,7 +129,7 @@ const ref = {
     }
     if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
     if (spec.cityField !== undefined) names.push(spec.cityField);
-    return [...new Set(names)];
+    return [...new Set([...names, 'OBJECTID'])];
   },
 };
 
@@ -166,7 +175,16 @@ const specArb: fc.Arbitrary<SourceSpec> = fc
 const text = fc.string({ unit: 'binary', maxLength: 40 });
 const fieldList = fc.array(fieldName, { minLength: 1, maxLength: 6 });
 
-const attributes = fc.dictionary(fieldName, fc.jsonValue(), { maxKeys: 4 });
+const objectId = fc.oneof(
+  fc.nat(),
+  fc.integer({ min: -3, max: 3 }),
+  fc.double(),
+  fc.jsonValue(),
+  fc.constant(undefined),
+);
+const attributes = fc
+  .tuple(fc.dictionary(fieldName, fc.jsonValue(), { maxKeys: 4 }), objectId)
+  .map(([dict, id]) => (id === undefined ? dict : { ...dict, OBJECTID: id }));
 const feature = fc.oneof(
   fc.record({ attributes }),
   fc.jsonValue() as fc.Arbitrary<unknown>,

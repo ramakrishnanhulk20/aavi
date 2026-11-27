@@ -7,7 +7,7 @@ import { checkTown } from '../src/confirm.js';
 import { asciiUpper } from '../src/address.js';
 import type { Class, Part, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { geocoderMatch, word, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const TOWN_FIELD = 'TOWNNAME';
@@ -141,13 +141,14 @@ describe('town check and lookup', () => {
             ),
           ),
         ),
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
-        async (generated, [town, rowPairs], typed) => {
+        async (generated, [town, rowPairs]) => {
           const kinds = rowPairs.map(([kind]) => kind);
           const visitor: GeneratedMatch = {
             ...generated,
             addressComponents: { ...generated.addressComponents, city: town },
           };
+          // The visitor types the Geocoder's own line, so the town and candidate steps run.
+          const typed = visitor.matchedAddress;
           const values = rowPairs.map(([, value]) => value);
           const addresses = kinds.map((_, i) => `${i + 1} ROWSTREET${i}`);
           const kindByInput = new Map<string, Kind>();
@@ -171,6 +172,7 @@ describe('town check and lookup', () => {
             if (url.host === FEED_HOST) {
               const features = kinds.map((kind, i) => ({
                 attributes: {
+                  OBJECTID: i + 1,
                   [spec.addressField]: addresses[i],
                   [TOWN_FIELD]: values[i],
                   ...(kind === 'differs' ? lead : nonLead),

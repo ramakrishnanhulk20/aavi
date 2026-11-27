@@ -41,7 +41,13 @@
           "PE": "non-lead",
           "HDPE": "non-lead",
           "AC": "non-lead",
-          "BS": "non-lead"
+          "BS": "non-lead",
+          "UNK": "unknown",
+          "STL": "unknown",
+          "EP": "unknown",
+          "PU": "unknown",
+          "CP": "non-lead",
+          "SC": "non-lead"
         }
       }
     ]
@@ -61,7 +67,13 @@
           "PE": "non-lead",
           "HDPE": "non-lead",
           "AC": "non-lead",
-          "BS": "non-lead"
+          "BS": "non-lead",
+          "UNK": "unknown",
+          "STL": "unknown",
+          "EP": "unknown",
+          "PU": "unknown",
+          "CP": "non-lead",
+          "SC": "non-lead"
         }
       }
     ]

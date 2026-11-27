@@ -2,10 +2,25 @@
 // It checks only that the single entry point exports the public value names and the new types.
 import { describe, expect, it } from 'vitest';
 import * as entry from '../src/index.js';
-import type { ClassifiedRecord, Part, PartResult, SideResult } from '../src/index.js';
+import type {
+  CandidateDiagnostic,
+  ClassifiedRecord,
+  MatchDiagnostics,
+  MatchResult,
+  Part,
+  PartResult,
+  RowVerdict,
+  SideResult,
+} from '../src/index.js';
 
 // Compile-time check: these type exports must resolve from the entry point.
-export type NewTypeExports = [Part, PartResult, SideResult, ClassifiedRecord];
+export type NewTypeExports = [Part, PartResult, SideResult, ClassifiedRecord, MatchResult];
+export type RowVerdictExports = [RowVerdict, MatchDiagnostics, CandidateDiagnostic];
+
+// Compile-time check: a Matched_Result carries the diagnostics, and each candidate holds one Row_Verdict.
+type Matched = Extract<MatchResult, { state: 'matched' }>;
+export type DiagnosticsOnMatched = Matched['diagnostics'] extends MatchDiagnostics ? true : never;
+export type VerdictOnCandidate = CandidateDiagnostic['verdict'] extends RowVerdict ? true : never;
 
 describe('entry point', () => {
   it('all six value names are exported and defined', () => {
@@ -23,6 +38,41 @@ describe('entry point', () => {
     expect(typeof entry.quoteLiteral).toBe('function');
     expect(typeof entry.detroitSpec).toBe('object');
     expect(entry.detroitSpec).not.toBeNull();
+  });
+
+  it('exports matchAddress, rowIdOf and rowPasses as functions', () => {
+    expect(typeof entry.matchAddress).toBe('function');
+    expect(typeof entry.rowIdOf).toBe('function');
+    expect(typeof entry.rowPasses).toBe('function');
+  });
+
+  it('the new type exports add no value export', () => {
+    expect(Object.keys(entry).sort()).toEqual(
+      [
+        'CensusError',
+        'SEVERITY_ORDER',
+        'SpecError',
+        'census',
+        'classify',
+        'classifyRecord',
+        'detroitSpec',
+        'engineKeyFor',
+        'lookup',
+        'matchAddress',
+        'overallClass',
+        'parseSpec',
+        'quoteLiteral',
+        'rowIdOf',
+        'rowPasses',
+        'sameLine',
+        'specFor',
+        'specs',
+      ].sort(),
+    );
+  });
+
+  it('exports sameLine as a function', () => {
+    expect(typeof entry.sameLine).toBe('function');
   });
 
   it('exports specs and specFor with all nine source keys', () => {

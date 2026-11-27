@@ -5,6 +5,7 @@ import { describe, it } from 'vitest';
 import { classifyRecord } from '../src/classify.js';
 import { readFeedReply } from '../src/feed.js';
 import { specFor } from '../src/specs.js';
+import { wellFormedId } from './helpers/candidateReplies.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = specFor('nys');
@@ -41,7 +42,7 @@ describe('missing class fields', () => {
   it('reads every omitted class field as unknown and never as non-lead', () => {
     fc.assert(
       fc.property(nysRow, omitted, (full, drop) => {
-        const raw: Record<string, unknown> = { ...full };
+        const raw: Record<string, unknown> = { ...full, ':id': wellFormedId('socrata', 0) };
         for (const field of drop) delete raw[field];
 
         const outcome = readFeedReply([raw], nys);

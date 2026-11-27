@@ -83,6 +83,8 @@ function replay(key: string) {
     const input = body.result.input.address.address as string;
     if (!geocodeByInput.has(input)) geocodeByInput.set(input, body);
   }
+  // The visitor types the Geocoder's own line, which is the only text that goes on to the candidate request.
+  geocodeByInput.set(matchedLine(key), geocode);
   const endpoint = new URL(city.endpoint);
 
   return createFakeFetch((url): Scripted | undefined => {
@@ -99,9 +101,12 @@ function replay(key: string) {
   });
 }
 
+function matchedLine(key: string): string {
+  return read(key, 'geocode.json', 'geocode').result.addressMatches[0].matchedAddress as string;
+}
+
 function typed(key: string): string {
-  const b = BUILDINGS[key] as Building;
-  return `${b.number} ${b.street}, ${b.tail}`;
+  return matchedLine(key);
 }
 
 // The rows the lookup keeps: those whose own geocode gives the one address the visitor got.

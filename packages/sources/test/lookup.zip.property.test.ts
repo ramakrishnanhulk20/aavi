@@ -6,8 +6,9 @@ import { asciiUpper } from '../src/address.js';
 import { checkZip, rowQuery } from '../src/confirm.js';
 import { lookup, specFor } from '../src/index.js';
 import type { Class, Part, SourceSpec } from '../src/types.js';
+import { wellFormedId } from './helpers/candidateReplies.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { geocoderMatch, word, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const nys = specFor('nys') as SourceSpec;
@@ -131,7 +132,7 @@ async function run(
     if (url.host === FEED_HOST) {
       feedCalls++;
       return {
-        json: rows.map((r) => ({ [spec.addressField]: r.address, ...r.extra, ...(r.kind === 'differs' ? lead : nonLead) })),
+        json: rows.map((r, i) => ({ ':id': wellFormedId('socrata', i), [spec.addressField]: r.address, ...r.extra, ...(r.kind === 'differs' ? lead : nonLead) })),
       };
     }
     return undefined;
@@ -139,8 +140,6 @@ async function run(
   const result = await lookup(spec, typed, { fetch: fake.fetch });
   return { result, asked, feedCalls };
 }
-
-const typedArb = fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`);
 
 describe('ZIP check and lookup', () => {
   it('Property 17: the ZIP check matches only the trimmed visitor ZIP', () => {
@@ -193,8 +192,9 @@ describe('ZIP check and lookup', () => {
             ),
           ),
         ),
-        typedArb,
-        async ([visitor, pairs], typed) => {
+        async ([visitor, pairs]) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const kinds = pairs.map(([kind]) => kind);
           const rows = pairs.map(([kind, value], i) => ({
             kind,
@@ -224,7 +224,9 @@ describe('ZIP check and lookup', () => {
     // Feature: socrata-nys, Property 18: A row from another ZIP never reaches a class
     // **Validates: Requirements 10.4, 10.5, 18.5**
     await fc.assert(
-      fc.asyncProperty(geocoderMatch, typedArb, fc.boolean(), padding, padding, async (visitor, typed, firstIsHome, head, tail) => {
+      fc.asyncProperty(geocoderMatch, fc.boolean(), padding, padding, async (visitor, firstIsHome, head, tail) => {
+        // The visitor types the Geocoder's own line, so the candidate step runs.
+        const typed = visitor.matchedAddress;
         const zip = visitor.addressComponents.zip;
         const other = zip === '00000' ? '00001' : '00000';
         const home = { kind: 'same' as Kind, address: '65 NIAGARA SQ', extra: { [ZIP_FIELD]: head + zip + tail } };
@@ -266,8 +268,9 @@ describe('ZIP check and lookup', () => {
             ),
           );
         }),
-        typedArb,
-        async ([visitor, cells], typed) => {
+        async ([visitor, cells]) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const rows = cells.map(([zipKind, townKind, zipValue, townValue], i) => {
             // A differs on either side is a row the filter should have removed.
             const kind: Kind =

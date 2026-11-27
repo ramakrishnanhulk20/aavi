@@ -33,14 +33,13 @@ describe('lookup Answer', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        word,
         houseNumber,
         fc.array(fc.record({ kept: fc.boolean(), triple: rawTriple }), { minLength: 1, maxLength: 5 }),
         fc.nat(1_000_000),
-        async (visitor, typedWord, number, plan, salt) => {
+        async (visitor, number, plan, salt) => {
           fc.pre(plan.some((p) => p.kept));
-          const typed = `${number} ${typedWord} typed`;
-          expect(typed).not.toBe(visitor.matchedAddress);
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
 
           const rows = plan.map((p, i) => ({
             address: `${number} ROW${i}X${salt}`,
@@ -48,8 +47,9 @@ describe('lookup Answer', () => {
             marker: `${MARKER}-${i}-${salt}`,
             triple: p.triple,
           }));
-          const attrs = rows.map((r) => ({
+          const attrs = rows.map((r, i) => ({
             attributes: {
+              OBJECTID: i + 1,
               [spec.addressField]: r.address,
               [wholeField]: r.kept ? r.triple.whole : r.marker,
               [utilityField]: r.kept ? r.triple.utility : r.marker,

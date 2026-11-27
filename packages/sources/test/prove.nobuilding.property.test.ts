@@ -3,6 +3,7 @@
 // The building table is replaced by a copy that the test can remove entries from.
 import fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEMO } from '../scripts/buildings.js';
 import { main } from '../scripts/prove.js';
 import { specs } from '../src/specs.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
@@ -67,12 +68,16 @@ describe('prove with a building missing from the table', () => {
     );
   });
 
-  it('makes no call at all when every building is missing', async () => {
+  it('makes no call for any source when every building is missing, and the demo block still runs', async () => {
     for (const key of KEYS) delete table.live[key];
     const fake = createFakeFetch(() => ({ fault: 'server-error' }));
     const out: string[] = [];
     const code = await main([], { out: (l) => out.push(l), err: () => undefined }, { fetch: fake.fetch });
-    expect(fake.calls()).toBe(0);
+    // The demo block reads DEMO, not the building table, so its two Geocoder calls are the only calls made.
+    expect(fake.calls()).toBe(DEMO.length);
+    for (const raw of fake.urls) expect(new URL(raw).hostname).toBe('geocoding.geo.census.gov');
+    expect(out.filter((l) => /^demo \d+\tfail\tnon-answer$/.test(l))).toHaveLength(DEMO.length);
+    expect(out.at(-2)).toBe('demo: fail');
     expect(out.filter((l) => l.endsWith('\tfail\tno-building'))).toHaveLength(KEYS.length);
     expect(out.at(-1)).toBe('m3: fail');
     expect(code).toBe(1);

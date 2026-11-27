@@ -2,6 +2,18 @@
 // Street text with a house number is always built here at run time and never stored in a file.
 import fc from 'fast-check';
 import type { Class, Part, Side, SourceSpec } from '../../src/types.js';
+import type { RowVerdict } from '../../src/confirm.js';
+import type { MatchDiagnostics } from '../../src/lookup.js';
+import {
+  ADDRESS_SHAPES,
+  DRAWN_VERDICTS,
+  DRAW_FAILURE_REASONS,
+  NON_ANSWER_STATES,
+  ROUTES,
+  emptyCounts,
+  withVerdict,
+} from '../../scripts/accuracy.js';
+import type { CityCounts, DrawFailureReason, Route } from '../../scripts/accuracy.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const DIGITS = '0123456789';
@@ -407,3 +419,316 @@ export const trimmedWhitespace: fc.Arbitrary<string> = fc.string({
   unit: fc.constantFrom(' ', '\t', '\r', '\n'),
   maxLength: 6,
 });
+
+/** A Row_Id as the matcher holds it: text of a whole number, or a Socrata-style row id. */
+export const rowId: fc.Arbitrary<string> = fc.oneof(
+  { weight: 3, arbitrary: fc.nat({ max: 2_000_000_000 }).map(String) },
+  {
+    weight: 1,
+    arbitrary: fc
+      .tuple(fc.nat({ max: 1_679_615 }), fc.nat({ max: 1_679_615 }))
+      .map(([a, b]) => `row-${a.toString(36).padStart(4, '0')}.${b.toString(36).padStart(4, '0')}~0000`),
+  },
+);
+
+/** The Geocoder matches behind a Choice list: 0 to 25 matches, drawn from a small pool so exact duplicates occur. */
+export const choiceMatches: fc.Arbitrary<GeneratedMatch[]> = fc
+  .uniqueArray(geocoderMatch, { minLength: 1, maxLength: 12, selector: (m) => m.matchedAddress })
+  .chain((pool) => fc.array(fc.constantFrom(...pool), { minLength: 0, maxLength: 25 }));
+
+/** The matchedAddress texts of a Choice list, in Geocoder order, duplicates kept. */
+export const choiceList: fc.Arbitrary<string[]> = choiceMatches.map((ms) => ms.map((m) => m.matchedAddress));
+
+/** What a typed address may carry besides number and street. Each flag is drawn on its own. */
+export interface AddressTextShape {
+  directional: boolean;
+  fraction: boolean;
+  letterSuffix: boolean;
+  unitWord: boolean;
+  range: boolean;
+  zeroNumber: boolean;
+}
+
+const UNIT_WORDS = ['APT', 'UNIT', 'STE', 'FL', 'BLDG'] as const;
+const DIRECTIONALS = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW'] as const;
+const STREET_TYPES = ['ST', 'AVE', 'RD', 'DR', 'LN', 'BLVD'] as const;
+
+/** Typed street text built at run time. The flags say which of the odd parts are present. */
+export const addressText: fc.Arbitrary<{ text: string; shape: AddressTextShape }> = fc
+  .record({
+    shape: fc.record({
+      directional: fc.boolean(),
+      fraction: fc.boolean(),
+      letterSuffix: fc.boolean(),
+      unitWord: fc.boolean(),
+      range: fc.boolean(),
+      zeroNumber: fc.boolean(),
+    }),
+    number: fc.integer({ min: 1, max: 9999 }),
+    rangeEnd: fc.integer({ min: 1, max: 99 }),
+    letter: fc.constantFrom(...'ABCDEFGH'),
+    direction: fc.constantFrom(...DIRECTIONALS),
+    street: word.map((w) => `M${w}`),
+    type: fc.constantFrom(...STREET_TYPES),
+    unit: fc.constantFrom(...UNIT_WORDS),
+    unitNumber: fc.integer({ min: 1, max: 999 }),
+  })
+  .map((r) => {
+    const base = r.shape.zeroNumber ? 0 : r.number;
+    let number = String(base);
+    if (r.shape.range) number += `-${base + r.rangeEnd}`;
+    if (r.shape.letterSuffix) number += r.letter;
+    if (r.shape.fraction) number += ' 1/2';
+    const parts = [number];
+    if (r.shape.directional) parts.push(r.direction);
+    parts.push(r.street, r.type);
+    if (r.shape.unitWord) parts.push(r.unit, String(r.unitNumber));
+    return { text: parts.join(' '), shape: r.shape };
+  });
+
+const TAIL_TOWNS = ['MARTOWN', 'LAKEVIEW', 'RIVERTON', 'HILLSIDE'] as const;
+
+/** The parts of one address, so a test can fold them or change one word. Built at run time, never written as a line. */
+const lineParts = fc.record({
+  number: fc.integer({ min: 1, max: 9999 }),
+  street: word.map((w) => `M${w}`),
+  type: fc.constantFrom(...STREET_TYPES),
+  town: fc.constantFrom(...TAIL_TOWNS),
+  zip: zipCode,
+});
+
+type LineParts = { number: number; street: string; type: string; town: string; zip: string };
+
+const geocoderLine = (p: LineParts): string => `${p.number} ${p.street} ${p.type}, ${p.town}, TS, ${p.zip}`.toUpperCase();
+
+/** The same address as a visitor may type it: commas, case and white space differ, words do not. */
+const foldedCopy = (line: string, mix: readonly boolean[], gap: string, commas: boolean): string => {
+  const letters = [...line].map((c, i) => (mix[i % mix.length] ? c.toLowerCase() : c));
+  const text = letters.join('');
+  const withCommas = commas ? text : text.replace(/,/g, '');
+  return ` ${withCommas.replace(/ /g, gap)} `;
+};
+
+/** What changes a word, letter or digit of the line, so the folded text can no longer match. */
+const WORD_CHANGES = ['add-word', 'letter-after-number', 'digit', 'drop-type', 'swap-street'] as const;
+type WordChange = (typeof WORD_CHANGES)[number];
+
+const changedCopy = (p: LineParts, change: WordChange): string => {
+  switch (change) {
+    case 'add-word':
+      return `${p.number} N ${p.street} ${p.type}, ${p.town}, TS, ${p.zip}`;
+    case 'letter-after-number':
+      return `${p.number}A ${p.street} ${p.type}, ${p.town}, TS, ${p.zip}`;
+    case 'digit':
+      return `${p.number}0 ${p.street} ${p.type}, ${p.town}, TS, ${p.zip}`;
+    case 'drop-type':
+      return `${p.number} ${p.street}, ${p.town}, TS, ${p.zip}`;
+    case 'swap-street':
+      return `${p.number} ${p.street}X ${p.type}, ${p.town}, TS, ${p.zip}`;
+  }
+};
+
+export interface AddressTextPair {
+  typed: string;
+  matched: string;
+  /** True when `typed` is a folded copy of `matched`. */
+  folded: boolean;
+}
+
+/**
+ * Pairs of address texts. Half are a folded copy of the Geocoder line (case, commas, white space).
+ * The rest are a word-changed copy, so `sameLine` must say false for them.
+ */
+export const addressTextPair: fc.Arbitrary<AddressTextPair> = fc
+  .record({
+    parts: lineParts,
+    folded: fc.boolean(),
+    mix: fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
+    gap: fc.constantFrom(' ', '  ', ' \t ', '   '),
+    commas: fc.boolean(),
+    change: fc.constantFrom(...WORD_CHANGES),
+  })
+  .map(({ parts, folded, mix, gap, commas, change }) => {
+    const matched = geocoderLine(parts);
+    return folded
+      ? { typed: foldedCopy(matched, mix, gap, commas), matched, folded: true }
+      : { typed: changedCopy(parts, change), matched, folded: false };
+  });
+
+export interface SingleMatchReply {
+  typed: string;
+  /** The Geocoder reply body, with one match. */
+  reply: { result: { addressMatches: GeneratedMatch[] } };
+  /** True when `matchedAddress` equals `typed` under `sameLine`. */
+  same: boolean;
+}
+
+/** A single-match Geocoder reply whose matchedAddress either equals the typed text under `sameLine` or does not. */
+export const singleMatchReply: fc.Arbitrary<SingleMatchReply> = addressTextPair.map((pair) => {
+  const zip = /(\d{5})$/.exec(pair.matched)?.[1] ?? '00000';
+  const match: GeneratedMatch = {
+    matchedAddress: pair.matched,
+    addressComponents: { streetName: 'X', zip },
+  };
+  return { typed: pair.typed, reply: { result: { addressMatches: [match] } }, same: pair.folded };
+});
+
+/** A Confirm_Result: one Geocoder line, no class, no record, no choicesCut. */
+export const confirmResult: fc.Arbitrary<{ state: 'confirm-address'; choices: readonly [string] }> = lineParts.map(
+  (p) => ({ state: 'confirm-address' as const, choices: [geocoderLine(p)] as const }),
+);
+
+/** One city's accuracy counts. The counts are independent, and the verdict is the real one for them. */
+export const cityCounts: fc.Arbitrary<CityCounts> = fc
+  .record({
+    key: word,
+    drawn: fc.nat({ max: 100 }),
+    unresolved: fc.nat({ max: 100 }),
+    answered: fc.nat({ max: 100 }),
+    sameRecord: fc.nat({ max: 100 }),
+    wrongRecord: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, { weight: 1, arbitrary: fc.nat({ max: 5 }) }),
+    classSame: fc.nat({ max: 100 }),
+    classMoreSevere: fc.nat({ max: 100 }),
+    classMoreSevereMultiRecord: fc.nat({ max: 100 }),
+    classLessSevere: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, { weight: 1, arbitrary: fc.nat({ max: 5 }) }),
+    nonAnswers: fc.array(fc.nat({ max: 50 }), { minLength: NON_ANSWER_STATES.length, maxLength: NON_ANSWER_STATES.length }),
+    visitorCouldNotPick: fc.nat({ max: 100 }),
+    shapes: fc.array(fc.nat({ max: 50 }), { minLength: ADDRESS_SHAPES.length, maxLength: ADDRESS_SHAPES.length }),
+    choicesZipOrTownOnly: fc.nat({ max: 100 }),
+    choicesStreetDiffer: fc.nat({ max: 100 }),
+    nearMissTried: fc.nat({ max: 50 }),
+    nearMissMatched: fc.oneof({ weight: 4, arbitrary: fc.constant(0) }, { weight: 1, arbitrary: fc.nat({ max: 5 }) }),
+    medianMs: fc.nat({ max: 60000 }),
+  })
+  .map((r) => {
+    const { nonAnswers, shapes, key, ...plain } = r;
+    const counts: CityCounts = {
+      ...emptyCounts(key),
+      ...plain,
+      nonAnswerCounts: Object.fromEntries(NON_ANSWER_STATES.map((s, i) => [s, nonAnswers[i] as number])) as CityCounts['nonAnswerCounts'],
+      refusalShapes: Object.fromEntries(ADDRESS_SHAPES.map((s, i) => [s, shapes[i] as number])) as CityCounts['refusalShapes'],
+    };
+    return withVerdict(counts);
+  });
+
+/** The eight Row_Verdict words, in the order the design lists them. */
+export const ROW_VERDICT_WORDS: readonly RowVerdict[] = DRAWN_VERDICTS.filter(
+  (v): v is RowVerdict => v !== 'not-a-candidate',
+);
+
+/** One of the eight Row_Verdict words. */
+export const rowVerdict: fc.Arbitrary<RowVerdict> = fc.constantFrom(...ROW_VERDICT_WORDS);
+
+/** What one draw of a sampled row gave: a row read, a named failure, or a position past the end of the layer. */
+export type DrawStep =
+  | { kind: 'row'; rowId: string }
+  | { kind: 'failed'; reason: DrawFailureReason }
+  | { kind: 'none' };
+
+/** One draw outcome. Every DrawFailureReason and `none` are as likely as a row read, so a short run still meets each. */
+export const drawStep: fc.Arbitrary<DrawStep> = fc.oneof(
+  rowId.map((id): DrawStep => ({ kind: 'row', rowId: id })),
+  fc.constantFrom(...DRAW_FAILURE_REASONS).map((reason): DrawStep => ({ kind: 'failed', reason })),
+  fc.constant<DrawStep>({ kind: 'none' }),
+);
+
+/** A sequence of draw outcomes, in the order the accuracy command draws them. */
+export const drawSequence = (opts: { minLength?: number; maxLength?: number } = {}): fc.Arbitrary<DrawStep[]> =>
+  fc.array(drawStep, { minLength: opts.minLength ?? 0, maxLength: opts.maxLength ?? 30 });
+
+/** Candidate address text, built at run time and never held as one string in a file. */
+const candidateAddressText: fc.Arbitrary<string> = fc
+  .tuple(fc.integer({ min: 1, max: 9999 }), word.map((w) => `M${w}`), fc.constantFrom(...STREET_TYPES))
+  .map(([number, street, type]) => `${number} ${street} ${type}`);
+
+const isKept = (v: RowVerdict): boolean => v === 'keep';
+const isUnconfirmed = (v: RowVerdict): boolean => v.startsWith('unconfirmed-');
+
+/**
+ * Diagnostics whose counts agree with the candidate list. Row_Ids are distinct and every Row_Verdict word
+ * can appear. `forceRowId` puts one candidate with that id in the list, at a drawn position.
+ */
+export const matchDiagnostics = (
+  opts: { minCandidates?: number; maxCandidates?: number; forceRowId?: string } = {},
+): fc.Arbitrary<MatchDiagnostics> => {
+  const min = Math.max(opts.minCandidates ?? 0, opts.forceRowId === undefined ? 0 : 1);
+  const max = Math.max(opts.maxCandidates ?? 8, min);
+  return fc
+    .record({
+      ids: fc.uniqueArray(rowId, { minLength: min, maxLength: max }),
+      verdicts: fc.array(rowVerdict, { minLength: max, maxLength: max }),
+      texts: fc.array(candidateAddressText, { minLength: max, maxLength: max }),
+      at: fc.nat({ max: Math.max(max - 1, 0) }),
+    })
+    .map(({ ids, verdicts, texts, at }) => {
+      const list = [...ids];
+      if (opts.forceRowId !== undefined) {
+        const place = at % list.length;
+        const other = list.filter((id, i) => i !== place && id !== opts.forceRowId);
+        list.splice(0, list.length, ...other);
+        list.splice(place % (other.length + 1), 0, opts.forceRowId);
+      }
+      const candidates = list.map((id, i) => ({
+        rowId: id,
+        verdict: verdicts[i] as RowVerdict,
+        addressText: texts[i] as string,
+      }));
+      return {
+        candidateCount: candidates.length,
+        keptCount: candidates.filter((c) => isKept(c.verdict)).length,
+        unconfirmedCount: candidates.filter((c) => isUnconfirmed(c.verdict)).length,
+        candidates,
+      };
+    });
+};
+
+/** What the one extra read by Row_Id may give: a row, nothing, an unresolved row, an error, or a named failure. */
+export type ExtraRead =
+  | { kind: 'row' }
+  | { kind: 'none' }
+  | { kind: 'unresolved' }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: DrawFailureReason };
+
+export const extraRead: fc.Arbitrary<ExtraRead> = fc.oneof(
+  fc.constant<ExtraRead>({ kind: 'row' }),
+  fc.constant<ExtraRead>({ kind: 'none' }),
+  fc.constant<ExtraRead>({ kind: 'unresolved' }),
+  fc.constant<ExtraRead>({ kind: 'error' }),
+  fc.constantFrom(...DRAW_FAILURE_REASONS).map((reason): ExtraRead => ({ kind: 'failed', reason })),
+);
+
+export interface GeneratedWrongRecord {
+  route: Route;
+  /** The Row_Id of the drawn row. It is among the candidates when `drawnInCandidates` is true. */
+  drawnRowId: string;
+  drawnInCandidates: boolean;
+  diagnostics: MatchDiagnostics;
+  extraRead: ExtraRead;
+}
+
+/** A Wrong_Record: a route, diagnostics that may or may not list the drawn row, and an outcome for the extra read. */
+export const wrongRecord: fc.Arbitrary<GeneratedWrongRecord> = fc
+  .record({
+    route: fc.constantFrom(...ROUTES),
+    drawnRowId: rowId,
+    drawnInCandidates: fc.boolean(),
+    read: extraRead,
+  })
+  .chain(({ route, drawnRowId, drawnInCandidates, read }) =>
+    matchDiagnostics(drawnInCandidates ? { forceRowId: drawnRowId } : {}).map((raw) => {
+      const candidates = drawnInCandidates ? raw.candidates : raw.candidates.filter((c) => c.rowId !== drawnRowId);
+      return {
+        route,
+        drawnRowId,
+        drawnInCandidates,
+        diagnostics: {
+          candidateCount: candidates.length,
+          keptCount: candidates.filter((c) => isKept(c.verdict)).length,
+          unconfirmedCount: candidates.filter((c) => isUnconfirmed(c.verdict)).length,
+          candidates,
+        },
+        extraRead: read,
+      };
+    }),
+  );

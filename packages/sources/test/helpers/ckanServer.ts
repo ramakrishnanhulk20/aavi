@@ -171,7 +171,7 @@ function aggregate(item: string, group: Context[]): [string, unknown] | null {
 }
 
 function plain(item: string, ctx: Context): [string, unknown] {
-  const m = /^([a-z])\."([^"]*)"$/.exec(item);
+  const m = /^([a-z])\."([^"]*)"(?: AS \2)?$/.exec(item);
   if (m === null) throw new Error(`ckanServer: cannot read select item: ${item}`);
   return [m[2] as string, valueOf(ctx, m[1] as string, m[2] as string)];
 }

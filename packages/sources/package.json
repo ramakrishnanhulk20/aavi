@@ -1,6 +1,6 @@
 {
   "name": "@aavi/sources",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -21,6 +21,7 @@
   "scripts": {
     "build": "tsc",
     "test": "tsc --noEmit -p tsconfig.test.json && vitest --run",
+    "accuracy": "node --dns-result-order=ipv4first dist/scripts/accuracy.js",
     "census": "node --dns-result-order=ipv4first dist/scripts/census.js",
     "crosscheck": "node --dns-result-order=ipv4first dist/scripts/crosscheck.js",
     "gate": "node --dns-result-order=ipv4first dist/scripts/gate.js",

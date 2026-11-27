@@ -5,7 +5,9 @@ import type {
   FeedOutcome,
   GroupedRead,
   LayerDateOutcome,
+  RowAtOutcome,
 } from '../feed.js';
+import { ROW_ID_PROPERTY } from '../feed.js';
 import { quoteRowId } from '../quote.js';
 import type { SourceSpec } from '../types.js';
 import { BARE_STYLE, MATCH_ALL } from '../where.js';
@@ -54,7 +56,7 @@ export function readTextCount(value: unknown): number | null {
 
 export function candidateUrl(spec: SourceSpec, where: string, fields: readonly string[], limit: number): string {
   return queryUrl(spec, {
-    $select: fields.join(','),
+    $select: [ROW_ID_FIELD, ...fields].join(','),
     $where: where,
     $limit: String(limit),
   });
@@ -63,9 +65,15 @@ export function candidateUrl(spec: SourceSpec, where: string, fields: readonly s
 export function readCandidates(body: unknown, fields: readonly string[], limit: number): FeedOutcome {
   const rows = rowsOf(body);
   if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+  const withIds: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const id = row[ROW_ID_FIELD];
+    if (typeof id !== 'string' || id === '') return { kind: 'failed', reason: 'bad-shape' };
+    withIds.push({ ...completeRow(row, fields), [ROW_ID_PROPERTY]: id });
+  }
   // A cut-short list could hide the exact home, so it is never treated as complete (C7, C21).
   if (rows.length >= limit) return { kind: 'incomplete' };
-  return { kind: 'rows', rows: rows.map((row) => completeRow(row, fields)) };
+  return { kind: 'rows', rows: withIds };
 }
 
 // No $where: the census counts every row. The limit is one above the cap, so a list exactly
@@ -147,6 +155,37 @@ export function readAddressById(spec: SourceSpec, body: unknown): AddressOutcome
     zip: typeof zip === 'string' ? zip : null,
   };
 }
+export function rowAtUrl(spec: SourceSpec, position: number, where: string, fields: readonly string[]): string {
+  const params: Record<string, string> = { $select: [ROW_ID_FIELD, ...fields].join(',') };
+  if (where !== MATCH_ALL) params.$where = where;
+  params.$order = ROW_ID_FIELD;
+  params.$offset = String(position);
+  params.$limit = '1';
+  return queryUrl(spec, params);
+}
+
+// The id reaches the query only through quoteRowId (C20). Null means "make no request".
+export function rowByIdUrl(spec: SourceSpec, rowId: string, fields: readonly string[]): string | null {
+  const quoted = quoteRowId(rowId);
+  if (quoted === null) return null;
+  return queryUrl(spec, {
+    $select: [ROW_ID_FIELD, ...fields].join(','),
+    $where: `${ROW_ID_FIELD} = ${quoted}`,
+    $limit: '1',
+  });
+}
+
+// A row with no usable id cannot be compared by id, so it is unresolved and never a lookup.
+export function readRowAt(body: unknown, fields: readonly string[]): RowAtOutcome {
+  const rows = rowsOf(body);
+  if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+  const raw = rows[0];
+  if (raw === undefined) return { kind: 'none' };
+  const id = raw[ROW_ID_FIELD];
+  if (typeof id !== 'string' || id === '') return { kind: 'unresolved' };
+  return { kind: 'row', row: { ...completeRow(raw, fields), [ROW_ID_PROPERTY]: id } };
+}
+
 // The dataset id is the last path part of the endpoint, for example abcd-1234.json.
 export function recordDateUrl(spec: SourceSpec): string {
   const id = new URL(spec.endpoint).pathname.split('/').pop()?.replace(/\.json$/, '') ?? '';

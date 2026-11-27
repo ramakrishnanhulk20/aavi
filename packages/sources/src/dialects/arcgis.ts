@@ -4,7 +4,9 @@ import type {
   FeedOutcome,
   GroupedRead,
   LayerDateOutcome,
+  RowAtOutcome,
 } from '../feed.js';
+import { ROW_ID_PROPERTY } from '../feed.js';
 import type { SourceSpec } from '../types.js';
 import { BARE_STYLE, MATCH_ALL } from '../where.js';
 import type { FilterStyle } from '../where.js';
@@ -44,7 +46,7 @@ export function candidateUrl(spec: SourceSpec, where: string, fields: readonly s
     f: 'json',
     where,
     // Only the fields the answer reads, so no other column ever arrives (C27).
-    outFields: fields.join(','),
+    outFields: [...new Set([...fields, OBJECT_ID_FIELD])].join(','),
     returnGeometry: 'false',
     orderByFields: OBJECT_ID_FIELD,
     resultRecordCount: String(limit),
@@ -57,9 +59,18 @@ export function readCandidates(body: unknown, _fields: readonly string[], limit:
 
   const rows = attributesOf(body.features);
   if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+  // A row with no usable id fails the whole reply, never just that row.
+  const withIds: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const id = row[OBJECT_ID_FIELD];
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || Object.is(id, -0)) {
+      return { kind: 'failed', reason: 'bad-shape' };
+    }
+    withIds.push({ ...row, [ROW_ID_PROPERTY]: String(id) });
+  }
   // A cut-short list could hide the exact home, so it is never treated as complete (C7, C21).
   if (body.exceededTransferLimit === true || rows.length >= limit) return { kind: 'incomplete' };
-  return { kind: 'rows', rows };
+  return { kind: 'rows', rows: withIds };
 }
 
 // One statistics query: a count of OBJECTID per distinct combination of the given fields.
@@ -126,6 +137,50 @@ export function readAddressAt(spec: SourceSpec, body: unknown): AddressOutcome {
   if (row === undefined) return { kind: 'none' };
   const address = row[spec.addressField];
   return { kind: 'address', address: typeof address === 'string' ? address : null, zip: null };
+}
+
+export function rowAtUrl(spec: SourceSpec, position: number, where: string, fields: readonly string[]): string {
+  return queryUrl(spec, {
+    f: 'json',
+    where,
+    outFields: [...new Set([...fields, OBJECT_ID_FIELD])].join(','),
+    returnGeometry: 'false',
+    orderByFields: OBJECT_ID_FIELD,
+    resultOffset: String(position),
+    resultRecordCount: '1',
+  });
+}
+
+// The id is written only after it is proved to be plain base-10 digits that fit exactly, so no other
+// character can reach the where clause (C20). Null means "make no request".
+export function rowByIdUrl(spec: SourceSpec, rowId: string, fields: readonly string[]): string | null {
+  if (!/^(0|[1-9][0-9]*)$/.test(rowId) || !Number.isSafeInteger(Number(rowId))) return null;
+  return queryUrl(spec, {
+    f: 'json',
+    where: `${OBJECT_ID_FIELD} = ${rowId}`,
+    outFields: [...new Set([...fields, OBJECT_ID_FIELD])].join(','),
+    returnGeometry: 'false',
+    resultRecordCount: '1',
+  });
+}
+
+// A row with no usable id fails the reply, because the matcher compares rows by that id.
+export function readRowAt(body: unknown, fields: readonly string[]): RowAtOutcome {
+  if (!isObject(body)) return { kind: 'failed', reason: 'bad-shape' };
+  if (hasErrorObject(body)) return { kind: 'error' };
+
+  const rows = attributesOf(body.features);
+  if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+  const raw = rows[0];
+  if (raw === undefined) return { kind: 'none' };
+  const id = raw[OBJECT_ID_FIELD];
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || Object.is(id, -0)) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  const row: Record<string, unknown> = {};
+  for (const field of fields) row[field] = Object.hasOwn(raw, field) ? raw[field] : null;
+  row[ROW_ID_PROPERTY] = String(id);
+  return { kind: 'row', row };
 }
 
 export function recordDateUrl(spec: SourceSpec): string {

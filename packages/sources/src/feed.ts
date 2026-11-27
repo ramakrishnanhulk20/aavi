@@ -21,6 +21,15 @@ export type FeedFailReason = FailReason | 'bad-shape';
 
 export type FeedRow = Readonly<Record<string, unknown>>;
 
+// The property a dialect writes the row's own id to, as text. Only the matcher reads it.
+export const ROW_ID_PROPERTY = '__rowId';
+
+// The row's id as text, or null when the row has none.
+export function rowIdOf(row: FeedRow): string | null {
+  const id = row[ROW_ID_PROPERTY];
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
 export type FeedOutcome =
   | { kind: 'rows'; rows: FeedRow[] }
   | { kind: 'incomplete' }
@@ -94,9 +103,40 @@ export interface Dialect {
   readAddressAt(spec: SourceSpec, body: unknown): AddressStepOne;
   addressByIdUrl?(spec: SourceSpec, quotedId: string): string;
   readAddressById?(spec: SourceSpec, body: unknown): AddressOutcome;
+  rowAtUrl(spec: SourceSpec, position: number, where: string, fields: readonly string[]): string;
+  readRowAt(body: unknown, fields: readonly string[]): RowAtOutcome;
+  rowByIdUrl(spec: SourceSpec, rowId: string, fields: readonly string[]): string | null;
   recordDateUrl(spec: SourceSpec): string;
   readRecordDate(body: unknown): LayerDateOutcome;
 }
+
+// Why one drawn row could not be read. Each failure of the one read maps to exactly one of these.
+export type DrawFailureReason = 'timeout' | 'transport-limit' | 'feed-error' | 'bad-shape';
+
+// A reply cut by our size or redirect limits is a transport limit. A reply that is not JSON has the wrong shape.
+// Every other failure to reach the city's server is a feed error.
+function drawFailureReason(reason: FeedFailReason): DrawFailureReason {
+  switch (reason) {
+    case 'timeout':
+      return 'timeout';
+    case 'too-large':
+    case 'redirect-limit':
+      return 'transport-limit';
+    case 'bad-json':
+    case 'bad-shape':
+      return 'bad-shape';
+    default:
+      return 'feed-error';
+  }
+}
+
+// One drawn row with every field the classifier reads, its address, its ZIP and town when declared, and ROW_ID_PROPERTY.
+export type RowAtOutcome =
+  | { kind: 'row'; row: FeedRow }
+  | { kind: 'none' }
+  | { kind: 'unresolved' }
+  | { kind: 'error' }
+  | { kind: 'failed'; reason: DrawFailureReason };
 
 const DIALECTS: Partial<Record<SourceSpec['dialect'], Dialect>> = { arcgis, socrata, ckan };
 
@@ -257,6 +297,25 @@ export async function querySampleSpace(spec: SourceSpec, deps: Deps = {}): Promi
   return { kind: 'space', size, first: read.lo };
 }
 
+// The offset, or for a dialect with a range the row id, that a sample index stands for.
+// Null when the index is not a whole number inside the measured space.
+function samplePosition(dialect: Dialect, index: number, space?: SampleSpace): number | null {
+  if (dialect.rangeUrl === undefined) return index;
+  if (space === undefined) return null;
+  const position = space.first + index;
+  const last = space.first + space.size - 1;
+  if (
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    !Number.isSafeInteger(position) ||
+    position < space.first ||
+    position > last
+  ) {
+    return null;
+  }
+  return position;
+}
+
 // The sample reads one address by position. A dialect with a second step finds the row id by
 // position first, because a deep offset is far cheaper when only the id is selected.
 // A dialect with a range reads by row id instead, and the id is checked here because this is the one
@@ -271,21 +330,8 @@ export async function queryAddressAt(
   if (where === null) return { kind: 'error' };
 
   const dialect = dialectFor(spec);
-  let position = index;
-  if (dialect.rangeUrl !== undefined) {
-    if (space === undefined) return { kind: 'error' };
-    position = space.first + index;
-    const last = space.first + space.size - 1;
-    if (
-      !Number.isSafeInteger(index) ||
-      index < 0 ||
-      !Number.isSafeInteger(position) ||
-      position < space.first ||
-      position > last
-    ) {
-      return { kind: 'error' };
-    }
-  }
+  const position = samplePosition(dialect, index, space);
+  if (position === null) return { kind: 'error' };
 
   const result = await readJson(spec, 'address', dialect.addressAtUrl(spec, position, where), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
@@ -296,4 +342,62 @@ export async function queryAddressAt(
   const second = await readJson(spec, 'address', dialect.addressByIdUrl(spec, first.quoted), deps);
   if (!second.ok) return { kind: 'failed', reason: second.reason };
   return dialect.readAddressById(spec, second.value);
+}
+
+// The accuracy draw reads the whole row in one request, so its class can be computed from that row alone.
+export async function queryRowAt(
+  spec: SourceSpec,
+  index: number,
+  deps: Deps = {},
+  space?: SampleSpace,
+): Promise<RowAtOutcome> {
+  const where = buildSampleWhere(spec, filterStyleFor(spec));
+  if (where === null) return { kind: 'error' };
+
+  const dialect = dialectFor(spec);
+  const position = samplePosition(dialect, index, space);
+  if (position === null) return { kind: 'error' };
+
+  try {
+    const fields = candidateFields(spec);
+    if (dialect.addressByIdUrl === undefined) {
+      const result = await readJson(spec, 'address', dialect.rowAtUrl(spec, position, where, fields), deps);
+      if (!result.ok) return { kind: 'failed', reason: drawFailureReason(result.reason) };
+      return dialect.readRowAt(result.value, fields);
+    }
+
+    // Two steps: a deep offset is cheap only when the id alone is selected, so the whole row is read by id.
+    const idStep = await readJson(spec, 'address', dialect.addressAtUrl(spec, position, where), deps);
+    if (!idStep.ok) return { kind: 'failed', reason: drawFailureReason(idStep.reason) };
+    const first = dialect.readAddressAt(spec, idStep.value);
+    if (first.kind === 'none') return { kind: 'none' };
+    if (first.kind === 'failed') return { kind: 'failed', reason: drawFailureReason(first.reason) };
+    if (first.kind !== 'row-id') return { kind: 'failed', reason: 'bad-shape' };
+
+    const rowUrl = dialect.rowByIdUrl(spec, first.quoted.slice(1, -1), fields);
+    if (rowUrl === null) return { kind: 'failed', reason: 'bad-shape' };
+    const rowStep = await readJson(spec, 'address', rowUrl, deps);
+    if (!rowStep.ok) return { kind: 'failed', reason: drawFailureReason(rowStep.reason) };
+    const read = dialect.readRowAt(rowStep.value, fields);
+    if (read.kind === 'none' || read.kind === 'unresolved') return { kind: 'failed', reason: 'bad-shape' };
+    return read;
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+// Reads the one row whose own id is rowId, with the same fields, timeout, size cap and row limit as queryRowAt.
+// An id the dialect refuses to quote makes no request and is an error.
+export async function queryRowById(spec: SourceSpec, rowId: string, deps: Deps = {}): Promise<RowAtOutcome> {
+  try {
+    const dialect = dialectFor(spec);
+    const fields = candidateFields(spec);
+    const url = dialect.rowByIdUrl(spec, rowId, fields);
+    if (url === null) return { kind: 'error' };
+    const result = await readJson(spec, 'address', url, deps);
+    if (!result.ok) return { kind: 'failed', reason: drawFailureReason(result.reason) };
+    return dialect.readRowAt(result.value, fields);
+  } catch {
+    return { kind: 'error' };
+  }
 }

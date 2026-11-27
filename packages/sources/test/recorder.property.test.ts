@@ -163,7 +163,7 @@ function script(p: Plan, c: { initial: number; rowAddress: number[]; match: numb
   const pittRows = p.rows.map((row, i) => {
     const parts = good(row.addressGood) ? PITT_GOOD_PARTS : PITT_BAD_PARTS;
     const [number, street] = parts[(c.rowAddress[i] as number) % parts.length] as [string, string];
-    return { PROPERTYHOUSENUM: number, PROPERTYADDRESS: street, PROPERTYZIP: '15219' };
+    return { _id: i + 1, PROPERTYHOUSENUM: number, PROPERTYADDRESS: street, PROPERTYZIP: '15219' };
   });
   const matchLists = p.rows.map((row, i) =>
     row.matchesGood.map((flag, j) => list(good(flag), c.match[(i * 2 + j) % 8] as number)),
@@ -190,7 +190,7 @@ function script(p: Plan, c: { initial: number; rowAddress: number[]; match: numb
       if (url.searchParams.has('$group')) return { json: [{ sl_category: 'Unknown', n: '3' }] };
       if (url.searchParams.get('$select') === 'count(*) as n') return { json: [{ n: '3' }] };
       return {
-        json: rowAddresses.map((address) => ({ street_address: address, zip_code: '14202' })),
+        json: rowAddresses.map((address, i) => ({ ':id': `row-${i + 1}`, street_address: address, zip_code: '14202' })),
       };
     }
     if (url.searchParams.has('groupByFieldsForStatistics')) {
@@ -199,8 +199,8 @@ function script(p: Plan, c: { initial: number; rowAddress: number[]; match: numb
     if (url.searchParams.has('returnCountOnly')) return { json: { count: 3 } };
     return {
       json: {
-        features: rowAddresses.map((address) => ({
-          attributes: { prem_full_addr: address, PREM_CITY: 'DENVER', Published_Date: 1_700_000_000_000 },
+        features: rowAddresses.map((address, i) => ({
+          attributes: { OBJECTID: i + 1, prem_full_addr: address, PREM_CITY: 'DENVER', Published_Date: 1_700_000_000_000 },
         })),
       },
     };

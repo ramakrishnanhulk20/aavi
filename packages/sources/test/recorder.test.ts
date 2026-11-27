@@ -63,7 +63,7 @@ function scriptFor(key: string): FakeFetch {
     const q = url.searchParams;
     if (q.has('returnCountOnly')) return { json: { count: 7 } };
     if (q.has('groupByFieldsForStatistics')) return { json: { features: [{ attributes: { n: 7 } }] } };
-    const attributes: Record<string, unknown> = { [spec.addressField]: place.row };
+    const attributes: Record<string, unknown> = { OBJECTID: 1, [spec.addressField]: place.row };
     if (spec.cityField !== undefined) attributes[spec.cityField] = place.city;
     return { json: { features: [{ attributes }] } };
   });
@@ -154,9 +154,9 @@ describe('recordFixtures', () => {
       columns: [{ fieldName: 'street_address', cachedContents: { top: [{ item: 'column sample text' }] } }],
     };
     const rows = [
-      { street_address: '65 Niagara Sq', zip_code: '14202' },
-      { street_address: '65 Niagara Square', zip_code: '14202' },
-      { street_address: '65 Niagara Sq', zip_code: '14203' },
+      { ':id': 'row-1', street_address: '65 Niagara Sq', zip_code: '14202' },
+      { ':id': 'row-2', street_address: '65 Niagara Square', zip_code: '14202' },
+      { ':id': 'row-3', street_address: '65 Niagara Sq', zip_code: '14203' },
     ];
     const geoBody = {
       result: {

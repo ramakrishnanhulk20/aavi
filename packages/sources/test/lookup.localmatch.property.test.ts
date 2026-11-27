@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { detroitSpec, lookup } from '../src/index.js';
 import { runPool } from '../src/lookup.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type RowKind = 'equal' | 'case' | 'whitespace' | 'content' | 'zero' | 'two' | 'null' | 'empty';
@@ -72,7 +72,7 @@ async function run(visitor: GeneratedMatch, typed: string, kinds: RowKind[]): Pr
       return { json: { result: { addressMatches: matchesFor(kind, visitor) } } };
     }
     if (url.host === FEED_HOST) {
-      const features = rowAddresses.map((address) => ({ attributes: feedAttributes(address) }));
+      const features = rowAddresses.map((address, i) => ({ attributes: { OBJECTID: i + 1, ...feedAttributes(address) } }));
       return { json: { features } };
     }
     return undefined;
@@ -94,9 +94,10 @@ describe('lookup local matching', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
         fc.array(rowKind, { minLength: 1, maxLength: 5 }),
-        async (visitor, typed, kinds) => {
+        async (visitor, kinds) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const { result, candidateCalls, rowAddresses } = await run(visitor, typed, kinds);
 
           // Rows with a null or empty address are never sent to the Geocoder.
@@ -129,13 +130,13 @@ describe('lookup local matching', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
         fc.array(fc.constantFrom<RowKind>('case', 'whitespace', 'content', 'zero', 'two'), {
           minLength: 1,
           maxLength: 4,
         }),
         fc.nat(4),
-        async (visitor, typed, neighbours, at) => {
+        async (visitor, neighbours, at) => {
+          const typed = visitor.matchedAddress;
           const kinds: RowKind[] = [...neighbours];
           kinds.splice(Math.min(at, kinds.length), 0, 'equal');
           const { result } = await run(visitor, typed, kinds);
@@ -149,7 +150,7 @@ describe('lookup local matching', () => {
 
   it('gives no-exact-match when the only rows have no address', async () => {
     const visitor = fc.sample(geocoderMatch, 1)[0]!;
-    const { result, candidateCalls } = await run(visitor, 'TYPED', ['null', 'empty']);
+    const { result, candidateCalls } = await run(visitor, visitor.matchedAddress, ['null', 'empty']);
     expect(result).toEqual({ state: 'no-exact-match' });
     expect(candidateCalls).toHaveLength(0);
   });
@@ -177,9 +178,9 @@ describe('candidate call concurrency', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
         fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 1, maxLength: 5 }),
-        async (visitor, typed, latencies) => {
+        async (visitor, latencies) => {
+          const typed = visitor.matchedAddress;
           const rowAddresses = latencies.map((_, i) => `${i + 1} ROWSTREET${i}`);
           const latencyByInput = new Map<string, number>();
           rowAddresses.forEach((address, i) => {
@@ -198,7 +199,7 @@ describe('candidate call concurrency', () => {
               return { latencyMs, json: { result: { addressMatches: [visitor] } } };
             }
             if (url.host === FEED_HOST) {
-              const features = rowAddresses.map((address) => ({ attributes: feedAttributes(address) }));
+              const features = rowAddresses.map((address, i) => ({ attributes: { OBJECTID: i + 1, ...feedAttributes(address) } }));
               return { json: { features } };
             }
             return undefined;

@@ -8,8 +8,9 @@ import { queryAddressAt, queryCandidates, queryCount, queryGroupedCounts, queryL
 import { geocode } from '../src/geocode.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 import { createCkanServer, type CkanFault, type CkanKind } from './helpers/ckanServer.js';
+import { wellFormedId } from './helpers/candidateReplies.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { extendedSourceSpec, geocoderMatch, houseNumber, sourceSpec, word, type GeneratedMatch } from './helpers/generators.js';
+import { extendedSourceSpec, geocoderMatch, sourceSpec, word, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const DEFAULT_MS = 10_000;
@@ -128,7 +129,7 @@ describe('timeouts', () => {
       if (url.host === feedHost) {
         const isQuery = url.pathname.endsWith('/query');
         if (isQuery && stage === 'candidates') return { fault: 'timeout' };
-        if (isQuery) return { json: { features: [{ attributes: { [detroitSpec.addressField]: address } }] } };
+        if (isQuery) return { json: { features: [{ attributes: { OBJECTID: 1, [detroitSpec.addressField]: address } }] } };
         return stage === 'layer' ? { fault: 'timeout' } : { json: { editingInfo: { dataLastEditDate: 1700000000000 } } };
       }
       return undefined;
@@ -146,8 +147,9 @@ describe('timeouts', () => {
         fc.constantFrom(...stages),
         geocoderMatch,
         word,
-        fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
-        async (ms, withLimit, stage, visitor, street, typed) => {
+        async (ms, withLimit, stage, visitor, street) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const base: SourceSpec = { ...detroitSpec, asOf: { kind: 'layer-edit' } };
           delete base.cityField;
           delete base.timeoutMs;
@@ -270,7 +272,7 @@ describe('timeouts', () => {
         if (url.host !== feedHost) return undefined;
         if (url.pathname.startsWith('/api/views/')) return stage === 'record-date' ? faultScript(fault) : { json: { rowsUpdatedAt: 1700000000 } };
         if (stage === 'candidates') return faultScript(fault);
-        return { json: [{ [nys.addressField]: `${street} ROW`, zip_code: zip }] };
+        return { json: [{ ':id': wellFormedId('socrata', 0), [nys.addressField]: `${street} ROW`, zip_code: zip }] };
       });
     };
 
@@ -284,8 +286,8 @@ describe('timeouts', () => {
           fc.constantFrom<FeedFault>('timeout', 'http-400', 'bad-shape', 'array-shape'),
           geocoderMatch,
           word,
-          fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`),
-          async (stage, fault, visitor, street, typed) => {
+            async (stage, fault, visitor, street) => {
+            const typed = visitor.matchedAddress;
             const deps = socrataFetch(stage, fault, visitor, typed, street);
             const limit = stage === 'confirm' ? DEFAULT_MS : limitOf(nys);
             const settled =
@@ -313,7 +315,6 @@ describe('timeouts', () => {
     const CKAN_HOST = 'data.example.org';
     const RESOURCE = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
     const CLASS_MAP = { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' } as const;
-    const TYPED = 'TYPED ADDRESS';
 
     const ckanSpecWith = (timeoutMs?: number, groupTimeoutMs?: number): SourceSpec => ({
       key: 'testcity',
@@ -423,6 +424,7 @@ describe('timeouts', () => {
         leadResource: RESOURCE,
         leadRows: [
           {
+            _id: 1,
             NUM: numberOf(visitor),
             STREET: streetPartOf(visitor),
             ZIP: visitor.addressComponents.zip,
@@ -435,7 +437,7 @@ describe('timeouts', () => {
       return createFakeFetch((url, call): Scripted | undefined => {
         if (url.host === GEOCODER_HOST) {
           const input = url.searchParams.get('address') ?? '';
-          if (input === TYPED || stage !== 'confirm') return { json: { result: { addressMatches: [visitor] } } };
+          if (input === visitor.matchedAddress || stage !== 'confirm') return { json: { result: { addressMatches: [visitor] } } };
           return faultScriptFor(fault);
         }
         if (url.host !== CKAN_HOST) return undefined;
@@ -462,8 +464,8 @@ describe('timeouts', () => {
             const limit = stage === 'confirm' ? DEFAULT_MS : limitOf(spec);
             const settled =
               fault === 'timeout'
-                ? await expectLimit(limit, () => lookup(spec, TYPED, deps))
-                : ({ status: 'fulfilled', value: await lookup(spec, TYPED, deps) } as const);
+                ? await expectLimit(limit, () => lookup(spec, visitor.matchedAddress, deps))
+                : ({ status: 'fulfilled', value: await lookup(spec, visitor.matchedAddress, deps) } as const);
             expect(settled.status).toBe('fulfilled');
             if (settled.status !== 'fulfilled') return;
 

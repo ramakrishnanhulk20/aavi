@@ -1,10 +1,18 @@
 // Does not cover: the ckan dialect, the lookup flow after a reply, or timeouts and headers.
 // The reference below is a hand copy of the 0.5.0 ArcGIS and Socrata code, not an import.
+// The one change since 0.5.0 is the row id: candidate requests ask for it and candidate rows carry it.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import * as arcgis from '../src/dialects/arcgis.js';
 import * as socrata from '../src/dialects/socrata.js';
-import { groupCap, queryAddressAt, queryCandidates, queryCount, queryLayerEditDate } from '../src/feed.js';
+import {
+  groupCap,
+  queryAddressAt,
+  queryCandidates,
+  queryCount,
+  queryLayerEditDate,
+  ROW_ID_PROPERTY,
+} from '../src/feed.js';
 import { assertValidSpec } from '../src/spec.js';
 import { buildSampleWhere } from '../src/where.js';
 import type { SourceSpec } from '../src/types.js';
@@ -34,7 +42,7 @@ const ref = {
     },
     hasError: (b: Obj): boolean => 'error' in b && b.error !== undefined && b.error !== null,
     candidateUrl: (s: SourceSpec, where: string, fields: readonly string[], limit: number) =>
-      `${s.endpoint}/query?${qs({ f: 'json', where, outFields: fields.join(','), returnGeometry: 'false', orderByFields: 'OBJECTID', resultRecordCount: String(limit) })}`,
+      `${s.endpoint}/query?${qs({ f: 'json', where, outFields: [...new Set([...fields, 'OBJECTID'])].join(','), returnGeometry: 'false', orderByFields: 'OBJECTID', resultRecordCount: String(limit) })}`,
     groupedUrl: (s: SourceSpec, fields: readonly string[]) =>
       `${s.endpoint}/query?${qs({
         f: 'json',
@@ -53,8 +61,16 @@ const ref = {
       if (ref.arcgis.hasError(body)) return { kind: 'error' };
       const rows = ref.arcgis.attributesOf(body.features);
       if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+      const withIds: Obj[] = [];
+      for (const r of rows) {
+        const id = r.OBJECTID;
+        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0 || Object.is(id, -0)) {
+          return { kind: 'failed', reason: 'bad-shape' };
+        }
+        withIds.push({ ...r, [ROW_ID_PROPERTY]: String(id) });
+      }
       if (body.exceededTransferLimit === true || rows.length >= limit) return { kind: 'incomplete' };
-      return { kind: 'rows', rows };
+      return { kind: 'rows', rows: withIds };
     },
     readGroups(body: unknown): unknown {
       if (!isObj(body)) return { kind: 'failed', reason: 'bad-shape' };
@@ -108,7 +124,7 @@ const ref = {
       return Number.isSafeInteger(n) ? n : null;
     },
     candidateUrl: (s: SourceSpec, where: string, fields: readonly string[], limit: number) =>
-      `${s.endpoint}?${qs({ $select: fields.join(','), $where: where, $limit: String(limit) })}`,
+      `${s.endpoint}?${qs({ $select: [':id', ...fields].join(','), $where: where, $limit: String(limit) })}`,
     groupedUrl(s: SourceSpec, fields: readonly string[], cap: number) {
       const list = fields.join(',');
       return `${s.endpoint}?${qs({ $select: `${list},count(*) as n`, $group: list, $order: list, $limit: String(cap + 1) })}`;
@@ -137,8 +153,15 @@ const ref = {
     readCandidates(body: unknown, fields: readonly string[], limit: number): unknown {
       const rows = ref.socrata.rowsOf(body);
       if (rows === null) return { kind: 'failed', reason: 'bad-shape' };
+      for (const r of rows) {
+        const id = r[':id'];
+        if (typeof id !== 'string' || id === '') return { kind: 'failed', reason: 'bad-shape' };
+      }
       if (rows.length >= limit) return { kind: 'incomplete' };
-      return { kind: 'rows', rows: rows.map((r) => ref.socrata.completeRow(r, fields)) };
+      return {
+        kind: 'rows',
+        rows: rows.map((r) => ({ ...ref.socrata.completeRow(r, fields), [ROW_ID_PROPERTY]: r[':id'] })),
+      };
     },
     readGroups(body: unknown, fields: readonly string[]): unknown {
       const rows = ref.socrata.rowsOf(body);
@@ -218,7 +241,13 @@ function object(spec_?: SourceSpec): fc.Arbitrary<Obj> {
 }
 
 function bodies(s: SourceSpec): fc.Arbitrary<unknown> {
-  const row = object(s);
+  // Half the rows carry a well-formed id in both dialects' forms, so the rows outcome is reached often.
+  const row = fc.oneof(
+    object(s),
+    fc
+      .tuple(object(s), fc.nat(), fc.string({ minLength: 1, maxLength: 6 }))
+      .map(([o, n, text]) => ({ ...o, OBJECTID: n, ':id': text })),
+  );
   const feature = fc.oneof(
     row.map((attributes) => ({ attributes })),
     leaf,
@@ -234,7 +263,7 @@ function bodies(s: SourceSpec): fc.Arbitrary<unknown> {
         exceededTransferLimit: fc.oneof(fc.boolean(), leaf),
         error: fc.oneof(fc.constant(null), fc.constant(undefined), fc.constant({ code: 400 }), leaf),
         count: leaf,
-        editingInfo: fc.oneof(row.map((r) => ({ dataLastEditDate: r.n })), leaf),
+        editingInfo: fc.oneof(row.map((r) => ({ dataLastEditDate: 'n' in r ? r.n : undefined })), leaf),
         rowsUpdatedAt: leaf,
       },
       { requiredKeys: [] },

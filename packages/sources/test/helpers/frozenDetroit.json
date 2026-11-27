@@ -1,0 +1,69 @@
+{
+  "key": "detroit",
+  "name": "Detroit Water and Sewerage Department",
+  "publisherPage": "https://detroitmi.gov/LSLR",
+  "dialect": "arcgis",
+  "endpoint": "https://utility.arcgis.com/usrsvcs/servers/785ae3fe403c46e48434c9f3108f9c10/rest/services/Service_Lines_Public/FeatureServer/0",
+  "locality": {
+    "city": "Detroit",
+    "state": "MI"
+  },
+  "addressField": "PROPERTYADDRESS",
+  "addressPattern": "prefix",
+  "exclude": {
+    "field": "SERVICETYPE",
+    "value": "Fire Line"
+  },
+  "asOf": {
+    "kind": "none"
+  },
+  "wholeLine": {
+    "field": "FEDERALCLASSIFICATION",
+    "classMap": {
+      "Lead": "lead",
+      "Galvanized": "galvanized-requiring-replacement",
+      "Lead Status Unknown": "unknown",
+      "Non-Lead": "non-lead"
+    }
+  },
+  "utilitySide": {
+    "raiseOnly": [
+      {
+        "field": "PUBLICMATERIAL",
+        "classMap": {
+          "PB": "lead",
+          "GI": "galvanized-requiring-replacement",
+          "COP": "non-lead",
+          "Copper": "non-lead",
+          "CI": "non-lead",
+          "DI": "non-lead",
+          "PVC": "non-lead",
+          "PE": "non-lead",
+          "HDPE": "non-lead",
+          "AC": "non-lead",
+          "BS": "non-lead"
+        }
+      }
+    ]
+  },
+  "homeSide": {
+    "raiseOnly": [
+      {
+        "field": "PRIVATEMATERIAL",
+        "classMap": {
+          "PB": "lead",
+          "GI": "galvanized-requiring-replacement",
+          "COP": "non-lead",
+          "Copper": "non-lead",
+          "CI": "non-lead",
+          "DI": "non-lead",
+          "PVC": "non-lead",
+          "PE": "non-lead",
+          "HDPE": "non-lead",
+          "AC": "non-lead",
+          "BS": "non-lead"
+        }
+      }
+    ]
+  }
+}

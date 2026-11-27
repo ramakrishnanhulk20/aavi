@@ -2,11 +2,13 @@ import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { census, CensusError, lookup, SEVERITY_ORDER, specs } from '../src/index.js';
-import type { Answer, PartResult, SideResult, SourceSpec } from '../src/index.js';
+import type { Answer, LookupResult, PartResult, SideResult, SourceSpec } from '../src/index.js';
+import { asciiUpper } from '../src/address.js';
 import { queryCount, queryPartGroups } from '../src/feed.js';
 import type { FeedFailReason } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
-import { BUILDINGS, buildingAddress } from './buildings.js';
+import { BUILDINGS, DEMO, buildingAddress } from './buildings.js';
+import type { Building } from './buildings.js';
 import { summarizeGroups } from './crosscheck.js';
 
 export interface Io {
@@ -17,6 +19,7 @@ export interface Io {
 export type BlockFailureKind =
   | 'no-building'
   | 'non-answer'
+  | 'confirm-failed'
   | 'census-mismatch'
   | 'less-severe'
   | 'unexpected'
@@ -27,6 +30,13 @@ export type BlockFailureKind =
   | 'too-many-groups'
   | 'no-version'
   | 'bad-spec';
+
+export type DemoFailureKind =
+  | 'no-spec'
+  | 'non-answer'
+  | 'confirm-failed'
+  | 'wrong-class'
+  | 'unexpected';
 
 export interface BlockResult {
   key: string;
@@ -77,6 +87,26 @@ function answerLines(key: string, answer: Answer): string[] {
   ];
 }
 
+// A building typed by hand can differ from the Geocoder's line. The one corrected line is typed back only
+// when it holds the building's own check word, so a swapped street name cannot pass. No choice is ever picked.
+// Only entries of BUILDINGS and DEMO reach this function, so the printed line is always a public building.
+export async function lookupWithConfirm(
+  spec: SourceSpec,
+  building: Building,
+  deps: Deps,
+  out: (line: string) => void,
+): Promise<LookupResult | 'confirm-failed'> {
+  const first = await lookup(spec, buildingAddress(building), deps);
+  if (first.state === 'more-than-one-address') return 'confirm-failed';
+  if (first.state !== 'confirm-address') return first;
+  const choice = first.choices[0];
+  if (typeof choice !== 'string' || !asciiUpper(choice).includes(asciiUpper(building.word))) {
+    return 'confirm-failed';
+  }
+  out(`confirmed: ${choice}`);
+  return lookup(spec, choice, deps);
+}
+
 // Runs one source's block and never throws. Every failure line holds only the key and the kind (C3, C40).
 export async function runBlock(
   key: string,
@@ -99,8 +129,10 @@ export async function runBlock(
   }
 
   try {
-    const looked = await lookup(spec, buildingAddress(building), deps);
-    if (looked.state === 'answer') {
+    const looked = await lookupWithConfirm(spec, building, deps, io.out);
+    if (looked === 'confirm-failed') {
+      fail('confirm-failed');
+    } else if (looked.state === 'answer') {
       for (const line of answerLines(key, looked)) io.out(line);
     } else {
       io.out(`${key}\t${looked.state}`);
@@ -163,6 +195,41 @@ export async function runBlock(
   return result();
 }
 
+// Runs the two live demo lookups and never throws. A failure line holds only the entry number and a fixed kind (C3, C40).
+export async function runDemo(io: Io, deps: Deps = {}): Promise<boolean> {
+  let pass = true;
+  const spec = specs.get('detroit');
+  for (const [index, entry] of DEMO.entries()) {
+    const label = `demo ${index + 1}`;
+    const fail = (kind: DemoFailureKind): void => {
+      io.out(`${label}\tfail\t${kind}`);
+      pass = false;
+    };
+    if (spec === undefined) {
+      fail('no-spec');
+      continue;
+    }
+    try {
+      const looked = await lookupWithConfirm(spec, entry, deps, io.out);
+      if (looked === 'confirm-failed') {
+        fail('confirm-failed');
+        continue;
+      }
+      io.out(`${label}\tstate\t${looked.state}`);
+      if (looked.state !== 'answer') {
+        fail('non-answer');
+        continue;
+      }
+      for (const line of answerLines(label, looked)) io.out(line);
+      if (looked.class !== entry.expectedClass) fail('wrong-class');
+    } catch {
+      fail('unexpected');
+    }
+  }
+  io.out(pass ? 'demo: pass' : 'demo: fail');
+  return pass;
+}
+
 // Accepts no argument and reads no address from the environment (C40). Every source runs even after a failure.
 export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Promise<number> {
   if (argv.length > 0) {
@@ -176,7 +243,8 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
   }
 
   for (const r of results) io.out(`${r.key}\t${r.pass ? 'pass' : 'fail'}`);
-  const ok = results.every((r) => r.pass);
+  const demoOk = await runDemo(io, deps);
+  const ok = results.every((r) => r.pass) && demoOk;
   io.out(ok ? 'm3: pass' : 'm3: fail');
   return ok ? 0 : 1;
 }

@@ -35,7 +35,7 @@ const { utilitySide: _u, homeSide: _h, ...withoutSides } = detroitSpec;
 const noSideSpec: SourceSpec = withoutSides;
 
 function feature(n: number): { attributes: Record<string, unknown> } {
-  return { attributes: { [detroitSpec.addressField]: `${n} TEST ST`, [WHOLE]: 'Lead Status Unknown' } };
+  return { attributes: { OBJECTID: n, [detroitSpec.addressField]: `${n} TEST ST`, [WHOLE]: 'Lead Status Unknown' } };
 }
 
 function groupFeature(n: number): { attributes: Record<string, unknown> } {
@@ -51,7 +51,7 @@ describe('queryCandidates outFields for Detroit', () => {
     const fake = createFakeFetch(() => ({ json: { features: [] } }));
     await queryCandidates(detroitSpec, '1=1', { fetch: fake.fetch });
     expect(paramsOf(fake.urls[0]).get('outFields')).toBe(
-      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL',
+      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL,OBJECTID',
     );
   });
 });
@@ -244,7 +244,7 @@ describe('queryCandidates outFields for a spec with no side', () => {
   it('sends only the address field and the whole-line field', async () => {
     const fake = createFakeFetch(() => ({ json: { features: [] } }));
     await queryCandidates(noSideSpec, '1=1', { fetch: fake.fetch });
-    expect(paramsOf(fake.urls[0]).get('outFields')).toBe(`${detroitSpec.addressField},${WHOLE}`);
+    expect(paramsOf(fake.urls[0]).get('outFields')).toBe(`${detroitSpec.addressField},${WHOLE},OBJECTID`);
   });
 });
 
@@ -470,18 +470,18 @@ describe('timeoutFor for ckan', () => {
 });
 
 describe('candidate fields', () => {
-  it('ends the Pittsburgh select list with the house number column', async () => {
+  it('ends the Pittsburgh select list with the house number column and then the row id', async () => {
     const fake = createFakeFetch(() => ckanOk([]));
     await queryCandidates(pittsburghSpec, '1=1', { fetch: fake.fetch });
     const list = /^SELECT (.+?) FROM /.exec(sqlOfUrl(fake.urls[0]))?.[1] as string;
-    expect(list.endsWith(`a."${pittsburghSpec.houseNumberField}"`)).toBe(true);
+    expect(list.endsWith(`a."${pittsburghSpec.houseNumberField}", l."_id" AS _id`)).toBe(true);
   });
 
-  it('keeps Detroit outFields equal to the 0.5.0 string', async () => {
+  it('sends the Detroit outFields with the row id last', async () => {
     const fake = createFakeFetch(() => ({ json: { features: [] } }));
     await queryCandidates(detroitSpec, '1=1', { fetch: fake.fetch });
     expect(paramsOf(fake.urls[0]).get('outFields')).toBe(
-      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL',
+      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL,OBJECTID',
     );
   });
 });

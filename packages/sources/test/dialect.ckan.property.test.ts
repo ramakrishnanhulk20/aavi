@@ -159,7 +159,7 @@ describe('Feature: ckan-pittsburgh, Property 7: Every CKAN request is one bounde
 });
 
 describe('Feature: ckan-pittsburgh, Property 8: The candidate field list', () => {
-  it('sends the address, parts, date, town, ZIP and house number fields once each, in order', async () => {
+  it('sends the address, parts, date, town, ZIP and house number fields once each, in order, then the row id', async () => {
     // **Validates: Requirements 5.1, 5.2, 5.3**
     await fc.assert(
       fc.asyncProperty(ckanSourceSpec, async (spec) => {
@@ -175,12 +175,12 @@ describe('Feature: ckan-pittsburgh, Property 8: The candidate field list', () =>
         if (spec.cityField !== undefined) expected.push(spec.cityField);
         if (spec.zipField !== undefined) expected.push(spec.zipField);
         if (spec.houseNumberField !== undefined) expected.push(spec.houseNumberField);
-        expect(sent).toEqual([...new Set(expected)]);
+        // The lead table's own _id comes last, whatever else is joined.
+        expect(sent).toEqual([...new Set(expected), '_id']);
+        expect(list.endsWith('l."_id" AS _id')).toBe(true);
 
-        if (spec.houseNumberField === undefined) {
-          expect(sent).toEqual([...new Set(expected.filter((f) => f !== spec.houseNumberField))]);
-        } else {
-          expect(sent[sent.length - 1]).toBe(spec.houseNumberField);
+        if (spec.houseNumberField !== undefined) {
+          expect(sent[sent.length - 2]).toBe(spec.houseNumberField);
         }
       }),
       { numRuns: RUNS_HEAVY },

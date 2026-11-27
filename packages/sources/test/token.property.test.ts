@@ -11,7 +11,7 @@ import { queryAddressAt, queryCount, querySampleSpace } from '../src/feed.js';
 import { runSample } from '../src/sample.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { ckanSourceSpec, geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { ckanSourceSpec, geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { rowIdFor } from './helpers/rowIds.js';
 
@@ -27,8 +27,6 @@ const modeArb = fc.constantFrom<Mode>('ok', 'same-host-redirect', 'other-host-re
 const tokenArb = fc.stringMatching(/^[A-Za-z0-9]{16,40}$/);
 // Absent, empty and set: only a non-empty token may ever be sent.
 const tokenOrNone = fc.oneof(tokenArb, fc.constant(''), fc.constant(undefined));
-
-const typedArb = fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -83,7 +81,7 @@ interface Seen {
 }
 
 // Runs every operation that can reach the feed and gathers everything a person or a log could see.
-async function runAll(spec: SourceSpec, token: string | undefined, visitor: GeneratedMatch, typed: string, mode: Mode): Promise<Seen> {
+async function runAll(spec: SourceSpec, token: string | undefined, visitor: GeneratedMatch, mode: Mode): Promise<Seen> {
   const fake = createFakeFetch(scriptFor(spec, visitor, mode));
   const env: Record<string, string | undefined> = { SOCRATA_APP_TOKEN: token };
   const deps = { ...depsFromEnv(env), fetch: fake.fetch, randomInt: () => 0 };
@@ -112,7 +110,8 @@ async function runAll(spec: SourceSpec, token: string | undefined, visitor: Gene
     }
   };
 
-  await attempt(() => lookup(spec, typed, deps));
+  // The visitor types the Geocoder's own line, so the candidate step runs.
+  await attempt(() => lookup(spec, visitor.matchedAddress, deps));
   await attempt(() => census(spec, deps));
   await attempt(() => queryCount(spec, undefined, deps));
   await attempt(() => queryAddressAt(spec, 0, deps));
@@ -154,8 +153,8 @@ describe('app token', () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
     // **Validates: Requirements 12.2, 12.3, 12.4, 12.5, 12.9, 18.9**
     await fc.assert(
-      fc.asyncProperty(tokenOrNone, geocoderMatch, typedArb, modeArb, async (token, visitor, typed, mode) => {
-        const seen = await runAll(nys, token, visitor, typed, mode);
+      fc.asyncProperty(tokenOrNone, geocoderMatch, modeArb, async (token, visitor, mode) => {
+        const seen = await runAll(nys, token, visitor, mode);
         expect(seen.urls.length).toBeGreaterThan(0);
         checkRequests(nys, token, seen, mode);
       }),
@@ -167,8 +166,8 @@ describe('app token', () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
     // **Validates: Requirements 12.3, 12.9, 18.9**
     await fc.assert(
-      fc.asyncProperty(tokenArb, geocoderMatch, typedArb, modeArb, async (token, visitor, typed, mode) => {
-        const seen = await runAll(detroit, token, visitor, typed, mode);
+      fc.asyncProperty(tokenArb, geocoderMatch, modeArb, async (token, visitor, mode) => {
+        const seen = await runAll(detroit, token, visitor, mode);
         expect(seen.urls.length).toBeGreaterThan(0);
         checkRequests(detroit, token, seen, mode);
       }),
@@ -180,8 +179,8 @@ describe('app token', () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
     // **Validates: Requirements 12.5, 12.9, 12.10, 18.10**
     await fc.assert(
-      fc.asyncProperty(tokenArb, geocoderMatch, typedArb, modeArb, fc.constantFrom(nys, detroit), async (token, visitor, typed, mode, spec) => {
-        const seen = await runAll(spec, token, visitor, typed, mode);
+      fc.asyncProperty(tokenArb, geocoderMatch, modeArb, fc.constantFrom(nys, detroit), async (token, visitor, mode, spec) => {
+        const seen = await runAll(spec, token, visitor, mode);
         expect(seen.text.includes(token)).toBe(false);
         vi.restoreAllMocks();
       }),
@@ -193,8 +192,8 @@ describe('app token', () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
     // **Validates: Requirements 12.4, 12.9**
     await fc.assert(
-      fc.asyncProperty(tokenArb, geocoderMatch, typedArb, async (token, visitor, typed) => {
-        const seen = await runAll(nys, token, visitor, typed, 'other-host-redirect');
+      fc.asyncProperty(tokenArb, geocoderMatch, async (token, visitor) => {
+        const seen = await runAll(nys, token, visitor, 'other-host-redirect');
         expect(seen.urls.some((u) => new URL(u).host === ELSEWHERE_HOST)).toBe(false);
         checkRequests(nys, token, seen, 'other-host-redirect');
       }),
@@ -206,8 +205,8 @@ describe('app token', () => {
     // Feature: socrata-nys, Property 21: The token reaches only the spec's own Socrata host
     // **Validates: Requirements 12.2, 12.3**
     await fc.assert(
-      fc.asyncProperty(fc.constantFrom<string | undefined>('', undefined), geocoderMatch, typedArb, modeArb, async (token, visitor, typed, mode) => {
-        const seen = await runAll(nys, token, visitor, typed, mode);
+      fc.asyncProperty(fc.constantFrom<string | undefined>('', undefined), geocoderMatch, modeArb, async (token, visitor, mode) => {
+        const seen = await runAll(nys, token, visitor, mode);
         expect(seen.headers.every((h) => !Object.hasOwn(h, 'x-app-token'))).toBe(true);
       }),
       { numRuns: RUNS_HEAVY },
@@ -293,11 +292,11 @@ describe('app token on a ckan spec', () => {
     // Feature: ckan-pittsburgh, Property 19: A CKAN request carries no token, is made once, and stays on its own host
     // **Validates: Requirements 6.6, 12.1, 12.3, 12.5, 13.3, 19.9**
     await fc.assert(
-      fc.asyncProperty(tokenOrNone, ckanArb, geocoderMatch, typedArb, ckanModeArb, async (token, spec, visitor, typed, mode) => {
+      fc.asyncProperty(tokenOrNone, ckanArb, geocoderMatch, ckanModeArb, async (token, spec, visitor, mode) => {
         const feedHost = new URL(spec.endpoint).host;
         const fake = createFakeFetch(ckanScript(spec, visitor, mode));
         const deps = { ...depsFromEnv({ SOCRATA_APP_TOKEN: token }), appToken: token, fetch: fake.fetch, randomInt: () => 0 };
-        for (const [, run] of OPERATIONS) await settle(() => run(spec, typed, deps), mode === 'timeout');
+        for (const [, run] of OPERATIONS) await settle(() => run(spec, visitor.matchedAddress, deps), mode === 'timeout');
 
         expect(fake.urls.length).toBeGreaterThan(0);
         expect(fake.urls.length).toBe(fake.requestHeaders.length);
@@ -323,16 +322,15 @@ describe('app token on a ckan spec', () => {
         tokenArb,
         ckanArb,
         geocoderMatch,
-        typedArb,
         failureArb,
         fc.constantFrom(...OPERATIONS.map(([name]) => name)),
-        async (token, spec, visitor, typed, mode, name) => {
+        async (token, spec, visitor, mode, name) => {
           if (name === 'crosscheck' && spec.key !== 'pittsburgh') return;
           const feedHost = new URL(spec.endpoint).host;
           const fake = createFakeFetch(ckanScript(spec, visitor, mode));
           const deps = { appToken: token, fetch: fake.fetch, randomInt: () => 0 };
           const run = (OPERATIONS.find(([n]) => n === name) as Operation)[1];
-          await settle(() => run(spec, typed, deps), mode === 'timeout');
+          await settle(() => run(spec, visitor.matchedAddress, deps), mode === 'timeout');
 
           const feedCalls = fake.urls.filter((u) => new URL(u).host === feedHost);
           // A generated spec may be refused before any request, so only the reviewed spec must reach the host.

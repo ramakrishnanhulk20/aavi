@@ -2,6 +2,7 @@
 // the network layer, or the lookup flow built on these functions.
 import { describe, expect, it } from 'vitest';
 import * as ckan from '../src/dialects/ckan.js';
+import { ROW_ID_PROPERTY } from '../src/feed.js';
 import { specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
 import { MATCH_ALL } from '../src/where.js';
@@ -27,13 +28,13 @@ function sql(url: string): string {
 describe('CKAN request text for the Pittsburgh spec', () => {
   it('candidate request joins both tables and limits to 6', () => {
     expect(sql(ckan.candidateUrl(pittsburgh, WHERE, FIELDS, 6))).toBe(
-      `SELECT a."PROPERTYADDRESS", l."public_status", l."private_status", a."PROPERTYZIP", a."PROPERTYHOUSENUM" ${JOIN} WHERE ${WHERE} LIMIT 6`,
+      `SELECT a."PROPERTYADDRESS", l."public_status", l."private_status", a."PROPERTYZIP", a."PROPERTYHOUSENUM", l."_id" AS _id ${JOIN} WHERE ${WHERE} LIMIT 6`,
     );
   });
 
   it('candidate request without an address table reads the lead table only', () => {
     expect(sql(ckan.candidateUrl(single, "l.\"PROPERTYHOUSENUM\" = '414'", FIELDS, 6))).toBe(
-      `SELECT l."PROPERTYADDRESS", l."public_status", l."private_status", l."PROPERTYZIP", l."PROPERTYHOUSENUM" FROM "${LEAD}" l WHERE l."PROPERTYHOUSENUM" = '414' LIMIT 6`,
+      `SELECT l."PROPERTYADDRESS", l."public_status", l."private_status", l."PROPERTYZIP", l."PROPERTYHOUSENUM", l."_id" AS _id FROM "${LEAD}" l WHERE l."PROPERTYHOUSENUM" = '414' LIMIT 6`,
     );
   });
 
@@ -88,7 +89,32 @@ describe('CKAN reply failures give a named failure with no class', () => {
   });
 
   it('a candidate list as long as the limit is incomplete', () => {
-    expect(ckan.readCandidates(ok(Array.from({ length: 6 }, () => ({}))), FIELDS, 6)).toEqual({ kind: 'incomplete' });
+    const records = Array.from({ length: 6 }, (_v, i) => ({ _id: i + 1 }));
+    expect(ckan.readCandidates(ok(records), FIELDS, 6)).toEqual({ kind: 'incomplete' });
+  });
+});
+
+describe('CKAN candidate row ids', () => {
+  it('each returned row carries its _id as text', () => {
+    const read = ckan.readCandidates(ok([{ PROPERTYADDRESS: '414 GRANT ST', _id: 17 }]), ['PROPERTYADDRESS'], 6);
+    expect(read).toEqual({ kind: 'rows', rows: [{ PROPERTYADDRESS: '414 GRANT ST', [ROW_ID_PROPERTY]: '17' }] });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['text', '17'],
+    ['empty text', ''],
+    ['null', null],
+  ])('an id that is %s gives a failed outcome', (_name, id) => {
+    const record = id === undefined ? { PROPERTYADDRESS: 'x' } : { PROPERTYADDRESS: 'x', _id: id };
+    expect(ckan.readCandidates(ok([record]), ['PROPERTYADDRESS'], 6)).toEqual({ kind: 'failed', reason: 'bad-shape' });
+  });
+
+  it('one bad id fails the whole reply, even beside good rows', () => {
+    const records = [{ _id: 1 }, { _id: 2 }, {}];
+    expect(ckan.readCandidates(ok(records), [], 6)).toEqual({ kind: 'failed', reason: 'bad-shape' });
   });
 });
 

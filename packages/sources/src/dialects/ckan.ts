@@ -6,7 +6,9 @@ import type {
   GroupedRead,
   LayerDateOutcome,
   RangeOutcome,
+  RowAtOutcome,
 } from '../feed.js';
+import { ROW_ID_PROPERTY } from '../feed.js';
 import type { SourceSpec } from '../types.js';
 import { MATCH_ALL } from '../where.js';
 import type { FilterStyle } from '../where.js';
@@ -92,16 +94,23 @@ export function readWholeNumber(value: unknown): number | null {
 }
 
 export function candidateUrl(spec: SourceSpec, where: string, fields: readonly string[], limit: number): string {
-  const list = fields.map((f) => column(spec, f)).join(', ');
+  // Always the lead table's own _id, even when an address table is joined.
+  const list = [...fields.map((f) => column(spec, f)), `l."${ROW_ID_COLUMN}" AS ${ROW_ID_COLUMN}`].join(', ');
   return sqlUrl(spec, `SELECT ${list} ${from(spec, true)} WHERE ${where} LIMIT ${limit}`);
 }
 
 export function readCandidates(body: unknown, fields: readonly string[], limit: number): FeedOutcome {
   const records = recordsOf(body);
   if (records === null) return { kind: 'failed', reason: 'bad-shape' };
+  const rows: Record<string, unknown>[] = [];
+  for (const record of records) {
+    const id = readWholeNumber(record[ROW_ID_COLUMN]);
+    if (id === null) return { kind: 'failed', reason: 'bad-shape' };
+    rows.push({ ...completeRow(record, fields), [ROW_ID_PROPERTY]: String(id) });
+  }
   // A cut-short list could hide the exact home, so it is never treated as complete (C7, C21).
   if (records.length >= limit) return { kind: 'incomplete' };
-  return { kind: 'rows', rows: records.map((r) => completeRow(r, fields)) };
+  return { kind: 'rows', rows };
 }
 
 // The counts are the lead table's own, so the grouped query never joins. The limit is one above
@@ -176,6 +185,35 @@ export function readAddressAt(spec: SourceSpec, body: unknown): AddressStepOne {
   if (address === null) return { kind: 'unresolved' };
   const zip = spec.zipField === undefined ? undefined : row[spec.zipField];
   return { kind: 'address', address, zip: typeof zip === 'string' ? zip : null };
+}
+
+// The position is a Sample_Id that feed.ts checked as a whole number inside the measured range.
+export function rowAtUrl(spec: SourceSpec, position: number, where: string, fields: readonly string[]): string {
+  const list = [...fields.map((f) => column(spec, f)), `l."${ROW_ID_COLUMN}" AS ${ROW_ID_COLUMN}`].join(', ');
+  const filter = where === MATCH_ALL ? '' : ` AND ${where}`;
+  return sqlUrl(
+    spec,
+    `SELECT ${list} ${from(spec, true)} WHERE ${leadColumn(ROW_ID_COLUMN)} = ${position}${filter} LIMIT 1`,
+  );
+}
+
+// The id is written only after it is proved to be plain base-10 digits that fit exactly (C20).
+// Null means "make no request".
+export function rowByIdUrl(spec: SourceSpec, rowId: string, fields: readonly string[]): string | null {
+  if (!/^(0|[1-9][0-9]*)$/.test(rowId) || !Number.isSafeInteger(Number(rowId))) return null;
+  const list = [...fields.map((f) => column(spec, f)), `l."${ROW_ID_COLUMN}" AS ${ROW_ID_COLUMN}`].join(', ');
+  return sqlUrl(spec, `SELECT ${list} ${from(spec, true)} WHERE ${leadColumn(ROW_ID_COLUMN)} = ${rowId} LIMIT 1`);
+}
+
+// An id gap is expected in the table, so a missing record is unresolved.
+export function readRowAt(body: unknown, fields: readonly string[]): RowAtOutcome {
+  const records = recordsOf(body);
+  if (records === null) return { kind: 'failed', reason: 'bad-shape' };
+  const raw = records[0];
+  if (raw === undefined) return { kind: 'unresolved' };
+  const id = readWholeNumber(raw[ROW_ID_COLUMN]);
+  if (id === null) return { kind: 'failed', reason: 'bad-shape' };
+  return { kind: 'row', row: { ...completeRow(raw, fields), [ROW_ID_PROPERTY]: String(id) } };
 }
 
 export function recordDateUrl(spec: SourceSpec): string {

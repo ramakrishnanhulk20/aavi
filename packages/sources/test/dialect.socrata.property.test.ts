@@ -3,7 +3,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import * as socrata from '../src/dialects/socrata.js';
-import { queryAddressAt, queryCandidates, queryGroupedCounts, groupCap, readFeedReply } from '../src/feed.js';
+import {
+  queryAddressAt,
+  queryCandidates,
+  queryGroupedCounts,
+  groupCap,
+  readFeedReply,
+  ROW_ID_PROPERTY,
+} from '../src/feed.js';
 import { buildSampleWhere, MATCH_ALL } from '../src/where.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
@@ -66,10 +73,10 @@ describe('socrata dialect properties', () => {
         const { base, params } = paramsOf(ff.urls[0] as string);
         expect(base).toBe(spec.endpoint);
         expect([...params.keys()].sort()).toEqual(['$limit', '$select', '$where']);
-        expect(params.get('$select')).toBe(expectedFields(spec).join(','));
+        expect(params.get('$select')).toBe([':id', ...expectedFields(spec)].join(','));
         expect(params.get('$where')).toBe(where);
         expect(params.get('$limit')).toBe('6');
-        const declared = new Set(expectedFields(spec));
+        const declared = new Set([':id', ...expectedFields(spec)]);
         for (const column of (params.get('$select') as string).split(',')) {
           expect(declared.has(column)).toBe(true);
         }
@@ -85,15 +92,22 @@ describe('socrata dialect properties', () => {
   // Feature: socrata-nys, Property 7: Socrata candidate replies are complete, incomplete or a named failure
   // **Validates: Requirements 2.5, 2.6, 2.7, 2.9, 19.2**
   describe('Property 7: candidate replies', () => {
+    const idValue = fc.oneof(
+      { weight: 8, arbitrary: fc.string({ minLength: 1, maxLength: 12 }) },
+      { weight: 1, arbitrary: fc.constant('') },
+      { weight: 1, arbitrary: fc.constantFrom(null, 7, 1.5, true, {}, []) },
+    );
     const rowFor = (fields: string[]) =>
       fc
         .tuple(
+          fc.option(idValue, { nil: undefined, freq: 8 }),
           fc.array(fc.boolean(), { minLength: fields.length, maxLength: fields.length }),
           fc.array(fc.jsonValue(), { minLength: fields.length, maxLength: fields.length }),
           fc.array(fc.string({ minLength: 1, maxLength: 8 }).map((k) => `extra_${k}`), { maxLength: 3 }),
         )
-        .map(([keep, values, extras]) => {
+        .map(([id, keep, values, extras]) => {
           const row: Record<string, unknown> = {};
+          if (id !== undefined) row[':id'] = id;
           fields.forEach((f, i) => {
             if (keep[i]) row[f] = values[i];
           });
@@ -110,6 +124,14 @@ describe('socrata dialect properties', () => {
           ([spec, body]) => {
             const fields = expectedFields(spec);
             const out = readFeedReply(body, spec);
+            const idOk = (r: unknown) => {
+              const id = (r as Record<string, unknown>)[':id'];
+              return typeof id === 'string' && id !== '';
+            };
+            if (!body.every(idOk)) {
+              expect(out).toEqual({ kind: 'failed', reason: 'bad-shape' });
+              return;
+            }
             if (body.length >= 6) {
               expect(out).toEqual({ kind: 'incomplete' });
               return;
@@ -118,7 +140,8 @@ describe('socrata dialect properties', () => {
             if (out.kind !== 'rows') return;
             expect(out.rows).toHaveLength(body.length);
             out.rows.forEach((row, i) => {
-              expect(Object.keys(row).sort()).toEqual([...fields].sort());
+              expect(Object.keys(row).sort()).toEqual([...fields, ROW_ID_PROPERTY].sort());
+              expect(row[ROW_ID_PROPERTY]).toBe((body[i] as Record<string, unknown>)[':id']);
               for (const f of fields) {
                 const src = body[i] as Record<string, unknown>;
                 expect(row[f]).toEqual(Object.hasOwn(src, f) ? src[f] : null);

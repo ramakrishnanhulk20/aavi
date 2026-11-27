@@ -7,7 +7,7 @@ import { classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
 import { unconfirmedIsMoreSevere } from '../src/confirm.js';
 import type { Class, Part } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
-import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 type Kind = 'kept' | 'other' | 'null' | 'empty' | 'zero' | 'two';
@@ -105,7 +105,7 @@ async function run(visitor: GeneratedMatch, typed: string, rows: RowPlan[]) {
     }
     if (url.host === FEED_HOST) {
       const features = rows.map((row, i) => ({
-        attributes: { [spec.addressField]: addresses[i], ...rowFor(row, i) },
+        attributes: { OBJECTID: i + 1, [spec.addressField]: addresses[i], ...rowFor(row, i) },
       }));
       return { json: { features } };
     }
@@ -115,8 +115,6 @@ async function run(visitor: GeneratedMatch, typed: string, rows: RowPlan[]) {
   return lookup(spec, typed, { fetch: fake.fetch });
 }
 
-const typedAddress = fc.tuple(houseNumber, word).map(([n, w]) => `${n} ${w}`);
-
 describe('lookup with unconfirmed candidates', () => {
   it('a more severe unconfirmed candidate gives could-not-confirm-unique-match', async () => {
     // Feature: core-slice, Property 22: A more severe unconfirmed candidate prevents an answer
@@ -124,9 +122,10 @@ describe('lookup with unconfirmed candidates', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        typedAddress,
         fc.array(rowPlan, { minLength: 1, maxLength: 5 }),
-        async (visitor, typed, rows) => {
+        async (visitor, rows) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const kept = rows.filter((r) => r.kind === 'kept');
           const unconfirmed = rows.filter((r) => UNCONFIRMED.includes(r.kind));
           const result = await run(visitor, typed, rows);
@@ -181,7 +180,7 @@ describe('lookup with unconfirmed candidates', () => {
         const worst = (list: Row[]): number => Math.min(...list.map((r) => rank(classifyRecord(r, spec).overall)));
 
         const expected = kept.length > 0 && unconfirmed.length > 0 && worst(unconfirmed) < worst(kept);
-        expect(unconfirmedIsMoreSevere(spec, { kept, unconfirmed })).toBe(expected);
+        expect(unconfirmedIsMoreSevere(spec, { kept, unconfirmed, verdicts: [] })).toBe(expected);
       }),
       { numRuns: RUNS_HEAVY },
     );
@@ -194,13 +193,14 @@ describe('lookup with unconfirmed candidates', () => {
     await fc.assert(
       fc.asyncProperty(
         geocoderMatch,
-        typedAddress,
         unconfirmedKind,
         anyClass,
         anyClass,
         pickIndex,
         fc.boolean(),
-        async (visitor, typed, kind, whole, utility, pick, unconfirmedFirst) => {
+        async (visitor, kind, whole, utility, pick, unconfirmedFirst) => {
+          // The visitor types the Geocoder's own line, so the candidate step runs.
+          const typed = visitor.matchedAddress;
           const homePb = spec.homeSide?.raiseOnly?.[0]?.classMap['PB'];
           expect(homePb).toBe('lead');
           // pick 0 selects the first lead key, which is PB in the Detroit map.

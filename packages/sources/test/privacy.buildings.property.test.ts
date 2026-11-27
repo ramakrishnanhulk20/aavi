@@ -8,14 +8,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import fc from 'fast-check';
 import { describe, it } from 'vitest';
-import { BUILDINGS } from '../scripts/buildings.js';
+import { BUILDINGS, DEMO } from '../scripts/buildings.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const WORD = "(?:[A-Za-z][A-Za-z'.-]*|\\d+(?:[Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])(?![A-Za-z]))";
 const ADDRESS_SHAPE = new RegExp(`(?<![\\w./-])(\\d{1,6})(?:[A-Za-z]|\\/\\d+)?[ \\t]+(${WORD}(?:[ \\t]+${WORD})*)`, 'g');
 const ALLOWED_HOME = 'scripts/buildings.ts';
 
-const entries = Object.entries(BUILDINGS);
+// The nine public buildings and the two demo addresses share one rule here: allowed in
+// scripts/buildings.ts and nowhere else.
+const entries = [
+  ...Object.entries(BUILDINGS),
+  ...DEMO.map((d, i): [string, (typeof BUILDINGS)[string]] => [`demo${i}`, d]),
+];
 const squash = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 function listFiles(dir: string): string[] {

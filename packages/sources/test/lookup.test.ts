@@ -12,8 +12,10 @@ import { detroitSpec, lookup } from '../src/index.js';
 import { specFor } from '../src/specs.js';
 import type { Answer, GeocoderMatch, SourceSpec } from '../src/types.js';
 import { buildCandidateWhere } from '../src/where.js';
+import { ckanCandidateReply, socrataCandidateReply } from './helpers/candidateReplies.js';
 import { createCkanServer, type CkanRow } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { sqlOf } from './helpers/sqlReader.js';
 
 // Passes every call to the real classifier. A row whose whole-line value is this text makes it
 // throw. Lookup cannot otherwise reach a throw, because the Feed reader accepts objects only.
@@ -100,7 +102,10 @@ describe('lookup with recorded fixtures', () => {
   it('gives more-than-one-address for 260 Broadway', async () => {
     const fake = transport();
     const result = await lookup(spec, broadwayTyped, { fetch: fake.fetch });
-    expect(result).toEqual({ state: 'more-than-one-address' });
+    // The recorded reply holds two different matched addresses, so both are offered in order.
+    const choices: string[] = broadwayGeocode.result.addressMatches.map((m: GeocoderMatch) => m.matchedAddress);
+    expect(new Set(choices).size).toBe(2);
+    expect(result).toEqual({ state: 'more-than-one-address', choices });
     expect(feedUrls(fake.urls)).toHaveLength(0);
   });
 
@@ -280,12 +285,12 @@ describe('lookup requests', () => {
     expect(params.get('where')).toBe(where);
   });
 
-  it('asks the Feed for exactly the four Detroit fields', async () => {
+  it('asks the Feed for exactly the four Detroit fields and the row id', async () => {
     const fake = transport();
     await lookup(spec, woodwardTyped, { fetch: fake.fetch });
     const [feedUrl] = feedUrls(fake.urls);
     expect(new URL(feedUrl!).searchParams.get('outFields')).toBe(
-      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL',
+      'PROPERTYADDRESS,FEDERALCLASSIFICATION,PUBLICMATERIAL,PRIVATEMATERIAL,OBJECTID',
     );
   });
 
@@ -368,8 +373,16 @@ describe('Property 20: the typed address reaches the Geocoder only as an encoded
     const expected = feedUrls(baseline.urls);
     expect(expected.length).toBeGreaterThan(0);
 
+    // Only a text that is the same line as the Geocoder's can reach the Feed, so the text varies in case, commas and spacing.
+    const sameLineText = fc
+      .tuple(fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }), fc.constantFrom(' ', '  ', ' \t '), fc.boolean())
+      .map(([mix, gap, commas]) => {
+        const cased = [...woodwardMatch.matchedAddress].map((c, i) => (mix[i % mix.length] ? c.toLowerCase() : c)).join('');
+        return `  ${(commas ? cased : cased.replace(/,/g, '')).replace(/ /g, gap)} `;
+      });
+
     await fc.assert(
-      fc.asyncProperty(typedText, async (text) => {
+      fc.asyncProperty(sameLineText, async (text) => {
         const geocoder = new Map<string, unknown>(recordedGeocoderReplies());
         geocoder.set(text, woodwardGeocode);
         const fake = transport({ geocoder });
@@ -490,7 +503,7 @@ describe('lookup on a Socrata layer that declares a ZIP column', () => {
   }
 
   const nysFeedUrls = (urls: string[]) => urls.filter((u) => u.startsWith(nys.endpoint));
-  const rowsReply = (rows: unknown[]): Scripted => ({ json: rows });
+  const rowsReply = (rows: Record<string, unknown>[]): Scripted => socrataCandidateReply(rows);
 
   it('the same street address in two ZIPs, both returned, answers from the visitor ZIP', async () => {
     const rows = [zipRow(otherZip, 'Lead'), zipRow(` ${visitorZip}\t`, 'Non-Lead')];
@@ -583,6 +596,7 @@ describe('lookup on a CKAN layer', () => {
   const otherZip = visitorZip === '00000' ? '00001' : '00000';
   const askedFor = `${home.houseNumber} ${home.streetPart}, PA ${visitorZip}`;
   const CLASS_MAP = { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' } as const;
+  const ID_SELECT = ', l."_id" AS _id';
 
   const ckan: SourceSpec = {
     key: 'testcity',
@@ -612,7 +626,7 @@ describe('lookup on a CKAN layer', () => {
     };
   }
 
-  function ckanTransport(rows: CkanRow[], opts: { unfiltered?: boolean; geocoder?: unknown } = {}) {
+  function ckanTransport(rows: CkanRow[], opts: { unfiltered?: boolean; geocoder?: unknown; typed?: string } = {}) {
     const server = createCkanServer({
       leadResource: RESOURCE,
       leadRows: rows,
@@ -623,11 +637,18 @@ describe('lookup on a CKAN layer', () => {
     const fake = createFakeFetch((url, call): Scripted | undefined => {
       if (url.host === GEOCODER_HOST) {
         const text = url.searchParams.get('address') ?? '';
-        if (text === TYPED) return { json: opts.geocoder ?? woodwardGeocode };
+        if (text === (opts.typed ?? TYPED)) return { json: opts.geocoder ?? woodwardGeocode };
         asked.push(text);
         return { json: text === askedFor ? woodwardGeocode : { result: { addressMatches: [] } } };
       }
-      return server.route(url, call);
+      // The scripted server reads plain columns only, so it filters the candidate request without
+      // the id column and the reply gets its ids from the shared builder.
+      const sql = sqlOf(url);
+      if (sql === null || !sql.includes(ID_SELECT)) return server.route(url, call);
+      const plainUrl = new URL(url);
+      plainUrl.searchParams.set('sql', sql.replace(ID_SELECT, ''));
+      const filtered = server.route(plainUrl, call) as { json: { result: { records: CkanRow[] } } };
+      return ckanCandidateReply(filtered.json.result.records);
     });
     const requests = () => fake.urls.filter((u) => new URL(u).host === HOST);
     return { fetch: fake.fetch, asked, requests };
@@ -693,8 +714,10 @@ describe('lookup on a CKAN layer', () => {
   ])('a refused %s sends no request and gives no-exact-match', async (_label, change) => {
     const refused = structuredClone(woodwardGeocode);
     change(refused.result.addressMatches[0]);
-    const t = ckanTransport([row('LEAD')], { geocoder: refused });
-    expect(await lookup(ckan, TYPED, { fetch: t.fetch })).toEqual({ state: 'no-exact-match' });
+    // The visitor types the Geocoder's own line, so the refused text reaches the filter step.
+    const typed: string = refused.result.addressMatches[0].matchedAddress;
+    const t = ckanTransport([row('LEAD')], { geocoder: refused, typed });
+    expect(await lookup(ckan, typed, { fetch: t.fetch })).toEqual({ state: 'no-exact-match' });
     expect(t.requests()).toHaveLength(0);
   });
 

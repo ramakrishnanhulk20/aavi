@@ -274,6 +274,137 @@ describe('static scans', () => {
     expect(hits).toEqual([]);
   });
 
+  it('accuracy.ts calls classify( never and classifyRecord( once, for the drawn row only', () => {
+    const file = SCRIPTS.find((f) => f.rel === 'scripts/accuracy.ts');
+    expect(file).toBeDefined();
+    const code = file?.code ?? '';
+    expect(code).not.toMatch(/\bclassify\s*\(/);
+    expect(code.match(/\bclassifyRecord\s*\(/g)?.length).toBe(1);
+    expect(code).toMatch(/\bclassifyRecord\s*\(\s*row\s*,\s*spec\s*\)/);
+    expect(code).toMatch(/\bconst\s+row\s*=\s*drawn\.row\b/);
+  });
+
+  it('no file holding lookup, confirm or answer code reads a clock', () => {
+    const clock = /\bDate\b|\bperformance\b|\bnow\b|\bhrtime\b|\bsetTimeout\b|\bsetInterval\b/;
+    for (const rel of ['src/lookup.ts', 'src/confirm.ts', 'src/answer.ts']) {
+      const file = SRC.find((f) => f.rel === rel);
+      expect(file, rel).toBeDefined();
+      expect(file?.code, rel).not.toMatch(clock);
+    }
+  });
+
+  it('sameLine is defined once, in address.ts, and holds no table of street types or directions', () => {
+    expect(definitionCount('sameLine')).toBe(1);
+    const address = SRC.find((f) => f.rel === 'src/address.ts');
+    expect(address?.code).toMatch(/export\s+function\s+sameLine\b/);
+    const read = (name: string): string => {
+      const start = address?.code.search(new RegExp(`function\\s+${name}\\b`)) ?? -1;
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      const end = address?.code.indexOf('\n}', start) ?? -1;
+      return address?.code.slice(start, end + 2) ?? '';
+    };
+    const body = read('sameLine') + read('foldLine');
+    expect(body).not.toMatch(/\b(?:STREET|AVENUE|ROAD|BOULEVARD|DRIVE|LANE|COURT|PLACE|NORTH|SOUTH|EAST|WEST)\b/i);
+    expect(body).not.toMatch(/\b(?:ST|AVE|RD|BLVD|DR|LN|CT|PL|NW|NE|SW|SE)\b['"`]/i);
+    expect(body).not.toMatch(/\bnew\s+(?:Map|Set)\b|\[\s*['"`]/);
+    // Its only rewriting is the four steps: upper-case, commas to spaces, one space per run, trim.
+    expect(body.match(/\.replace\(/g)?.length).toBe(2);
+  });
+
+  it('rowPasses is the only row-against-address comparison', () => {
+    expect(definitionCount('rowPasses')).toBe(1);
+    expect(SRC.find((f) => f.rel === 'src/confirm.ts')?.code).toMatch(/export\s+async\s+function\s+rowPasses\b/);
+    // Calls: confirm.ts inside confirmCandidates, and the accuracy script for its Choices.
+    expect(filesMatching(SRC, /\browPasses\s*\(/)).toEqual(['src/confirm.ts']);
+    expect(filesMatching(SCRIPTS, /\browPasses\s*\(/)).toEqual(['scripts/accuracy.ts']);
+    // The two field comparisons that rowPasses reads are called nowhere else in src, and not by accuracy.ts.
+    const outside = ALL.filter((f) => f.rel !== 'src/confirm.ts' && f.rel !== 'scripts/record-fixtures.ts');
+    expect(filesMatching(outside, /\b(?:checkTown|checkZip)\s*\(/)).toEqual([]);
+    const accuracy = SCRIPTS.find((f) => f.rel === 'scripts/accuracy.ts');
+    expect(accuracy?.code).not.toMatch(/\b(?:checkTown|checkZip|rowQuery)\b/);
+    // The only comparison of a Geocoder match against a target text sits in confirm.ts.
+    expect(filesMatching(ALL.filter((f) => f.rel !== 'src/confirm.ts'), /\bmatchedAddress\s*[!=]==\s*(?![\s'"`]|undefined|null)/)).toEqual([]);
+  });
+
+  it('the wrong-record line reuses rowPasses verdicts and copies no row test', () => {
+    // The line reads the verdicts in the Matched_Result. It never calls the row test or its parts.
+    const accuracy = SCRIPTS.find((f) => f.rel === 'scripts/accuracy.ts');
+    const code = accuracy?.code ?? '';
+    const start = code.search(/function\s+buildWrongRecordLine\b/);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = code.slice(start, code.indexOf('\n}', start) + 2);
+    expect(body).not.toMatch(/\b(?:rowPasses|confirmCandidates|checkTown|checkZip|rowQuery|geocode|sameLine)\s*\(/);
+    expect(body).toMatch(/\.diagnostics\b/);
+    expect(code.match(/\browPasses\s*\(/g)?.length).toBe(1);
+  });
+
+  it('queryRowById is defined in feed.ts and called only from the wrong-record step of accuracy.ts', () => {
+    expect(definitionCount('queryRowById')).toBe(1);
+    expect(SRC.find((f) => f.rel === 'src/feed.ts')?.code).toMatch(/export\s+async\s+function\s+queryRowById\b/);
+    const callers = filesMatching(
+      ALL.filter((f) => f.rel !== 'src/feed.ts'),
+      /\bqueryRowById\s*\(/,
+    );
+    expect(callers).toEqual(['scripts/accuracy.ts']);
+    expect(filesMatching(SRC, /\bqueryRowById\s*\(/)).toEqual(['src/feed.ts']);
+    const code = SCRIPTS.find((f) => f.rel === 'scripts/accuracy.ts')?.code ?? '';
+    expect(code.match(/\bqueryRowById\s*\(/g)?.length).toBe(1);
+    const start = code.search(/function\s+buildWrongRecordLine\b/);
+    const end = code.indexOf('\n}', start);
+    const call = code.search(/\bqueryRowById\s*\(/);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(call > start && call < end).toBe(true);
+    // buildWrongRecordLine runs only in the wrong-record branch of runAccuracy.
+    expect(code.match(/\bbuildWrongRecordLine\s*\(/g)?.length).toBe(2);
+    const branch = code.indexOf("outcome === 'wrong-record'");
+    const use = code.search(/await\s+buildWrongRecordLine\s*\(/);
+    const nextBranch = code.indexOf("outcome !== 'unresolved'", branch);
+    expect(branch).toBeGreaterThanOrEqual(0);
+    expect(use > branch && use < nextBranch).toBe(true);
+  });
+
+  it('no Row_Verdict word appears in an Answer or a Non_Answer', () => {
+    const words = [
+      'keep',
+      'drop-town-differs',
+      'drop-zip-differs',
+      'drop-geocodes-elsewhere',
+      'unconfirmed-town-unusable',
+      'unconfirmed-zip-unusable',
+      'unconfirmed-address-unusable',
+      'unconfirmed-geocoder-matches-not-one',
+    ];
+    const holdsWord = (f: Scanned): boolean => f.strings.some((s) => words.includes(s.slice(1, -1)));
+    // confirm.ts makes the words. lookup.ts holds one as the default of a candidate's diagnostic.
+    expect(SRC.filter(holdsWord).map((f) => f.rel)).toEqual(['src/confirm.ts', 'src/lookup.ts']);
+    // The Answer is built in answer.ts and typed in types.ts. Neither reads a verdict or the diagnostics.
+    for (const rel of ['src/answer.ts', 'src/types.ts']) {
+      expect(SRC.find((f) => f.rel === rel)?.code, rel).not.toMatch(/\b(?:verdicts?|diagnostics|RowVerdict)\b/);
+    }
+    const lookupCode = SRC.find((f) => f.rel === 'src/lookup.ts')?.code ?? '';
+    const read = (name: string): string => {
+      const start = lookupCode.search(new RegExp(`function\\s+${name}\\b`));
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      return lookupCode.slice(start, lookupCode.indexOf('\n}', start) + 2);
+    };
+    // A Non_Answer has one property, its state. lookup passes the kept rows on and never the diagnostics.
+    expect(read('nonAnswer')).toMatch(/Object\.freeze\(\s*\{\s*state\s*\}\s*\)/);
+    for (const name of ['nonAnswer', 'choicesResult', 'lookup']) {
+      expect(read(name), name).not.toMatch(/\b(?:verdicts?|diagnostics)\b/);
+    }
+    // The verdict in lookup.ts sits only inside the diagnostics of a Matched_Result.
+    const verdictUses = [...lookupCode.matchAll(/\bverdicts?\b/g)].map((m) => m.index ?? 0);
+    const diagStart = lookupCode.search(/const\s+candidates\s*=\s*feed\.rows\.map/);
+    const diagEnd = lookupCode.indexOf('return { state: \'matched\'', diagStart);
+    const declared = lookupCode.search(/interface\s+CandidateDiagnostic\b/);
+    expect(verdictUses.length).toBeGreaterThan(0);
+    for (const at of verdictUses) {
+      const inDiagnostics = at > diagStart && at < diagEnd;
+      const inInterface = at > declared && at < lookupCode.indexOf('}', declared);
+      expect(inDiagnostics || inInterface, `verdict at ${at}`).toBe(true);
+    }
+  });
+
   it('asOfFromValue is defined once in asof.ts and used by answer.ts', () => {
     expect(definitionCount('asOfFromValue')).toBe(1);
     const asof = SRC.find((f) => f.rel === 'src/asof.ts');

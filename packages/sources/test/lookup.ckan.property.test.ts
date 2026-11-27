@@ -12,7 +12,6 @@ import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const HOST = 'data.example.org';
 const RESOURCE = '2ddfd798-b71a-4f78-bc17-8c54c6a30511';
-const TYPED = 'TYPED ADDRESS';
 const LAST_MODIFIED = '2025-09-23T10:11:12';
 
 const CLASS_MAP = { LEAD: 'lead', 'NOT LEAD': 'non-lead', UNKNOWN: 'unknown' } as const;
@@ -72,7 +71,8 @@ function wire(
   const fake = createFakeFetch((url, call) => {
     if (url.host === GEOCODER_HOST) {
       const asked = url.searchParams.get('address') ?? '';
-      if (asked === TYPED) return { json: { result: { addressMatches: [visitor] } } };
+      // The visitor types the Geocoder's own line, so the candidate step runs.
+      if (asked === visitor.matchedAddress) return { json: { result: { addressMatches: [visitor] } } };
       geocoderAsks.push(asked);
       return { json: { result: { addressMatches: geocoderFor(asked) } } };
     }
@@ -107,6 +107,7 @@ const rowKind: fc.Arbitrary<RowKind> = fc.constantFrom(
 
 function rowFor(kind: RowKind, i: number, zip: string, publicStatus: Status): CkanRow {
   const row: CkanRow = {
+    _id: i + 1,
     NUM: `${i + 1}`,
     STREET: `ROWSTREET${i}`,
     ZIP: zip,
@@ -151,7 +152,7 @@ describe('lookup on a ckan spec', () => {
             },
             { unfiltered: true },
           );
-          const result = await lookup(ckanSpec(), TYPED, { fetch: w.fetch });
+          const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
 
           // Only rows of the visitor's ZIP with a usable address reach the Geocoder.
           const expectedAsks = entries.flatMap(([kind], i) => (ASKED.includes(kind) ? [askedFor(i, zip)] : []));
@@ -190,7 +191,8 @@ describe('lookup on a ckan spec', () => {
           const zip = visitor.addressComponents.zip;
           const number = numberOf(visitor);
           const street = streetPartOf(visitor);
-          const rows = entries.map(([kind, s]) => ({
+          const rows = entries.map(([kind, s], i) => ({
+            _id: i + 1,
             NUM: kind === 'other-number' ? `${number}9` : number,
             STREET: street,
             ZIP: kind === 'other-zip' ? otherZip(zip) : zip,
@@ -198,7 +200,7 @@ describe('lookup on a ckan spec', () => {
             private_status: 'NOT LEAD',
           }));
           const w = wire(visitor, rows, () => [visitor]);
-          const result = await lookup(ckanSpec(), TYPED, { fetch: w.fetch });
+          const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
 
           const same = entries.filter(([kind]) => kind === 'same').map(([, s]) => s);
           if (same.length === 0) {
@@ -247,6 +249,7 @@ describe('failures on a ckan spec', () => {
   });
 
   const oneRow = (visitor: GeneratedMatch, s: Status): CkanRow => ({
+    _id: 1,
     NUM: numberOf(visitor),
     STREET: streetPartOf(visitor),
     ZIP: visitor.addressComponents.zip,
@@ -263,7 +266,7 @@ describe('failures on a ckan spec', () => {
           ...(f.fault === undefined ? {} : { faults: { candidates: f.fault } }),
           ...(f.raw === undefined ? {} : { raw: { ...f.raw, on: 'candidates' as const } }),
         });
-        const result = await lookup(ckanSpec(), TYPED, { fetch: w.fetch });
+        const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
         expect(result).toEqual({ state: 'source-unavailable' });
         expect(Object.keys(result)).toEqual(['state']);
         const text = JSON.stringify(result);
@@ -283,7 +286,7 @@ describe('failures on a ckan spec', () => {
           ...(f.fault === undefined ? {} : { faults: { 'record-date': f.fault } }),
           ...(f.raw === undefined ? {} : { raw: { ...f.raw, on: 'record-date' as const } }),
         });
-        const result = await lookup(ckanSpec(), TYPED, { fetch: w.fetch });
+        const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
         expect(result.state).toBe('answer');
         const answer = result as Answer;
         expect(answer.class).toBe(CLASS_MAP[s]);
@@ -296,7 +299,7 @@ describe('failures on a ckan spec', () => {
   it('keeps the record date when the date read works', async () => {
     const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'UNKNOWN')], () => [visitor]);
-    const result = await lookup(ckanSpec(), TYPED, { fetch: w.fetch });
+    const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
     expect(result.state).toBe('answer');
     expect((result as Answer).asOf).toEqual({ date: '2025-09-23', basis: 'dataset last updated' });
   });
@@ -307,7 +310,7 @@ describe('failures on a ckan spec', () => {
     vi.useFakeTimers();
     const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'LEAD')], () => [visitor], { raw: { fault: 'timeout', on: 'candidates' } });
-    const pending = lookup(ckanSpec(1000), TYPED, { fetch: w.fetch });
+    const pending = lookup(ckanSpec(1000), visitor.matchedAddress, { fetch: w.fetch });
     await vi.advanceTimersByTimeAsync(1500);
     expect(await pending).toEqual({ state: 'source-unavailable' });
   });
@@ -318,7 +321,7 @@ describe('failures on a ckan spec', () => {
     vi.useFakeTimers();
     const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'LEAD')], () => [visitor], { raw: { fault: 'timeout', on: 'record-date' } });
-    const pending = lookup(ckanSpec(1000), TYPED, { fetch: w.fetch });
+    const pending = lookup(ckanSpec(1000), visitor.matchedAddress, { fetch: w.fetch });
     await vi.advanceTimersByTimeAsync(1500);
     const result = await pending;
     expect(result.state).toBe('answer');

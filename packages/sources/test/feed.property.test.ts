@@ -31,7 +31,7 @@ describe('feed properties', () => {
         const expected = expectedFields(spec);
 
         expect(new Set(sentNames).size).toBe(sentNames.length);
-        expect([...sentNames].sort()).toEqual([...new Set(expected)].sort());
+        expect([...sentNames].sort()).toEqual([...new Set([...expected, 'OBJECTID'])].sort());
         expect(sent).not.toContain(' ');
       }),
       { numRuns: RUNS_HEAVY },
@@ -52,7 +52,7 @@ describe('feed properties', () => {
         await queryCandidates(spec, '1=1', { fetch: fake.fetch });
 
         const sent = new URL(fake.urls[0] as string).searchParams.get('outFields') as string;
-        const expected = [...new Set([...old, cityField])];
+        const expected = [...new Set([...old, cityField, 'OBJECTID'])];
         expect(sent.split(',')).toEqual(expected);
         if (!reuse) expect(sent.split(',').slice(0, old.length)).toEqual([...new Set(old)]);
       }),

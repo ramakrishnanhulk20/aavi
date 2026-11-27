@@ -48,14 +48,18 @@ export interface SourceSpec {
 export type NonAnswerState =
   | 'address-not-found'
   | 'more-than-one-address'
+  | 'confirm-address'
   | 'no-exact-match'
   | 'could-not-confirm-unique-match'
   | 'source-unavailable';
 
-// The only property is `state`. A class here would let a failure read as a result (C3).
-export interface NonAnswer {
-  readonly state: NonAnswerState;
-}
+// No variant has a class, so a failure cannot read as a result (C3). Only the
+// more-than-one-address case carries data: the matched addresses the visitor can pick from.
+// `choicesCut` is present and true only when the list was cut, never false.
+export type NonAnswer =
+  | { readonly state: 'more-than-one-address'; readonly choices: readonly string[]; readonly choicesCut?: true }
+  | { readonly state: 'confirm-address'; readonly choices: readonly [string] }
+  | { readonly state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address'> };
 
 // raw is the Feed JSON value untouched. A null stays null.
 export interface PartResult {

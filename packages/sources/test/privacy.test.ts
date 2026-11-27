@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { DEMO } from '../scripts/buildings.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
 
 const PACKAGE = PACKAGE_FOLDER;
@@ -47,6 +48,14 @@ const BUILDINGS: Building[] = [
   { key: 'nys', number: '65', words: 'niagara square' },
 ];
 
+// The two demo addresses of the proof command. They are allowed wherever the nine buildings are
+// allowed except the fixtures, which hold public buildings only, and nowhere else.
+const DEMO_ADDRESSES: Building[] = DEMO.map((d) => ({
+  key: 'demo',
+  number: d.number,
+  words: squash(d.typedStreet),
+}));
+
 // The Census geocoder's own two matches for the public "260 Broadway, New York" query. They are
 // the more-than-one-address fixture, hold no record and no class, and are allowed in that one file.
 const BROADWAY_MATCHES_FILE = 'test/fixtures/geocode-260-broadway.json';
@@ -55,8 +64,16 @@ const BROADWAY_MATCHES: Building[] = [
   { key: 'detroit', number: '260', words: 'w broadway' },
 ];
 
+// Wrong forms of two public buildings that the address-match spec quotes to show how the Geocoder
+// corrects them (a stray direction, a wrong street type). They are allowed in spec Markdown only,
+// never in a fixture, a script or a test source. Joined from parts so this file holds no literal.
+const SPEC_TYPED_VARIANTS: Building[] = [
+  { key: 'dallas', number: '1500', words: ['n', 'marilla', 'st'].join(' ') },
+  { key: 'stlouis', number: '1200', words: ['market', 'ave'].join(' ') },
+];
+
 const SCANNED_EXTENSIONS = new Set(['.ts', '.js', '.json', '.md', '.txt']);
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.git']);
+const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.git', '.vitest']);
 
 interface Violation {
   file: string;
@@ -144,10 +161,10 @@ function buildingsAllowedIn(root: string, file: string): Building[] {
     const key = parts.length === 3 ? 'detroit' : parts[2];
     return BUILDINGS.filter((b) => b.key === key);
   }
-  if (parts[0] === 'test' && file.endsWith('.ts')) return BUILDINGS;
-  if (parts.join('/') === 'scripts/buildings.ts') return BUILDINGS;
+  if (parts[0] === 'test' && file.endsWith('.ts')) return [...BUILDINGS, ...DEMO_ADDRESSES];
+  if (parts.join('/') === 'scripts/buildings.ts') return [...BUILDINGS, ...DEMO_ADDRESSES];
   if (parts[0] === '..' && parts[1] === '..' && parts[2] === '.kiro' && parts[3] === 'specs' && file.endsWith('.md')) {
-    return BUILDINGS;
+    return [...BUILDINGS, ...DEMO_ADDRESSES, ...SPEC_TYPED_VARIANTS];
   }
   return [];
 }
@@ -235,6 +252,14 @@ function inTemp(run: (temp: string, plant: (rel: string, text: string) => string
 describe('address privacy scan', () => {
   it('finds no address other than the allowed ones in the package or the specs folder', () => {
     assertClean(scan(PACKAGE, [PACKAGE, SPECS_FOLDER]));
+  });
+
+  it('walks the files that hold the Row_Verdict and diagnostics types, with no new allowance', () => {
+    const files = listFiles(PACKAGE).map((f) => relative(PACKAGE, f).split(sep).join('/'));
+    for (const rel of ['src/confirm.ts', 'src/lookup.ts', 'src/index.ts', 'scripts/accuracy.ts']) {
+      expect(files, rel).toContain(rel);
+      expect(buildingsAllowedIn(PACKAGE, join(PACKAGE, ...rel.split('/'))), rel).toEqual([]);
+    }
   });
 
   it('walks the Markdown files under .kiro/specs', () => {
@@ -387,6 +412,54 @@ describe('planted addresses', () => {
         const rel = b.key === 'detroit' ? `test/fixtures/file${index}.json` : `test/fixtures/${b.key}/file${index}.json`;
         const planted = plant(rel, own(b));
         expect(scan(temp, [temp]).filter((v) => v.file === planted), `${b.key} ${b.number}`).toEqual([]);
+      }
+    });
+  });
+
+  it('passes the two demo addresses in a test source, scripts/buildings.ts and spec Markdown, and nowhere else', () => {
+    inTemp((temp, plant) => {
+      const root = join(temp, 'packages', 'sources');
+      mkdirSync(root, { recursive: true });
+      const spec = join(temp, '.kiro', 'specs', 'x');
+      mkdirSync(spec, { recursive: true });
+      expect(DEMO).toHaveLength(2);
+      for (const [index, d] of DEMO.entries()) {
+        const text = `// ${d.number} ${d.typedStreet}, ${d.tail}\n`;
+        plant(`packages/sources/test/t${index}.test.ts`, text);
+        plant('packages/sources/scripts/buildings.ts', text);
+        writeFileSync(join(spec, `d${index}.md`), `${d.number} ${d.typedStreet}\n`);
+      }
+      expect(scan(root, [root, join(temp, '.kiro', 'specs')])).toEqual([]);
+      for (const [index, d] of DEMO.entries()) {
+        for (const rel of [
+          `src/a${index}.ts`,
+          `scripts/other${index}.ts`,
+          `test/fixtures/f${index}.json`,
+          `test/fixtures/detroit/f${index}.json`,
+          `test/fixtures/denver/f${index}.json`,
+          `notes${index}.md`,
+        ]) {
+          const planted = plant(rel, make(d.number, d.typedStreet));
+          expect(scan(temp, [temp]).filter((v) => v.file === planted).map((v) => v.file), rel).toEqual([planted]);
+        }
+      }
+    });
+  });
+
+  it('allows the wrong forms of two buildings in spec Markdown only', () => {
+    inTemp((temp, plant) => {
+      const forms = SPEC_TYPED_VARIANTS.map((v) => make(v.number, ...v.words.split(' ')));
+      const spec = join(temp, '.kiro', 'specs', 'x');
+      mkdirSync(spec, { recursive: true });
+      const root = join(temp, 'packages', 'sources');
+      mkdirSync(root, { recursive: true });
+      for (const [index, form] of forms.entries()) writeFileSync(join(spec, `v${index}.md`), form);
+      expect(scan(root, [join(temp, '.kiro', 'specs')])).toEqual([]);
+      for (const [index, form] of forms.entries()) {
+        for (const rel of [`packages/sources/test/v${index}.test.ts`, `packages/sources/test/fixtures/v${index}.json`, `packages/sources/src/v${index}.ts`]) {
+          const planted = plant(rel, form);
+          expect(scan(root, [root]).filter((v) => v.file === planted).map((v) => v.file), rel).toEqual([planted]);
+        }
       }
     });
   });

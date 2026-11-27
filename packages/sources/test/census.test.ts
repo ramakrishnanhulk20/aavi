@@ -80,7 +80,7 @@ describe('census from recorded fixtures', () => {
     const fake = createFakeFetch(() => ({ json: censusReply }));
     const result = await census(detroitSpec, { fetch: fake.fetch });
     const onDisk = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) as { version: string };
-    expect(onDisk.version).toBe('0.7.0');
+    expect(onDisk.version).toBe('0.8.0');
     expect(result.version).toBe(onDisk.version);
   });
 });

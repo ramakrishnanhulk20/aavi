@@ -337,21 +337,21 @@ describe('sample summary table', () => {
     expect(formatSummary(5, counts, 3)).not.toContain('unresolved');
     expect(formatSummary(5, counts, 3, 0)).not.toContain('unresolved');
     const lines = formatSummary(5, counts, 3, 2).split('\n');
-    expect(lines).toHaveLength(9);
-    expect(lines[7]).toBe('unresolved: 2');
-    expect(lines[8]).toBe('median ms per lookup: 3');
+    expect(lines).toHaveLength(10);
+    expect(lines[8]).toBe('unresolved: 2');
+    expect(lines[9]).toBe('median ms per lookup: 3');
   });
 
-  it('has six state rows and a median rounded to a whole millisecond', async () => {
+  it('has seven state rows and a median rounded to a whole millisecond', async () => {
     const counts = Object.fromEntries(SAMPLE_STATES.map((s, i) => [s, i])) as Record<(typeof SAMPLE_STATES)[number], number>;
     const text = formatSummary(15, counts, 1.4);
     const lines = text.split('\n');
 
     expect(lines[0]).toBe('selected: 15');
-    expect(lines.slice(1, 7)).toEqual(SAMPLE_STATES.map((s, i) => `${s}: ${i}`));
-    expect(SAMPLE_STATES).toHaveLength(6);
-    expect(lines[7]).toBe('median ms per lookup: 1');
-    expect(lines).toHaveLength(8);
+    expect(lines.slice(1, 8)).toEqual(SAMPLE_STATES.map((s, i) => `${s}: ${i}`));
+    expect(SAMPLE_STATES).toHaveLength(7);
+    expect(lines[8]).toBe('median ms per lookup: 1');
+    expect(lines).toHaveLength(9);
   });
 
   it('reports a median of 1.5 ms as 2 ms', async () => {

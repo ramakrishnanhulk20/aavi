@@ -7,6 +7,7 @@
   "scripts": {
     "test": "npm test -w @aavi/sources",
     "build": "npm run build -w @aavi/sources",
+    "accuracy": "npm run accuracy -w @aavi/sources --",
     "census": "npm run census -w @aavi/sources --",
     "crosscheck": "npm run crosscheck -w @aavi/sources --",
     "gate": "npm run gate -w @aavi/sources --",
