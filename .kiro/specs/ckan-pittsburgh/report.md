@@ -1,6 +1,6 @@
 # ckan-pittsburgh live verification report (task 9)
 
-Run on 2026-11-24 from the repository root `d:\Projects\Kiroween\aavi`. No file in the product was changed: no class map, rule, threat model, website, Crew App or city gate. The only test change is the timeout fix described under "npm test". The only addresses used are the public buildings named in the task.
+Run on 2026-11-24 from the repository root. No file in the product was changed: no class map, rule, threat model, website, Crew App or city gate. The only test change is the timeout fix described under "npm test". The only addresses used are the public buildings named in the task.
 
 ## Result in one line
 
