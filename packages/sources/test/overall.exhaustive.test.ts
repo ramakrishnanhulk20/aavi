@@ -60,6 +60,8 @@ function buildSpec(c: Combo): SourceSpec {
   return {
     key: 'testcity',
     name: 'Test City Water',
+    order: 1,
+    testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
     publisherPage: 'https://example.org/lead',
     dialect: 'arcgis',
     endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',

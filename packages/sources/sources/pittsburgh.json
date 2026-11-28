@@ -1,5 +1,12 @@
 {
   "key": "pittsburgh",
+  "order": 9,
+  "testBuilding": {
+    "number": "414",
+    "typedStreet": "Grant St",
+    "word": "GRANT",
+    "tail": "Pittsburgh, PA 15219"
+  },
   "name": "Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data",
   "publisherPage": "https://data.wprdc.org/dataset/lead-risk",
   "dialect": "ckan",

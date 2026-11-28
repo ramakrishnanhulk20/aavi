@@ -68,7 +68,24 @@ export type GroupedRead =
   | { kind: 'error' }
   | { kind: 'failed'; reason: FeedFailReason };
 
-export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record-date' | 'range';
+export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record-date' | 'range' | 'fields';
+
+// Above any real city's column count, so a reply is bounded without failing a real one (C21).
+export const MAX_FIELD_COUNT = 2000;
+
+export interface FieldInfo {
+  name: string;
+  type: string;
+}
+
+export type FieldListOutcome =
+  | { kind: 'fields'; fields: FieldInfo[] }
+  | { kind: 'failed'; reason: FeedFailReason };
+
+// What a dialect hands back before the shared checks run.
+export type FieldListRead =
+  | { kind: 'fields'; fields: readonly unknown[] }
+  | { kind: 'failed'; reason: 'bad-shape' };
 
 // A sample draws positions 0 to size - 1 and adds first to each, so a table whose ids do not start at 0 still works.
 export interface SampleSpace {
@@ -108,6 +125,8 @@ export interface Dialect {
   rowByIdUrl(spec: SourceSpec, rowId: string, fields: readonly string[]): string | null;
   recordDateUrl(spec: SourceSpec): string;
   readRecordDate(body: unknown): LayerDateOutcome;
+  fieldListUrl(spec: SourceSpec): string | readonly string[];
+  readFieldList(spec: SourceSpec, bodies: readonly unknown[]): FieldListRead;
 }
 
 // Why one drawn row could not be read. Each failure of the one read maps to exactly one of these.
@@ -273,6 +292,48 @@ export async function queryLayerEditDate(spec: SourceSpec, deps: Deps = {}): Pro
   const result = await readJson(spec, 'record-date', dialect.recordDateUrl(spec), deps);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
   return dialect.readRecordDate(result.value);
+}
+
+function compareCodePoints(a: string, b: string): number {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) {
+    const d = (x[i] as string).codePointAt(0)! - (y[i] as string).codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
+
+// Every URL the dialect names is read, and any failure fails the whole call, so no partial list is returned (C3).
+// Shape, size cap, duplicates and order are checked here once for all dialects.
+export async function queryFieldList(spec: SourceSpec, deps: Deps = {}): Promise<FieldListOutcome> {
+  const dialect = dialectFor(spec);
+  const named = dialect.fieldListUrl(spec);
+  const urls = typeof named === 'string' ? [named] : named;
+  const bodies: unknown[] = [];
+  for (const url of urls) {
+    const result = await readJson(spec, 'fields', url, deps);
+    if (!result.ok) return { kind: 'failed', reason: result.reason };
+    bodies.push(result.value);
+  }
+  const read = dialect.readFieldList(spec, bodies);
+  if (read.kind !== 'fields') return { kind: 'failed', reason: 'bad-shape' };
+  if (!Array.isArray(read.fields) || read.fields.length > MAX_FIELD_COUNT) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  const fields: FieldInfo[] = [];
+  const seen = new Set<string>();
+  for (const entry of read.fields as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) return { kind: 'failed', reason: 'bad-shape' };
+    const { name, type } = entry as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof type !== 'string') return { kind: 'failed', reason: 'bad-shape' };
+    if (seen.has(name)) return { kind: 'failed', reason: 'bad-shape' };
+    seen.add(name);
+    fields.push({ name, type });
+  }
+  fields.sort((a, b) => compareCodePoints(a.name, b.name));
+  return { kind: 'fields', fields };
 }
 
 // The sample size. A dialect without a range counts the matching rows. A dialect with a range reads

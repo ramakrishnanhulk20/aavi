@@ -2,6 +2,7 @@ import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveSource } from './resolveSource.js';
+import { detroitSpec } from '../src/specs.js';
 import { formatSummary, parseCount, runSample, SampleError } from '../src/sample.js';
 import type { Deps } from '../src/types.js';
 export interface Io {
@@ -17,7 +18,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
     io.err(USAGE);
     return 2;
   }
-  const spec = resolveSource(argv.length === 2 ? argv[0] : 'detroit');
+  const spec = resolveSource(argv.length === 2 ? argv[0] : detroitSpec.key);
   if (spec === 'unknown-source') {
     io.err('error: unknown-source');
     return 1;

@@ -12,6 +12,8 @@ import { createFakeFetch } from './helpers/fakeFetch.js';
 const spec: SourceSpec = {
   key: 'example',
   name: 'Example',
+  order: 1,
+  testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
   publisherPage: 'https://example.org/',
   dialect: 'arcgis',
   endpoint: 'https://example.org/FeatureServer/0',

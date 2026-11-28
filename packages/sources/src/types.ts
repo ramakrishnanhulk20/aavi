@@ -21,6 +21,10 @@ export type AddressPattern = 'prefix' | 'spaced' | 'split';
 
 export interface SourceSpec {
   key: string;
+  // Position in the registry. Unique across all specs, whole number 1 to 9999.
+  order: number;
+  // The one public or commercial building used to record and prove this city.
+  testBuilding: { number: string; typedStreet: string; word: string; tail: string };
   name: string;
   publisherPage: string;
   dialect: 'arcgis' | 'socrata' | 'ckan';

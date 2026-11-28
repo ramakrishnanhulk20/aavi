@@ -1,230 +1,42 @@
 // Does not cover addresses written outside this repository, or text that is not a house number followed by street words.
 // The scan also misses a lowercase address with no street-type word outside Markdown, such as "12 elm".
-// Requirement 14.3, 14.5, 14.6, 14.8.
+// The scan itself lives in test/helpers/privacyScan.ts. Requirement 9, and before it 14.3, 14.5, 14.6, 14.8.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { DEMO } from '../scripts/buildings.js';
+import { specs } from '../src/index.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
+import {
+  type Building,
+  type CityBuilding,
+  BUILDINGS,
+  KNOWN_NINE_KEYS,
+  PINNED_DEMO,
+  PINNED_NINE,
+  SPEC_TYPED_VARIANTS,
+  assertClean,
+  buildingsAllowedIn,
+  isAkronLayerName,
+  listFiles,
+  pinnedMismatches,
+  scan,
+  shapesIn,
+} from './helpers/privacyScan.js';
 
 const PACKAGE = PACKAGE_FOLDER;
 const SPECS_FOLDER = join(PACKAGE, '..', '..', '.kiro', 'specs');
 const FIXTURES = join(PACKAGE, 'test', 'fixtures');
 
-// A street word is letters, or an ordinal such as 5th or 14TH, so numbered streets are seen.
-const WORD = "(?:[A-Za-z][A-Za-z'.-]*|\\d+(?:[Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])(?![A-Za-z]))";
-// House number, optional letter or fraction, then street words on the same line.
-const ADDRESS_SHAPE = new RegExp(`(?<![\\w./-])(\\d{1,6})(?:[A-Za-z]|\\/\\d+)?[ \\t]+(${WORD}(?:[ \\t]+${WORD})*)`, 'g');
-
-interface Building {
-  key: string;
-  number: string;
-  words: string;
-}
-
-// The only public buildings the repo may name. Written here and not read from any fixture,
-// so the scan never trusts the data it checks. Detroit has no folder: its two buildings
-// are the top-level fixture files.
-const BUILDINGS: Building[] = [
-  { key: 'detroit', number: '2', words: 'woodward' },
-  { key: 'detroit', number: '2', words: 'woodward ave' },
-  { key: 'detroit', number: '2', words: 'woodward avenue' },
-  { key: 'detroit', number: '260', words: 'broadway' },
-  { key: 'denver', number: '10', words: 'w 14th ave' },
-  { key: 'denver', number: '10', words: 'w 14th ave pkwy' },
-  { key: 'denver', number: '10', words: 'w 14th avenue pkwy' },
-  { key: 'philadelphia', number: '1400', words: 'john f kennedy bl' },
-  { key: 'philadelphia', number: '1400', words: 'john f kennedy blv' },
-  { key: 'philadelphia', number: '1400', words: 'john f kennedy blvd' },
-  { key: 'dallas', number: '1500', words: 'marilla st' },
-  { key: 'stlouis', number: '1200', words: 'market st' },
-  { key: 'dc', number: '2000', words: '14th st nw' },
-  { key: 'akron', number: '166', words: 's high st' },
-  { key: 'pittsburgh', number: '414', words: 'grant st' },
-  { key: 'pittsburgh', number: '414', words: 'grant street' },
-  { key: 'nys', number: '65', words: 'niagara sq' },
-  { key: 'nys', number: '65', words: 'niagara square' },
-];
-
-// The two demo addresses of the proof command. They are allowed wherever the nine buildings are
-// allowed except the fixtures, which hold public buildings only, and nowhere else.
-const DEMO_ADDRESSES: Building[] = DEMO.map((d) => ({
-  key: 'demo',
-  number: d.number,
-  words: squash(d.typedStreet),
+// Every registered spec, so a city added later is scanned without an edit here.
+const REGISTERED = [...specs].map(([key, spec]) => [key, spec.testBuilding] as const);
+const REGISTERED_CITIES: CityBuilding[] = REGISTERED.map(([key, b]) => ({
+  key,
+  number: b.number,
+  typedStreet: b.typedStreet,
 }));
-
-// The Census geocoder's own two matches for the public "260 Broadway, New York" query. They are
-// the more-than-one-address fixture, hold no record and no class, and are allowed in that one file.
-const BROADWAY_MATCHES_FILE = 'test/fixtures/geocode-260-broadway.json';
-const BROADWAY_MATCHES: Building[] = [
-  { key: 'detroit', number: '260', words: 'e broadway' },
-  { key: 'detroit', number: '260', words: 'w broadway' },
-];
-
-// Wrong forms of two public buildings that the address-match spec quotes to show how the Geocoder
-// corrects them (a stray direction, a wrong street type). They are allowed in spec Markdown only,
-// never in a fixture, a script or a test source. Joined from parts so this file holds no literal.
-const SPEC_TYPED_VARIANTS: Building[] = [
-  { key: 'dallas', number: '1500', words: ['n', 'marilla', 'st'].join(' ') },
-  { key: 'stlouis', number: '1200', words: ['market', 'ave'].join(' ') },
-];
-
-const SCANNED_EXTENSIONS = new Set(['.ts', '.js', '.json', '.md', '.txt']);
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist', '.git', '.vitest']);
-
-interface Violation {
-  file: string;
-  text: string;
-}
-
-function squash(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().toLowerCase();
-}
-
-// Prose such as "100 runs" has the same shape as an address. A literal rule that flags
-// every number followed by words also flags "200 with", "1 to" and "3 for", and no short
-// word list covers them, so a match counts as an address only when a street type word
-// appears, or, outside Markdown, when the first street word is capitalised. An ordinal
-// first word ("5th") is rare in prose, so it always counts.
-const STREET_TYPES = new Set([
-  'st', 'street', 'ave', 'avenue', 'rd', 'road', 'blvd', 'boulevard', 'dr', 'drive',
-  'ln', 'lane', 'ct', 'court', 'pl', 'place', 'way', 'pkwy', 'parkway', 'hwy', 'ter', 'terrace',
-]);
-
-function looksLikeStreet(words: string, original: string, prose: boolean): boolean {
-  if (/^\d/.test(original)) return true;
-  if (!prose && /^[A-Z]/.test(original)) return true;
-  return words.split(/[ .]+/).some((w) => STREET_TYPES.has(w));
-}
-
-// A closing quote or full stop right after the last street word is not part of the street.
-function trimEnd(text: string): string {
-  return text.replace(/[' .-]+$/, '');
-}
-
-interface Shape {
-  number: string;
-  words: string;
-  whole: string;
-}
-
-function shapesIn(text: string, prose = false): Shape[] {
-  return [...text.matchAll(ADDRESS_SHAPE)]
-    // The SQL always-true clause "1=1 AND ..." is not a house number.
-    .filter((m) => text.slice(Math.max(0, (m.index ?? 0) - 2), m.index) !== '1=')
-    .filter((m) => looksLikeStreet(squash(m[2] ?? ''), m[2] ?? '', prose))
-    .map((m) => ({
-      number: m[1] ?? '',
-      words: trimEnd(squash(m[2] ?? '')),
-      whole: trimEnd(squash(m[0])),
-    }));
-}
-
-function listFiles(dir: string): string[] {
-  const found: string[] = [];
-  for (const name of readdirSync(dir)) {
-    if (SKIPPED_DIRECTORIES.has(name)) continue;
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) found.push(...listFiles(full));
-    else if (SCANNED_EXTENSIONS.has(name.slice(name.lastIndexOf('.')))) found.push(full);
-  }
-  return found;
-}
-
-// Only the closing words of the listed forms. "falls" and the like are left out on purpose.
-const FORM_ENDINGS = new Set([
-  'st', 'street', 'ave', 'avenue', 'sq', 'square', 'blvd', 'bl', 'blv', 'pkwy', 'nw', 'ne', 'sw', 'se',
-]);
-
-// Test prose may carry a building's address followed by more words, such as "2 Woodward Ave gives an
-// answer". That is allowed only when the form ends in a street type or quadrant, and only on a word
-// boundary. A form such as "woodward" or "broadway" has no such ending, so it stays equality-only.
-function isBuilding(shape: Shape, building: Building): boolean {
-  if (shape.number !== building.number) return false;
-  if (shape.words === building.words) return true;
-  const last = building.words.slice(building.words.lastIndexOf(' ') + 1);
-  return FORM_ENDINGS.has(last) && shape.words.startsWith(`${building.words} `);
-}
-
-// Which buildings a file may hold. A city folder holds its own. Top-level fixture files hold
-// Detroit's two. Test sources, scripts/buildings.ts and spec Markdown may hold any. Every other
-// file holds none.
-function buildingsAllowedIn(root: string, file: string): Building[] {
-  const parts = relative(root, file).split(sep);
-  if (parts.join('/') === BROADWAY_MATCHES_FILE) {
-    return [...BUILDINGS.filter((b) => b.key === 'detroit'), ...BROADWAY_MATCHES];
-  }
-  if (parts[0] === 'test' && parts[1] === 'fixtures') {
-    const key = parts.length === 3 ? 'detroit' : parts[2];
-    return BUILDINGS.filter((b) => b.key === key);
-  }
-  if (parts[0] === 'test' && file.endsWith('.ts')) return [...BUILDINGS, ...DEMO_ADDRESSES];
-  if (parts.join('/') === 'scripts/buildings.ts') return [...BUILDINGS, ...DEMO_ADDRESSES];
-  if (parts[0] === '..' && parts[1] === '..' && parts[2] === '.kiro' && parts[3] === 'specs' && file.endsWith('.md')) {
-    return [...BUILDINGS, ...DEMO_ADDRESSES, ...SPEC_TYPED_VARIANTS];
-  }
-  return [];
-}
-
-// Akron's layer is named "<year> Ohio EPA ...". Only a four-digit year before "Ohio EPA" counts,
-// and only in that one file.
-function isAkronLayerName(root: string, file: string, shape: Shape): boolean {
-  return (
-    relative(root, file).split(sep).join('/') === 'test/fixtures/akron/layer.json' &&
-    /^\d{4}$/.test(shape.number) &&
-    /^ohio epa(?: |$)/.test(shape.words)
-  );
-}
-
-// SQL text in test sources reads "<id> LIMIT 1", which has an address shape. Only the bare keyword counts.
-function isSqlLimit(root: string, file: string, shape: Shape): boolean {
-  return relative(root, file).split(sep)[0] === 'test' && file.endsWith('.ts') && shape.words === 'limit';
-}
-
-// where.test.ts checks LIKE patterns built from a house number and a street prefix cut at the
-// street name. They are query strings, not records, and the numbers are not the buildings' own.
-// The allowance is that one file and two number and street pairs, joined here so this file
-// holds no address literal.
-const WHERE_PATTERNS = [['1', 'broadway'], ['65', 'niagara']].map((pair) => pair.join(' '));
-
-function isWherePattern(root: string, file: string, shape: Shape): boolean {
-  return (
-    relative(root, file).split(sep).join('/') === 'test/where.test.ts' &&
-    WHERE_PATTERNS.includes(`${shape.number} ${shape.words}`)
-  );
-}
-
-// `root` is the package root. The spec folder sits two levels above it.
-function scan(root: string, directories: string[]): Violation[] {
-  const violations: Violation[] = [];
-  for (const dir of directories) {
-    for (const file of listFiles(dir)) {
-      const allowed = buildingsAllowedIn(root, file);
-      const lines = readFileSync(file, 'utf8').split('\n');
-      for (const [index, line] of lines.entries()) {
-        for (const shape of shapesIn(line, file.endsWith('.md'))) {
-          if (allowed.some((b) => isBuilding(shape, b))) continue;
-          if (isAkronLayerName(root, file, shape)) continue;
-          if (isSqlLimit(root, file, shape)) continue;
-          if (isWherePattern(root, file, shape)) continue;
-          violations.push({ file, text: `line ${index + 1}: ${shape.whole}` });
-        }
-      }
-    }
-  }
-  return violations;
-}
-
-function assertClean(violations: Violation[]): void {
-  if (violations.length === 0) return;
-  throw new Error(
-    `address-shaped text found:\n${violations.map((v) => `${v.file}: ${v.text}`).join('\n')}`,
-  );
-}
-
 const letters = fc
   .array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'.split('')), { minLength: 4, maxLength: 9 })
   .map((chars) => chars.join(''));
@@ -251,7 +63,37 @@ function inTemp(run: (temp: string, plant: (rel: string, text: string) => string
 
 describe('address privacy scan', () => {
   it('finds no address other than the allowed ones in the package or the specs folder', () => {
-    assertClean(scan(PACKAGE, [PACKAGE, SPECS_FOLDER]));
+    assertClean(scan(PACKAGE, [PACKAGE, SPECS_FOLDER], REGISTERED_CITIES));
+  });
+
+  it('holds every Known_Nine spec to its pinned building, naming a city that differs', () => {
+    expect(pinnedMismatches(REGISTERED)).toEqual([]);
+    const moved = REGISTERED.map(([key, b]) => [key, key === 'dc' ? { ...b, number: `${b.number}0` } : b] as const);
+    const lines = pinnedMismatches(moved);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^dc: /);
+    expect(pinnedMismatches(REGISTERED.filter(([key]) => key !== 'akron')).join('\n')).toMatch(/^akron: /);
+  });
+
+  it('keeps the proof command demo addresses equal to the pinned ones', () => {
+    expect(DEMO.map((d) => [d.number, d.typedStreet, d.tail])).toEqual(
+      PINNED_DEMO.map((d) => [d.number, d.typedStreet, d.tail]),
+    );
+    expect(KNOWN_NINE_KEYS).toHaveLength(Object.keys(PINNED_NINE).length);
+  });
+
+  it('lets a city outside the Known_Nine hold its own building only in its spec and its fixture folder', () => {
+    const city: CityBuilding = { key: 'newtown', number: '77', typedStreet: 'Quill Ave' };
+    const text = `// ${[city.number, city.typedStreet].join(' ')}\n`;
+    inTemp((temp, plant) => {
+      plant('sources/newtown.json', text);
+      plant('test/fixtures/newtown/feed.json', text);
+      expect(scan(temp, [temp], [city])).toEqual([]);
+      for (const rel of ['sources/other.json', 'test/fixtures/other/feed.json', 'test/fixtures/feed.json', 'src/a.ts', 'scripts/a.ts', 'test/a.test.ts']) {
+        const planted = plant(rel, text);
+        expect(scan(temp, [temp], [city]).filter((v) => v.file === planted).map((v) => v.file), rel).toEqual([planted]);
+      }
+    });
   });
 
   it('walks the files that hold the Row_Verdict and diagnostics types, with no new allowance', () => {

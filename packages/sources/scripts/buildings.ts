@@ -1,3 +1,4 @@
+import { specs } from '../src/index.js';
 import type { Class } from '../src/types.js';
 
 export interface Building {
@@ -7,24 +8,16 @@ export interface Building {
   tail: string;
 }
 
-// One public or commercial building per city. The number and the street are kept apart
-// and joined at run time, so this file holds no full street address as one literal.
-export const BUILDINGS: Readonly<Record<string, Building>> = {
-  detroit: { number: '2', typedStreet: 'Woodward Ave', word: 'WOODWARD', tail: 'Detroit, MI 48226' },
-  denver: { number: '10', typedStreet: 'W 14th Ave Pkwy', word: '14TH', tail: 'Denver, CO 80204' },
-  philadelphia: {
-    number: '1400',
-    typedStreet: 'John F Kennedy Blvd',
-    word: 'JOHN',
-    tail: 'Philadelphia, PA 19107',
-  },
-  dallas: { number: '1500', typedStreet: 'Marilla St', word: 'MARILLA', tail: 'Dallas, TX 75201' },
-  stlouis: { number: '1200', typedStreet: 'Market St', word: 'MARKET', tail: 'St. Louis, MO 63103' },
-  dc: { number: '2000', typedStreet: '14th St NW', word: '14TH', tail: 'Washington, DC 20009' },
-  akron: { number: '166', typedStreet: 'S High St', word: 'HIGH', tail: 'Akron, OH 44308' },
-  nys: { number: '65', typedStreet: 'Niagara Sq', word: 'NIAGARA', tail: 'Buffalo, NY 14202' },
-  pittsburgh: { number: '414', typedStreet: 'Grant St', word: 'GRANT', tail: 'Pittsburgh, PA 15219' },
-};
+// Each city's test building lives in its spec file, so this table has no city of its own.
+// Copies are frozen so a script cannot change a spec's building by accident.
+export const BUILDINGS: Readonly<Record<string, Building>> = Object.freeze(
+  Object.fromEntries(
+    [...specs].map(([key, spec]) => {
+      const { number, typedStreet, word, tail } = spec.testBuilding;
+      return [key, Object.freeze({ number, typedStreet, word, tail })];
+    }),
+  ),
+);
 
 export interface DemoEntry extends Building {
   expectedClass: Class;

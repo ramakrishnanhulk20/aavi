@@ -195,3 +195,36 @@ export function recordDateUrl(spec: SourceSpec): string {
 export function readRecordDate(body: unknown): LayerDateOutcome {
   return { kind: 'value', value: isObject(body) ? body.rowsUpdatedAt : undefined };
 }
+
+// Same request as the record date read: the dataset's own metadata, on the spec's own host.
+export function fieldListUrl(spec: SourceSpec): string {
+  return recordDateUrl(spec);
+}
+
+// Shapes match FieldInfo and FieldListOutcome, which feed.ts defines.
+type SocrataFieldList =
+  | { kind: 'fields'; fields: { name: string; type: string }[] }
+  | { kind: 'failed'; reason: 'bad-shape' };
+
+// Above any real city's column count, so it bounds a reply without failing a real one (C21).
+const FIELD_LIMIT = 2000;
+
+// Any odd entry fails the whole list, so a partial list is never returned (C3).
+export function readFieldList(_spec: SourceSpec, bodies: readonly unknown[]): SocrataFieldList {
+  const failed: SocrataFieldList = { kind: 'failed', reason: 'bad-shape' };
+  const body = bodies[0];
+  if (bodies.length !== 1 || !isObject(body) || !Array.isArray(body.columns)) return failed;
+  if (body.columns.length > FIELD_LIMIT) return failed;
+  const fields: { name: string; type: string }[] = [];
+  const seen = new Set<string>();
+  for (const column of body.columns as unknown[]) {
+    if (!isObject(column)) return failed;
+    const { fieldName, dataTypeName } = column;
+    if (typeof fieldName !== 'string' || typeof dataTypeName !== 'string') return failed;
+    if (seen.has(fieldName)) return failed;
+    seen.add(fieldName);
+    fields.push({ name: fieldName, type: dataTypeName });
+  }
+  fields.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { kind: 'fields', fields };
+}

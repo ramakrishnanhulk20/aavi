@@ -47,6 +47,8 @@ function buildSpec(w: Record<string, Class>, u: Record<string, Class>, h: Record
   return {
     key: 'zznotseen',
     name: 'Fixture Water Department',
+    order: 1,
+    testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
     publisherPage: 'https://notseen-fixture.example/lead',
     dialect: 'arcgis',
     endpoint: 'https://notseen-fixture.example/arcgis/rest/services/Lines/FeatureServer/0',

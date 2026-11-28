@@ -241,6 +241,18 @@ export const resourceId: fc.Arbitrary<string> = fc.uuid().map((id) => id.toLower
  */
 type SpecMode = 'basic' | 'extended' | 'wide' | 'ckan';
 
+const buildingText = fc
+  .string({ unit: fc.constantFrom(...(LETTERS + '0123456789 ,.').split('')), minLength: 0, maxLength: 30 })
+  .chain((rest) => fc.constantFrom(...LETTERS.split('')).map((first) => first + rest));
+
+/** A building that passes the validator: one to six digits, then three non-empty printable ASCII texts. */
+export const testBuildingArb: fc.Arbitrary<SourceSpec['testBuilding']> = fc.record({
+  number: fc.stringMatching(/^[0-9]{1,6}$/),
+  typedStreet: buildingText,
+  word: buildingText,
+  tail: buildingText,
+});
+
 /** A whole spec in the new schema, valid by the validator's rules. All field names are distinct. */
 const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
   const extended = mode !== 'basic';
@@ -284,8 +296,10 @@ const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
             names: fc.uniqueArray(specFieldName, { minLength: nameCount, maxLength: nameCount }),
             maps: fc.array(partMap(), { minLength: partCount, maxLength: partCount }),
             excludeValue: allowedText({ minLength: 1, maxLength: 12 }),
+            order: fc.integer({ min: 1, max: 9999 }),
+            testBuilding: testBuildingArb,
           })
-          .map(({ names, maps, excludeValue }) => {
+          .map(({ names, maps, excludeValue, order, testBuilding }) => {
             const queue = [...names];
             const maps2 = [...maps];
             const nextPart = (): Part => ({ field: queue.shift() as string, classMap: maps2.shift() as Record<string, Class> });
@@ -310,6 +324,8 @@ const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
             const homeSide = buildSide(sides.home);
             const spec: SourceSpec = {
               key: 'testcity',
+              order,
+              testBuilding,
               name: 'Test City Water',
               publisherPage: 'https://example.org/lead',
               dialect: top.ckan ? 'ckan' : top.socrata ? 'socrata' : 'arcgis',

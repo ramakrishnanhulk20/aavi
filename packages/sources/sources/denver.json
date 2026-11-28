@@ -1,5 +1,12 @@
 {
   "key": "denver",
+  "order": 2,
+  "testBuilding": {
+    "number": "10",
+    "typedStreet": "W 14th Ave Pkwy",
+    "word": "14TH",
+    "tail": "Denver, CO 80204"
+  },
   "name": "Denver Water",
   "publisherPage": "https://www.denverwater.org/your-water/water-quality/lead/lead-service-lines/investigative-process",
   "dialect": "arcgis",

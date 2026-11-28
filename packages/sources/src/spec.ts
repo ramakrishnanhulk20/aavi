@@ -1,5 +1,6 @@
 import { SEVERITY_ORDER } from './classify.js';
 import { declaredParts } from './parts.js';
+import { findRepeatedKey } from './repeatedKey.js';
 import type { SourceSpec } from './types.js';
 
 // `field` is the path of the first failure, in dot and bracket notation.
@@ -31,6 +32,8 @@ const REQUIRED_FIELDS = [
   'addressField',
   'addressPattern',
   'asOf',
+  'order',
+  'testBuilding',
 ] as const;
 const OPTIONAL_FIELDS = [
   'exclude',
@@ -181,6 +184,42 @@ function checkAsOf(value: unknown): void {
   }
 }
 
+const ORDER_MIN = 1;
+const ORDER_MAX = 9999;
+const BUILDING_FIELDS = ['number', 'typedStreet', 'word', 'tail'] as const;
+const BUILDING_MAX = 64;
+// Printable ASCII only, and none of the characters that could change meaning inside a
+// pattern, a query or a page.
+const BUILDING_TEXT = /^[\x20-\x7E]+$/;
+const BUILDING_FORBIDDEN = /["\\<>{}]/;
+const BUILDING_NUMBER = /^[0-9]{1,6}$/;
+
+function checkOrder(value: unknown): void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < ORDER_MIN || value > ORDER_MAX) {
+    throw new SpecError('order', `must be a whole number from ${ORDER_MIN} to ${ORDER_MAX}`);
+  }
+}
+
+function checkTestBuilding(value: unknown): void {
+  if (!isPlainObject(value)) throw new SpecError('testBuilding', 'must be an object');
+  checkOnlyKeys(value, 'testBuilding', BUILDING_FIELDS);
+  for (const field of BUILDING_FIELDS) {
+    const label = `testBuilding.${field}`;
+    if (!Object.hasOwn(value, field)) throw new SpecError(label, 'is required');
+    const text = value[field];
+    if (typeof text !== 'string') throw new SpecError(label, 'must be a string');
+    if (text === '') throw new SpecError(label, 'must not be empty');
+    if (text.length > BUILDING_MAX) throw new SpecError(label, `must be at most ${BUILDING_MAX} characters`);
+    if (!BUILDING_TEXT.test(text)) throw new SpecError(label, 'must be printable ASCII on one line');
+    if (BUILDING_FORBIDDEN.test(text)) {
+      throw new SpecError(label, 'must not hold a double quote, backslash, angle bracket or brace');
+    }
+  }
+  if (!BUILDING_NUMBER.test(value.number as string)) {
+    throw new SpecError('testBuilding.number', 'must be one to six digits');
+  }
+}
+
 function checkDuplicateFields(spec: SourceSpec): void {
   const seen = new Map<string, string>();
   const note = (name: string, path: string): void => {
@@ -307,6 +346,8 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
   }
 
   checkAsOf(spec.asOf);
+  checkOrder(spec.order);
+  checkTestBuilding(spec.testBuilding);
 
   if (Object.hasOwn(spec, 'wholeLine')) checkPartShape('wholeLine', spec.wholeLine);
   for (const slot of SIDE_SLOTS) {
@@ -341,6 +382,10 @@ export function parseSpec(text: string): SourceSpec {
   } catch {
     throw new SpecError('spec', 'is not valid JSON');
   }
+  // JSON.parse keeps the last of two equal keys, so a person reading the file would
+  // see one value and the program would use another. The text is valid JSON here.
+  const repeated = findRepeatedKey(text);
+  if (repeated !== undefined) throw new SpecError(repeated, 'is written twice in the same object');
   assertValidSpec(parsed);
   return parsed;
 }

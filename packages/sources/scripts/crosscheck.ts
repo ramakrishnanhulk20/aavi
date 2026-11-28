@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { classifyRecord, SEVERITY_ORDER } from '../src/index.js';
 import { resolveSource } from './resolveSource.js';
+import { detroitSpec } from '../src/specs.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/index.js';
 import { groupCap, queryPartGroups } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
@@ -115,7 +116,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
       io.err('usage: npm run crosscheck -w @aavi/sources -- [<source>]');
       return 2;
     }
-    const spec = resolveSource(argv.length === 1 ? argv[0] : 'detroit');
+    const spec = resolveSource(argv.length === 1 ? argv[0] : detroitSpec.key);
     if (spec === 'unknown-source') return fail('unknown-source');
     const outcome = await queryPartGroups(spec, deps);
     if (outcome.kind === 'error') return fail('feed-error');

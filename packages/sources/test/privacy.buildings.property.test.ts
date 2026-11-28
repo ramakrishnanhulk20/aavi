@@ -1,8 +1,8 @@
-// Does not cover the full allow list of test/privacy.test.ts, only the rule for scripts/buildings.ts.
-// That file exports no scan helper and importing it would run its tests again, so this file
-// keeps a small copy of the address shape and checks one rule: a building from the BUILDINGS table
-// is allowed in scripts/buildings.ts and nowhere else. Locations are limited to ones the full scan also rejects.
-// Property 15. Validates: Requirements 11.10, 15.16.
+// Does not cover the full allow list of test/helpers/privacyScan.ts, only one rule: a building from
+// the BUILDINGS table is allowed in its own spec file, sources/<key>.json, and nowhere else, and a
+// demo building is allowed in scripts/buildings.ts and nowhere else. This file keeps a small copy of
+// the address shape. Locations are limited to ones the full scan also rejects.
+// Property 15. Validates: Requirements 9.3, 9.4, 11.10, 15.16.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
@@ -13,14 +13,15 @@ import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const WORD = "(?:[A-Za-z][A-Za-z'.-]*|\\d+(?:[Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])(?![A-Za-z]))";
 const ADDRESS_SHAPE = new RegExp(`(?<![\\w./-])(\\d{1,6})(?:[A-Za-z]|\\/\\d+)?[ \\t]+(${WORD}(?:[ \\t]+${WORD})*)`, 'g');
-const ALLOWED_HOME = 'scripts/buildings.ts';
+const DEMO_HOME = 'scripts/buildings.ts';
 
-// The nine public buildings and the two demo addresses share one rule here: allowed in
-// scripts/buildings.ts and nowhere else.
+// A city building is allowed only in its own spec file. A demo address is allowed only in scripts/buildings.ts.
 const entries = [
   ...Object.entries(BUILDINGS),
   ...DEMO.map((d, i): [string, (typeof BUILDINGS)[string]] => [`demo${i}`, d]),
 ];
+const demoKeys = new Set(DEMO.map((_, i) => `demo${i}`));
+const homeOf = (key: string): string => (demoKeys.has(key) ? DEMO_HOME : `sources/${key}.json`);
 const squash = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 function listFiles(dir: string): string[] {
@@ -31,15 +32,14 @@ function listFiles(dir: string): string[] {
 }
 
 // A planted building is an offender when its number and street match a table entry exactly
-// and the file is not the allowed home.
+// and the file is not that entry's own home.
 function offenders(root: string): string[] {
   const found: string[] = [];
   for (const file of listFiles(root)) {
     const rel = relative(root, file).split(sep).join('/');
-    if (rel === ALLOWED_HOME) continue;
     for (const m of readFileSync(file, 'utf8').matchAll(ADDRESS_SHAPE)) {
       const words = squash(m[2] ?? '');
-      if (entries.some(([, b]) => b.number === m[1] && words === squash(b.typedStreet))) {
+      if (entries.some(([key, b]) => b.number === m[1] && words === squash(b.typedStreet) && rel !== homeOf(key))) {
         found.push(file);
         break;
       }
@@ -107,13 +107,16 @@ describe('Property 15: the privacy scan finds a planted building anywhere outsid
     );
   });
 
-  it('allows a building in scripts/buildings.ts', () => {
+  it('allows a building in its own home and flags it in another city spec file', () => {
     fc.assert(
       fc.property(buildingIndex, (index) => {
-        const [, building] = entries[index] as [string, (typeof entries)[number][1]];
+        const [key, building] = entries[index] as [string, (typeof entries)[number][1]];
         inTemp((temp, plant) => {
-          plant(ALLOWED_HOME, `// ${[building.number, building.typedStreet].join(' ')}\n`);
+          const text = `// ${[building.number, building.typedStreet].join(' ')}\n`;
+          plant(homeOf(key), text);
           if (offenders(temp).length !== 0) throw new Error('allowed home was flagged');
+          const other = plant('sources/zzother.json', text);
+          if (JSON.stringify(offenders(temp)) !== JSON.stringify([other])) throw new Error('another spec file was not flagged');
         });
       }),
       { numRuns: RUNS_HEAVY },

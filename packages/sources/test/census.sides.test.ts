@@ -18,6 +18,8 @@ if (!utilityRaise || !homeRaise) throw new Error('the Detroit spec must declare 
 const sideSpec: SourceSpec = {
   key: detroitSpec.key,
   name: detroitSpec.name,
+  order: detroitSpec.order,
+  testBuilding: detroitSpec.testBuilding,
   publisherPage: detroitSpec.publisherPage,
   dialect: detroitSpec.dialect,
   endpoint: detroitSpec.endpoint,
@@ -196,6 +198,8 @@ describe('census side only, Socrata group counts', () => {
   const socrataSideSpec: SourceSpec = {
     key: nys.key,
     name: nys.name,
+    order: nys.order,
+    testBuilding: nys.testBuilding,
     publisherPage: nys.publisherPage,
     dialect: nys.dialect,
     endpoint: nys.endpoint,

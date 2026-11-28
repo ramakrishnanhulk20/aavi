@@ -5,6 +5,7 @@ import { lookup } from '../src/index.js';
 import type { Deps } from '../src/types.js';
 import type { Io } from './census.js';
 import { resolveSource } from './resolveSource.js';
+import { detroitSpec } from '../src/specs.js';
 
 const USAGE = 'usage: npm run lookup -w @aavi/sources -- [<source>] "<address>"';
 
@@ -15,7 +16,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
     io.err(USAGE);
     return 2;
   }
-  const spec = resolveSource(argv.length === 2 ? argv[0] : 'detroit');
+  const spec = resolveSource(argv.length === 2 ? argv[0] : detroitSpec.key);
   if (spec === 'unknown-source') {
     io.err('error: unknown-source');
     return 1;

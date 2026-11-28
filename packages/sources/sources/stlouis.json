@@ -1,5 +1,12 @@
 {
   "key": "stlouis",
+  "order": 5,
+  "testBuilding": {
+    "number": "1200",
+    "typedStreet": "Market St",
+    "word": "MARKET",
+    "tail": "St. Louis, MO 63103"
+  },
   "name": "St. Louis Water Division",
   "publisherPage": "https://www.arcgis.com/home/item.html?id=80c69343cc2d418fb1796a342a863aac",
   "dialect": "arcgis",

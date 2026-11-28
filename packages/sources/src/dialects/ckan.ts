@@ -223,6 +223,48 @@ export function recordDateUrl(spec: SourceSpec): string {
   return url.toString();
 }
 
+// limit=0 asks for the column list and no rows. The lead table comes first, then the address table.
+export function fieldListUrl(spec: SourceSpec): string[] {
+  const one = (resource: string): string => {
+    const url = new URL(spec.endpoint);
+    url.pathname = '/api/3/action/datastore_search';
+    url.search = new URLSearchParams({ resource_id: resource, limit: '0' }).toString();
+    return url.toString();
+  };
+  const urls = [one(spec.resource ?? '')];
+  if (spec.addressTable !== undefined) urls.push(one(spec.addressTable.resource));
+  return urls;
+}
+
+type FieldEntry = { name: string; type: string };
+type FieldListRead = { kind: 'fields'; fields: FieldEntry[] } | { kind: 'failed'; reason: 'bad-shape' };
+
+function fieldsOf(body: unknown, prefix: string): FieldEntry[] | null {
+  if (!isObject(body) || body.success !== true || !isObject(body.result)) return null;
+  const list = body.result.fields;
+  if (!Array.isArray(list)) return null;
+  const out: FieldEntry[] = [];
+  for (const entry of list as unknown[]) {
+    if (!isObject(entry) || typeof entry.id !== 'string' || typeof entry.type !== 'string') return null;
+    out.push({ name: `${prefix}${entry.id}`, type: entry.type });
+  }
+  return out;
+}
+
+// The duplicate check, sort and cap are shared and done in feed.ts.
+export function readFieldList(spec: SourceSpec, bodies: readonly unknown[]): FieldListRead {
+  const joined = spec.addressTable !== undefined;
+  if (bodies.length !== (joined ? 2 : 1)) return { kind: 'failed', reason: 'bad-shape' };
+  const fields: FieldEntry[] = [];
+  for (const [index, body] of bodies.entries()) {
+    const prefix = joined ? (index === 0 ? 'l.' : 'a.') : '';
+    const read = fieldsOf(body, prefix);
+    if (read === null) return { kind: 'failed', reason: 'bad-shape' };
+    fields.push(...read);
+  }
+  return { kind: 'fields', fields };
+}
+
 export function readRecordDate(body: unknown): LayerDateOutcome {
   if (!isObject(body) || body.success !== true || !isObject(body.result)) {
     return { kind: 'failed', reason: 'bad-shape' };

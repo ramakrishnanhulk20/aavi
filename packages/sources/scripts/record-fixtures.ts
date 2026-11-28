@@ -24,6 +24,9 @@ export interface Io {
   err: (line: string) => void;
 }
 
+// Same pattern the generator enforces on file names, so a key can never add a path segment.
+const KEY_PATTERN = /^[a-z][a-z0-9]{0,31}$/;
+
 export type RecordResult = { ok: true; files: string[] } | { ok: false; kind: string };
 
 class Abort extends Error {
@@ -200,7 +203,7 @@ export async function recordFixtures(
   now: () => Date = () => new Date(),
   appToken?: string,
 ): Promise<RecordResult> {
-  if (key === 'detroit') return { ok: false, kind: 'unknown-source' };
+  if (key === 'detroit' || !KEY_PATTERN.test(key)) return { ok: false, kind: 'unknown-source' };
   const spec = resolveSource(key);
   if (spec === 'unknown-source' || !Object.hasOwn(BUILDINGS, key)) return { ok: false, kind: 'unknown-source' };
   const building = BUILDINGS[key];
@@ -232,7 +235,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}, out
   }
   const root = outRoot ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
   // The key is a table key before it becomes a path part, so it cannot add a segment.
-  const result = key !== 'detroit' && Object.hasOwn(BUILDINGS, key)
+  const result = key !== 'detroit' && KEY_PATTERN.test(key) && Object.hasOwn(BUILDINGS, key)
     ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now, deps.appToken)
     : ({ ok: false, kind: 'unknown-source' } as const);
   if (!result.ok) {

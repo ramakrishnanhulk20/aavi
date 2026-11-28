@@ -1,5 +1,12 @@
 {
   "key": "akron",
+  "order": 7,
+  "testBuilding": {
+    "number": "166",
+    "typedStreet": "S High St",
+    "word": "HIGH",
+    "tail": "Akron, OH 44308"
+  },
   "name": "City of Akron",
   "publisherPage": "https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493",
   "dialect": "arcgis",

@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { census } from '../src/index.js';
 import { resolveSource } from './resolveSource.js';
+import { detroitSpec } from '../src/specs.js';
 import { CensusError } from '../src/census.js';
 import { queryCount } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
@@ -20,7 +21,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
     io.err(USAGE);
     return 2;
   }
-  const spec = resolveSource(argv.length === 1 ? argv[0] : 'detroit');
+  const spec = resolveSource(argv.length === 1 ? argv[0] : detroitSpec.key);
   if (spec === 'unknown-source') {
     io.err('error: unknown-source');
     return 1;

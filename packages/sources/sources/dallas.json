@@ -1,5 +1,12 @@
 {
   "key": "dallas",
+  "order": 4,
+  "testBuilding": {
+    "number": "1500",
+    "typedStreet": "Marilla St",
+    "word": "MARILLA",
+    "tail": "Dallas, TX 75201"
+  },
   "name": "Dallas Water Utilities",
   "publisherPage": "https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx",
   "dialect": "arcgis",

@@ -32,6 +32,8 @@ const LEAD_MAP = { PB: 'lead', COP: 'non-lead' };
 const spec = {
   key: KEY,
   name: 'Fixture Water Department',
+  order: 1,
+  testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
   publisherPage: `https://${HOST}/lead`,
   dialect: 'arcgis',
   endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,

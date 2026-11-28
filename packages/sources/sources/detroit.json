@@ -1,5 +1,12 @@
 {
   "key": "detroit",
+  "order": 1,
+  "testBuilding": {
+    "number": "2",
+    "typedStreet": "Woodward Ave",
+    "word": "WOODWARD",
+    "tail": "Detroit, MI 48226"
+  },
   "name": "Detroit Water and Sewerage Department",
   "publisherPage": "https://detroitmi.gov/LSLR",
   "dialect": "arcgis",

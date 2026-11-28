@@ -194,3 +194,34 @@ export function readRecordDate(body: unknown): LayerDateOutcome {
   const info = body.editingInfo;
   return { kind: 'value', value: isObject(info) ? info.dataLastEditDate : undefined };
 }
+
+// Local shapes, compatible with the FieldInfo and FieldListOutcome that feed.ts will define.
+interface LayerFieldInfo {
+  name: string;
+  type: string;
+}
+
+type LayerFieldListOutcome =
+  | { kind: 'fields'; fields: readonly LayerFieldInfo[] }
+  | { kind: 'failed'; reason: 'bad-shape' };
+
+export function fieldListUrl(spec: SourceSpec): string {
+  return `${spec.endpoint}?f=json`;
+}
+
+// Order, duplicates and the size cap are checked once by the caller, not here.
+// An error object has no fields list, so it falls out as bad-shape like any other unreadable reply.
+export function readFieldList(_spec: SourceSpec, bodies: readonly unknown[]): LayerFieldListOutcome {
+  const body = bodies[0];
+  if (bodies.length !== 1 || !isObject(body) || !Array.isArray(body.fields)) {
+    return { kind: 'failed', reason: 'bad-shape' };
+  }
+  const fields: LayerFieldInfo[] = [];
+  for (const entry of body.fields) {
+    if (!isObject(entry) || typeof entry.name !== 'string' || typeof entry.type !== 'string') {
+      return { kind: 'failed', reason: 'bad-shape' };
+    }
+    fields.push({ name: entry.name, type: entry.type });
+  }
+  return { kind: 'fields', fields };
+}

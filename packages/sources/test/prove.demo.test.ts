@@ -297,12 +297,11 @@ describe('prove demo block', () => {
     expect(code).toBe(1);
   });
 
-  it('runs all nine source blocks before the demo block', async () => {
+  it('runs every source block before the demo block', async () => {
     const fake = replayAll({ geocodeFails: 'dallas', demoGeocodeFails: 2 });
     const { io, out } = fakeIo();
     await main([], io, { fetch: fake.fetch });
 
-    expect(KEYS).toHaveLength(9);
     expect(sourceLabels(out)).toEqual(KEYS.map((k) => `source\t${k}`).filter((l) => l !== 'source\tdallas'));
     for (const key of KEYS) expect(out).toContain(`${key}\t${key === 'dallas' ? 'fail' : 'pass'}`);
     const firstDemo = out.findIndex((l) => l.startsWith('demo 1\t'));

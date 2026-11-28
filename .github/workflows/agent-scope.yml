@@ -1,0 +1,76 @@
+name: agent-scope
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-scope:
+    runs-on: ubuntu-latest
+    steps:
+      # The check is built from main. Nothing from pr/ is built or run, so a
+      # pull request cannot change the check that judges it.
+      - name: Check out main into base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the merge commit into pr
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The scope check diffs main...HEAD in pr/. A merge-commit checkout has
+      # origin/main but may have no local main branch.
+      - name: Create local main in pr
+        run: git -C pr rev-parse --verify --quiet refs/heads/main || git -C pr branch main origin/main
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install
+        working-directory: base
+        run: npm ci
+
+      - name: Build
+        working-directory: base
+        run: npm run build
+
+      # The author goes in through an environment variable and a quoted
+      # expansion, so event text is never joined into the script.
+      - name: Run the scope check
+        working-directory: base
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: npm run agent-scope -w @aavi/sources -- "$PR_AUTHOR" "aavi-city-agent[bot]" "$GITHUB_WORKSPACE/base" "$GITHUB_WORKSPACE/pr"
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test

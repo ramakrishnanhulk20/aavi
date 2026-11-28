@@ -1,7 +1,7 @@
 import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { census, CensusError, lookup, SEVERITY_ORDER, specs } from '../src/index.js';
+import { census, CensusError, lookup, SEVERITY_ORDER, detroitSpec, specs } from '../src/index.js';
 import type { Answer, LookupResult, PartResult, SideResult, SourceSpec } from '../src/index.js';
 import { asciiUpper } from '../src/address.js';
 import { queryCount, queryPartGroups } from '../src/feed.js';
@@ -198,7 +198,7 @@ export async function runBlock(
 // Runs the two live demo lookups and never throws. A failure line holds only the entry number and a fixed kind (C3, C40).
 export async function runDemo(io: Io, deps: Deps = {}): Promise<boolean> {
   let pass = true;
-  const spec = specs.get('detroit');
+  const spec = specs.get(detroitSpec.key);
   for (const [index, entry] of DEMO.entries()) {
     const label = `demo ${index + 1}`;
     const fail = (kind: DemoFailureKind): void => {

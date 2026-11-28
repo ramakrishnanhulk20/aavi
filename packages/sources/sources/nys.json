@@ -1,5 +1,12 @@
 {
   "key": "nys",
+  "order": 8,
+  "testBuilding": {
+    "number": "65",
+    "typedStreet": "Niagara Sq",
+    "word": "NIAGARA",
+    "tail": "Buffalo, NY 14202"
+  },
   "name": "New York State Department of Health",
   "publisherPage": "https://health.data.ny.gov/Health/New-York-State-Lead-Service-Line-Inventory/j63k-4n92",
   "dialect": "socrata",

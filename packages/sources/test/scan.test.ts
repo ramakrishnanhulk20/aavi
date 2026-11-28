@@ -143,8 +143,11 @@ describe('static scans', () => {
     for (const f of needsIndex) {
       expect(f.code, f.rel).toMatch(/from\s+'\.\.\/src\/index\.js'/);
     }
+    // The generator runs before the build and must not depend on the registry it writes. Its
+    // only "from '...'" text outside node: modules is the template of the file it emits.
+    const generator = 'scripts/gen-registry.ts';
     // Every script import of package code goes through ../src/ or a sibling script.
-    for (const f of SCRIPTS) {
+    for (const f of SCRIPTS.filter((s) => s.rel !== generator)) {
       for (const m of f.code.matchAll(/from\s+'([^']+)'/g)) {
         const target = m[1] as string;
         expect(/^(node:|\.\.\/src\/|\.\/)/.test(target), `${f.rel} imports ${target}`).toBe(true);
@@ -202,8 +205,10 @@ describe('static scans', () => {
     // names its public building, and buildings.ts lists one public building per registered city. No other city name is allowed anywhere.
     const pittsburghHomes = new Set(['src/specs.ts', 'scripts/record-fixtures.ts', 'scripts/buildings.ts']);
     const stripPittsburgh = (f: Scanned): string => (pittsburghHomes.has(f.rel) ? f.code.replace(/pittsburgh/gi, '') : f.code);
-    expect(ALL.filter((f) => found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
-    expect(filesMatching(ALL, /\bPittsburgh\b/i).filter((rel) => !pittsburghHomes.has(rel))).toEqual([]);
+    // src/registry.generated.ts is git-ignored and built from the spec files, so it names whatever cities those files hold.
+    const scanned = ALL.filter((f) => f.rel !== 'src/registry.generated.ts');
+    expect(scanned.filter((f) => found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
+    expect(filesMatching(scanned, /\bPittsburgh\b/i).filter((rel) => !pittsburghHomes.has(rel))).toEqual([]);
   });
 
   it('the CKAN name appears only where the dialect is named or read', () => {

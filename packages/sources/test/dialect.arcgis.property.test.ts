@@ -164,6 +164,8 @@ const specArb: fc.Arbitrary<SourceSpec> = fc
       ({
         key: 'k',
         name: 'K',
+        order: 1,
+        testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
         publisherPage: 'https://example.com',
         dialect: 'arcgis',
         locality: { state: 'XX' },

@@ -1,5 +1,12 @@
 {
   "key": "dc",
+  "order": 6,
+  "testBuilding": {
+    "number": "2000",
+    "typedStreet": "14th St NW",
+    "word": "14TH",
+    "tail": "Washington, DC 20009"
+  },
   "name": "DC Water",
   "publisherPage": "https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out",
   "dialect": "arcgis",

@@ -1,5 +1,12 @@
 {
   "key": "philadelphia",
+  "order": 3,
+  "testBuilding": {
+    "number": "1400",
+    "typedStreet": "John F Kennedy Blvd",
+    "word": "JOHN",
+    "tail": "Philadelphia, PA 19107"
+  },
   "name": "Philadelphia Water Department",
   "publisherPage": "https://water.phila.gov/service-line/",
   "dialect": "arcgis",

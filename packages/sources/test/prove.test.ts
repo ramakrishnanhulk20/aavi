@@ -268,12 +268,11 @@ afterEach(() => {
 });
 
 describe('prove main', () => {
-  it('runs nine blocks in registry order and ends m3: pass when every source answers', async () => {
+  it('runs one block per registered source in registry order and ends m3: pass when every source answers', async () => {
     const fake = replayAll();
     const { io, out, err } = fakeIo();
     const code = await main([], io, { fetch: fake.fetch });
 
-    expect(KEYS).toHaveLength(9);
     const demoLabels = DEMO.map((_, i) => `demo ${i + 1}`);
     expect(out.filter((l) => l.startsWith('source\t'))).toEqual([...KEYS, ...demoLabels].map((k) => `source\t${k}`));
     expect(verdicts(out)).toEqual(KEYS.map((k) => `${k}\tpass`));
