@@ -1,14 +1,15 @@
 // Does not cover the nine pinned cities, the demo buildings, the Markdown spec folder or any other
 // allowance in test/helpers/privacyScan.ts. It covers only a city outside the nine: where its own
 // building is allowed and where the scan reports it. Buildings are generated from parts.
+// Every planted tree is built in its own new empty folder under one parent, deleted once at the end.
 // Property 17. Validates: Requirements 9.3, 9.4.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import fc from 'fast-check';
-import { describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, it } from 'vitest';
 import { KNOWN_NINE_KEYS, scan, type CityBuilding } from './helpers/privacyScan.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { runFolders } from './helpers/runFolders.js';
 
 const cityKey = fc.stringMatching(/^[a-z]{4,10}$/).filter((key) => !KNOWN_NINE_KEYS.includes(key));
 const fileName = fc.stringMatching(/^[a-z]{3,8}$/);
@@ -31,24 +32,29 @@ const twoCities = fc
 
 const lineOf = (city: CityBuilding): string => `${city.number} ${city.typedStreet}\n`;
 
+const folders = runFolders('privacy-own-');
+
 function inTemp(run: (plant: (rel: string, text: string) => string, root: string) => void): void {
-  const root = mkdtempSync(join(tmpdir(), 'privacy-own-'));
-  try {
-    run((rel, text) => {
-      const full = join(root, ...rel.split('/'));
-      mkdirSync(dirname(full), { recursive: true });
-      writeFileSync(full, text);
-      return full;
-    }, root);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const root = folders.next();
+  run((rel, text) => {
+    const full = join(root, ...rel.split('/'));
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, text);
+    return full;
+  }, root);
 }
 
 const flagged = (root: string, cities: CityBuilding[]): string[] =>
   scan(root, [root], cities).map((v) => v.file);
 
 describe('Property 17: a city\'s own building is allowed only in its own spec and its own fixtures', () => {
+  beforeAll(async () => {
+    await folders.open();
+  });
+  afterAll(async () => {
+    await folders.close();
+  });
+
   it('allows the building in its own spec file and its own fixture folder', () => {
     fc.assert(
       fc.property(twoCities, fileName, ([own, other], name) => {

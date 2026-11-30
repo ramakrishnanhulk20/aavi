@@ -3,11 +3,13 @@
 // The Feed draw, the matcher and the Geocoder are scripted. The command, its report formatters and its file
 // writing are the real code, and the files go to a temporary folder, never the repo's docs folder.
 // The planted address is built from parts, so no address literal is written in this file.
+// The property test gives each run its own new empty folder under one parent, deleted once at the end.
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runFolders } from './helpers/runFolders.js';
 
 const script = vi.hoisted(() => ({
   matchAddress: vi.fn(),
@@ -219,23 +221,30 @@ describe('nothing identifying in any output', () => {
       minLength: 1,
       maxLength: 6,
     });
-    await fc.assert(
-      fc.asyncProperty(
-        fc.integer({ min: 1, max: 99999 }),
-        fc.stringMatching(/^[A-Z]{6,10}$/),
-        fc.stringMatching(/^[0-9a-f]{6,12}$/),
-        kinds,
-        fc.constantFrom<Mode>('normal', 'normal', 'draw-failed', 'some-failed'),
-        async (num, name, tag, scripted, mode) => {
-          for (const fn of Object.values(script)) fn.mockReset();
-          rmSync(docs, { recursive: true, force: true });
-          docs = mkdtempSync(join(tmpdir(), 'aavi-privacy-'));
-          const planted = plant(num, `ZQ${name}`, tag);
-          script_(planted, scripted, mode);
-          expectClean(planted, await runBoth());
-        },
-      ),
-      { numRuns: RUNS_HEAVY },
-    );
+    const folders = runFolders('aavi-privacy-');
+    await folders.open();
+    const testDocs = docs;
+    try {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 1, max: 99999 }),
+          fc.stringMatching(/^[A-Z]{6,10}$/),
+          fc.stringMatching(/^[0-9a-f]{6,12}$/),
+          kinds,
+          fc.constantFrom<Mode>('normal', 'normal', 'draw-failed', 'some-failed'),
+          async (num, name, tag, scripted, mode) => {
+            for (const fn of Object.values(script)) fn.mockReset();
+            docs = folders.next();
+            const planted = plant(num, `ZQ${name}`, tag);
+            script_(planted, scripted, mode);
+            expectClean(planted, await runBoth());
+          },
+        ),
+        { numRuns: RUNS_HEAVY },
+      );
+    } finally {
+      docs = testDocs;
+      await folders.close();
+    }
   }, 120_000);
 });

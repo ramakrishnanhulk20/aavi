@@ -1,11 +1,12 @@
 // Does not cover: which error message is printed, or the order of checks across several bad files.
 // It only checks that a failing run leaves the earlier output file byte for byte as it was.
+// Each run works in its own new empty folder under one parent, which is deleted once at the end.
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runFolders } from './helpers/runFolders.js';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fc from 'fast-check';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../scripts/gen-registry.js';
 
 type Fault = 'badJson' | 'notObject' | 'noKey' | 'noOrder' | 'keyMismatch' | 'badName' | 'tie';
@@ -13,16 +14,21 @@ type Fault = 'badJson' | 'notObject' | 'noKey' | 'noOrder' | 'keyMismatch' | 'ba
 const keyArb = fc.stringMatching(/^[a-z][a-z0-9]{0,11}$/);
 
 describe('gen-registry failed run', () => {
-  let root: string;
+  const folders = runFolders('aavi-gen-');
 
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'aavi-gen-'));
+  beforeAll(async () => {
+    await folders.open();
+  });
+  afterAll(async () => {
+    await folders.close();
+  });
+
+  beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks();
-    await rm(root, { recursive: true, force: true });
   });
 
   /**
@@ -36,7 +42,7 @@ describe('gen-registry failed run', () => {
         keyArb,
         fc.constantFrom<Fault>('badJson', 'notObject', 'noKey', 'noOrder', 'keyMismatch', 'badName', 'tie'),
         async (goodKeys, badKey, fault) => {
-          const dir = await mkdtemp(join(root, 'run-'));
+          const dir = folders.next();
           const goodDir = join(dir, 'good');
           const badDir = join(dir, 'bad');
           await mkdir(goodDir);
@@ -67,8 +73,6 @@ describe('gen-registry failed run', () => {
           const after = await readFile(outPath);
           expect(Buffer.compare(before, after)).toBe(0);
           expect((await readdir(dir)).filter((name) => name.includes('.tmp-'))).toEqual([]);
-
-          await rm(dir, { recursive: true, force: true });
         },
       ),
       { numRuns: RUNS_HEAVY },

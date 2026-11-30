@@ -2,14 +2,15 @@
 // the BUILDINGS table is allowed in its own spec file, sources/<key>.json, and nowhere else, and a
 // demo building is allowed in scripts/buildings.ts and nowhere else. This file keeps a small copy of
 // the address shape. Locations are limited to ones the full scan also rejects.
+// Every planted tree is built in its own new empty folder under one parent, deleted once at the end.
 // Property 15. Validates: Requirements 9.3, 9.4, 11.10, 15.16.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import fc from 'fast-check';
-import { describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, it } from 'vitest';
 import { BUILDINGS, DEMO } from '../scripts/buildings.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { runFolders } from './helpers/runFolders.js';
 
 const WORD = "(?:[A-Za-z][A-Za-z'.-]*|\\d+(?:[Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])(?![A-Za-z]))";
 const ADDRESS_SHAPE = new RegExp(`(?<![\\w./-])(\\d{1,6})(?:[A-Za-z]|\\/\\d+)?[ \\t]+(${WORD}(?:[ \\t]+${WORD})*)`, 'g');
@@ -48,18 +49,16 @@ function offenders(root: string): string[] {
   return found;
 }
 
+const folders = runFolders('privacy-buildings-');
+
 function inTemp(run: (temp: string, plant: (rel: string, text: string) => string) => void): void {
-  const temp = mkdtempSync(join(tmpdir(), 'privacy-buildings-'));
-  try {
-    run(temp, (rel, text) => {
-      const full = join(temp, ...rel.split('/'));
-      mkdirSync(dirname(full), { recursive: true });
-      writeFileSync(full, text);
-      return full;
-    });
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  const temp = folders.next();
+  run(temp, (rel, text) => {
+    const full = join(temp, ...rel.split('/'));
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, text);
+    return full;
+  });
 }
 
 const buildingIndex = fc.nat({ max: entries.length - 1 });
@@ -70,6 +69,13 @@ const offendingFolders = ['src', 'scripts', 'apps/web', 'docs/security', 'packag
 const offendingExtensions = ['ts', 'json', 'md', 'txt'];
 
 describe('Property 15: the privacy scan finds a planted building anywhere outside its allowed home', () => {
+  beforeAll(async () => {
+    await folders.open();
+  });
+  afterAll(async () => {
+    await folders.close();
+  });
+
   it('flags a building planted in any other location', () => {
     fc.assert(
       fc.property(

@@ -1,13 +1,14 @@
 // Does not cover the content of the files, how a row is drawn or judged, or the real city servers.
 // Every city here reports an empty table or a server error, so the run is about the write gate only.
+// Each run works in its own new empty folder under one parent, deleted once at the end.
 import fc from 'fast-check';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main } from '../scripts/accuracy.js';
 import { specs } from '../src/specs.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { runFolders } from './helpers/runFolders.js';
 
 const KEYS = [...specs.keys()];
 const ENDPOINTS = KEYS.map((key) => specs.get(key)?.endpoint ?? '');
@@ -41,36 +42,41 @@ function transport(down: ReadonlySet<string>): typeof fetch {
 
 const downSet = fc.subarray(KEYS).map((keys) => new Set(keys));
 
+const folders = runFolders('aavi-write-');
+
 describe('the file gate', () => {
+  beforeAll(async () => {
+    await folders.open();
+  });
+  afterAll(async () => {
+    await folders.close();
+  });
+
   it('**Validates: Requirements 10.4, 10.5** writes both files only when every city finished, and leaves earlier files alone otherwise', async () => {
     await fc.assert(
       fc.asyncProperty(downSet, fc.boolean(), fc.boolean(), async (down, hadEarlier, withWrite) => {
-        const dir = mkdtempSync(join(tmpdir(), 'aavi-write-'));
-        try {
-          const docs = join(dir, 'docs');
-          if (hadEarlier) {
-            mkdirSync(docs, { recursive: true });
-            writeFileSync(join(docs, 'accuracy.md'), 'earlier md\n');
-            writeFileSync(join(docs, 'accuracy.json'), '{"earlier":true}\n');
-          }
-          const argv = withWrite ? ['--all', '5', '--write'] : ['--all', '5'];
-          const io = { out: () => undefined, err: () => undefined };
-          await main(argv, io, { fetch: transport(down), randomInt: () => 0 }, docs);
+        const dir = folders.next();
+        const docs = join(dir, 'docs');
+        if (hadEarlier) {
+          mkdirSync(docs, { recursive: true });
+          writeFileSync(join(docs, 'accuracy.md'), 'earlier md\n');
+          writeFileSync(join(docs, 'accuracy.json'), '{"earlier":true}\n');
+        }
+        const argv = withWrite ? ['--all', '5', '--write'] : ['--all', '5'];
+        const io = { out: () => undefined, err: () => undefined };
+        await main(argv, io, { fetch: transport(down), randomInt: () => 0 }, docs);
 
-          const finished = down.size === 0;
-          if (withWrite && finished) {
-            expect(readdirSync(docs).sort()).toEqual(['accuracy.json', 'accuracy.md']);
-            expect(readFileSync(join(docs, 'accuracy.md'), 'utf8')).not.toBe('earlier md\n');
-            expect(readFileSync(join(docs, 'accuracy.json'), 'utf8')).not.toBe('{"earlier":true}\n');
-          } else if (hadEarlier) {
-            expect(readdirSync(docs).sort()).toEqual(['accuracy.json', 'accuracy.md']);
-            expect(readFileSync(join(docs, 'accuracy.md'), 'utf8')).toBe('earlier md\n');
-            expect(readFileSync(join(docs, 'accuracy.json'), 'utf8')).toBe('{"earlier":true}\n');
-          } else {
-            expect(existsSync(docs)).toBe(false);
-          }
-        } finally {
-          rmSync(dir, { recursive: true, force: true });
+        const finished = down.size === 0;
+        if (withWrite && finished) {
+          expect(readdirSync(docs).sort()).toEqual(['accuracy.json', 'accuracy.md']);
+          expect(readFileSync(join(docs, 'accuracy.md'), 'utf8')).not.toBe('earlier md\n');
+          expect(readFileSync(join(docs, 'accuracy.json'), 'utf8')).not.toBe('{"earlier":true}\n');
+        } else if (hadEarlier) {
+          expect(readdirSync(docs).sort()).toEqual(['accuracy.json', 'accuracy.md']);
+          expect(readFileSync(join(docs, 'accuracy.md'), 'utf8')).toBe('earlier md\n');
+          expect(readFileSync(join(docs, 'accuracy.json'), 'utf8')).toBe('{"earlier":true}\n');
+        } else {
+          expect(existsSync(docs)).toBe(false);
         }
       }),
       { numRuns: RUNS_HEAVY },

@@ -2,12 +2,12 @@
 // counts in the files, the Markdown file, the verdict rule, or any real network call: the Feed draw, the
 // matcher and the Geocoder are scripted. runAccuracy and the JSON formatter are the real code.
 // Rows come from the recorded Detroit fixture, so no home address is written in this file.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// Each run writes its file in its own new empty folder under one parent, deleted once at the end.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fc from 'fast-check';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const script = vi.hoisted(() => ({
   matchAddress: vi.fn(),
@@ -45,6 +45,7 @@ import { ROW_ID_PROPERTY, type FeedRow } from '../src/feed.js';
 import { detroitSpec } from '../src/index.js';
 import type { GeocoderMatch } from '../src/types.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { runFolders } from './helpers/runFolders.js';
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -124,53 +125,58 @@ beforeEach(() => {
   for (const fn of Object.values(script)) fn.mockReset();
 });
 
+const folders = runFolders('aavi-totals-');
+
 describe('the wrong-record totals in the published file', () => {
+  beforeAll(async () => {
+    await folders.open();
+  });
+  afterAll(async () => {
+    await folders.close();
+  });
+
   it('**Validates: Requirements 25.14** equal the sum of the printed lines, for each city and for the total', async () => {
     await fc.assert(
       fc.asyncProperty(fc.tuple(sequence, sequence), async (sequences) => {
-        const dir = mkdtempSync(join(tmpdir(), 'aavi-totals-'));
-        try {
-          const cities: CityCounts[] = [];
-          const printed: string[][] = [];
-          for (const [i, key] of CITY_KEYS.entries()) {
-            for (const fn of Object.values(script)) fn.mockReset();
-            const steps = sequences[i] as Step[];
-            arrange(steps);
-            const lines: string[] = [];
-            const spec = { ...detroitSpec, key };
-            cities.push(await runAccuracy(spec, steps.length, { randomInt: () => 0 }, undefined, (l) => lines.push(l)));
-            printed.push(lines);
-          }
-
-          const file = join(dir, 'accuracy.json');
-          writeFileSync(file, formatAccuracyJson(cities, '2000-01-01T00:00:00.000Z', 5), 'utf8');
-          const json = JSON.parse(readFileSync(file, 'utf8')) as {
-            cities: CityCounts[];
-            total: CityCounts;
-          };
-
-          const all: string[] = [];
-          CITY_KEYS.forEach((key, i) => {
-            const lines = printed[i] as string[];
-            all.push(...lines);
-            const written = json.cities[i] as CityCounts;
-            const { byRoute, byVerdict } = tally(lines);
-            expect(written.key).toBe(key);
-            expect(lines).toHaveLength((sequences[i] as Step[]).length);
-            expect(written.wrongRecord).toBe(lines.length);
-            expect(written.wrongRecordByRoute).toEqual(byRoute);
-            expect(written.wrongRecordByDrawnVerdict).toEqual(byVerdict);
-            expect(sum(written.wrongRecordByRoute)).toBe(lines.length);
-            expect(sum(written.wrongRecordByDrawnVerdict)).toBe(lines.length);
-          });
-
-          const { byRoute, byVerdict } = tally(all);
-          expect(json.total.wrongRecord).toBe(all.length);
-          expect(json.total.wrongRecordByRoute).toEqual(byRoute);
-          expect(json.total.wrongRecordByDrawnVerdict).toEqual(byVerdict);
-        } finally {
-          rmSync(dir, { recursive: true, force: true });
+        const dir = folders.next();
+        const cities: CityCounts[] = [];
+        const printed: string[][] = [];
+        for (const [i, key] of CITY_KEYS.entries()) {
+          for (const fn of Object.values(script)) fn.mockReset();
+          const steps = sequences[i] as Step[];
+          arrange(steps);
+          const lines: string[] = [];
+          const spec = { ...detroitSpec, key };
+          cities.push(await runAccuracy(spec, steps.length, { randomInt: () => 0 }, undefined, (l) => lines.push(l)));
+          printed.push(lines);
         }
+
+        const file = join(dir, 'accuracy.json');
+        writeFileSync(file, formatAccuracyJson(cities, '2000-01-01T00:00:00.000Z', 5), 'utf8');
+        const json = JSON.parse(readFileSync(file, 'utf8')) as {
+          cities: CityCounts[];
+          total: CityCounts;
+        };
+
+        const all: string[] = [];
+        CITY_KEYS.forEach((key, i) => {
+          const lines = printed[i] as string[];
+          all.push(...lines);
+          const written = json.cities[i] as CityCounts;
+          const { byRoute, byVerdict } = tally(lines);
+          expect(written.key).toBe(key);
+          expect(lines).toHaveLength((sequences[i] as Step[]).length);
+          expect(written.wrongRecord).toBe(lines.length);
+          expect(written.wrongRecordByRoute).toEqual(byRoute);
+          expect(written.wrongRecordByDrawnVerdict).toEqual(byVerdict);
+          expect(sum(written.wrongRecordByRoute)).toBe(lines.length);
+          expect(sum(written.wrongRecordByDrawnVerdict)).toBe(lines.length);
+        });
+
+        const { byRoute, byVerdict } = tally(all);
+        expect(json.total.wrongRecord).toBe(all.length);
+        expect(json.total.wrongRecordByRoute).toEqual(byRoute);
+        expect(json.total.wrongRecordByDrawnVerdict).toEqual(byVerdict);
       }),
       { numRuns: RUNS_HEAVY },
     );

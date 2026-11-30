@@ -14,6 +14,7 @@ import { depsFromEnv } from '../scripts/appToken.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 import { createFakeFetch, type Route } from './helpers/fakeFetch.js';
 import { createCkanServer } from './helpers/ckanServer.js';
+import { originalNineProblems } from './helpers/registryChecks.js';
 
 const spec = detroitSpec;
 const realKeys = [...specs.keys()];
@@ -525,11 +526,8 @@ describe('pittsburgh key and the CKAN source', () => {
     }
   });
 
-  it('keeps the eight earlier sources registered with their keys', () => {
-    expect(realKeys.filter((k) => k !== 'pittsburgh').sort()).toEqual(
-      ['akron', 'dallas', 'dc', 'denver', 'detroit', 'nys', 'philadelphia', 'stlouis'],
-    );
-    expect(realKeys).toContain('pittsburgh');
+  it('keeps the nine original sources registered with their keys', () => {
+    expect(originalNineProblems(specs)).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILDINGS } from '../scripts/buildings.js';
 import { specs } from '../src/specs.js';
 import { PACKAGE_FOLDER } from './helpers/packageFolder.js';
+import { buildingFormProblems, buildingForms } from './helpers/registryChecks.js';
 
 interface Scanned {
   rel: string;
@@ -266,12 +267,9 @@ describe('static scans', () => {
   });
 
   it('no file under scripts holds a full building address as one text literal', () => {
-    const forms = Object.values(BUILDINGS).flatMap((b) => [
-      `${b.number} ${b.typedStreet}`,
-      `${b.number} ${b.typedStreet}, ${b.tail}`,
-      `${b.number} ${b.typedStreet} ${b.tail}`,
-    ]);
-    expect(forms.length).toBe(27);
+    const forms = buildingForms(BUILDINGS);
+    expect(forms.length).toBe(3 * Object.keys(BUILDINGS).length);
+    expect(buildingFormProblems(BUILDINGS)).toEqual([]);
     const normal = (s: string): string => s.replace(/\s+/g, ' ').toLowerCase();
     const hits = SCRIPTS.flatMap((f) =>
       f.strings.filter((s) => forms.some((a) => normal(s).includes(normal(a)))).map((s) => `${f.rel}: ${s}`),
