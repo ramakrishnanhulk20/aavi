@@ -1,0 +1,16 @@
+{
+  "key": "norfolk",
+  "source": "City of Norfolk Department of Utilities",
+  "recorded": "2026-11-30",
+  "files": [
+    "geocode.json",
+    "feed-candidates.json",
+    "geocode-candidate-1.json",
+    "geocode-candidate-2.json",
+    "geocode-candidate-3.json",
+    "geocode-candidate-4.json",
+    "feed-census.json",
+    "feed-count.json",
+    "layer.json"
+  ]
+}
