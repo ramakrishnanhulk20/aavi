@@ -1,7 +1,7 @@
 {
   "key": "akron",
   "source": "City of Akron",
-  "recorded": "2026-11-19",
+  "recorded": "2026-11-30",
   "files": [
     "geocode.json",
     "feed-candidates.json",
