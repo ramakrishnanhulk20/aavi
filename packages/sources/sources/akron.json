@@ -11,7 +11,7 @@
   "publisherPage": "https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493",
   "dialect": "arcgis",
   "endpoint": "https://services1.arcgis.com/8roChjXOF0iBhNoB/arcgis/rest/services/City_of_Akron_2024_Ohio_EPA_Service_Line_Inventory/FeatureServer/0",
-  "locality": {"city":"Akron","state":"OH"},
+  "locality": {"city":"Akron","state":"OH", "stateFips":"39","placeGeoids":["3901000"]},
   "addressField": "Address",
   "addressPattern": "prefix",
   "cityField": "City",

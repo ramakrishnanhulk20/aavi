@@ -11,7 +11,7 @@
   "publisherPage": "https://www.denverwater.org/your-water/water-quality/lead/lead-service-lines/investigative-process",
   "dialect": "arcgis",
   "endpoint": "https://services.arcgis.com/czCXlxn6hYtK4vdg/arcgis/rest/services/LRP_Inventory_LCRR_DEMO/FeatureServer/0",
-  "locality": {"city":"Denver","state":"CO"},
+  "locality": {"city":"Denver","state":"CO", "stateFips":"08","placeGeoids":["0820000"]},
   "addressField": "prem_full_addr",
   "addressPattern": "prefix",
   "cityField": "PREM_CITY",

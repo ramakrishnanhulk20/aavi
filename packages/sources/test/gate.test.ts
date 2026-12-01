@@ -37,7 +37,7 @@ const spec = {
   publisherPage: `https://${HOST}/lead`,
   dialect: 'arcgis',
   endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,
-  locality: { city: 'Fixtureville', state: 'MI' },
+  locality: { city: 'Fixtureville', state: 'MI', stateFips: '26', placeGeoids: ['2622000'] },
   addressField: 'ADDR',
   addressPattern: 'prefix',
   asOf: { kind: 'none' },
@@ -103,7 +103,7 @@ describe('gate: clean source', () => {
       expect.stringMatching(/^part [UH] (utility|home)Side\.raiseOnly$/),
       expect.stringMatching(/^part [UH] (utility|home)Side\.raiseOnly$/),
       'address pattern prefix',
-      'locality city state',
+      'locality city state stateFips placeGeoids',
       'record date none',
     ]);
     expect(out).toContain('value\tW\t"Non-Lead"\tnon-lead\t5');

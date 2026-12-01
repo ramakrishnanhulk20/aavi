@@ -56,6 +56,8 @@ type RowMode = 'same' | 'other' | 'none' | 'two';
 const matchOf = (matchedAddress: string, zip: string): GeocoderMatch => ({
   matchedAddress,
   addressComponents: { ...recorded.addressComponents, zip },
+  geo: null,
+  point: null,
 });
 
 function localityReply(i: number, mode: LocalityMode): unknown {

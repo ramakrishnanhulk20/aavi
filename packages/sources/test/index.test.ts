@@ -4,7 +4,15 @@ import { describe, expect, it } from 'vitest';
 import * as entry from '../src/index.js';
 import type {
   CandidateDiagnostic,
+  CensusDayRow,
+  CheckResult,
   ClassifiedRecord,
+  FieldsDayRow,
+  GeoCodes,
+  NonAnswerState,
+  Point,
+  RowReason,
+  WaterSystem,
   MatchDiagnostics,
   MatchResult,
   Part,
@@ -16,6 +24,9 @@ import type {
 // Compile-time check: these type exports must resolve from the entry point.
 export type NewTypeExports = [Part, PartResult, SideResult, ClassifiedRecord, MatchResult];
 export type RowVerdictExports = [RowVerdict, MatchDiagnostics, CandidateDiagnostic];
+
+export type RouteTypeExports = [GeoCodes, Point, WaterSystem, NonAnswerState, CheckResult];
+export type RowTypeExports = [CensusDayRow, FieldsDayRow, RowReason];
 
 // Compile-time check: a Matched_Result carries the diagnostics, and each candidate holds one Row_Verdict.
 type Matched = Extract<MatchResult, { state: 'matched' }>;
@@ -49,15 +60,31 @@ describe('entry point', () => {
   it('the new type exports add no value export', () => {
     expect(Object.keys(entry).sort()).toEqual(
       [
+        'CENSUS_FAILURES',
+        'CENSUS_TABLE',
+        'CHECK_COUNT',
         'CensusError',
+        'FIELDS_TABLE',
         'MAX_FIELD_COUNT',
         'SEVERITY_ORDER',
         'SpecError',
+        'candidatesFor',
         'census',
+        'checkSample',
         'classify',
         'classifyRecord',
+        'combine',
+        'dayRows',
         'detroitSpec',
         'engineKeyFor',
+        'epaSystemsAt',
+        'lookupAddress',
+        'lookupAtMatch',
+        'parseCensusLine',
+        'parseFieldsLine',
+        'parseStoredRow',
+        'rowValues',
+        'sourceAsOf',
         'lookup',
         'matchAddress',
         'overallClass',

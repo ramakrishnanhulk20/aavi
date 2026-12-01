@@ -76,7 +76,7 @@ describe('buildSampleWhere', () => {
   });
 
   it('gives null when the city is refused', () => {
-    expect(buildSampleWhere({ ...denver, locality: { city: 'Den%ver', state: 'CO' } })).toBeNull();
+    expect(buildSampleWhere({ ...denver, locality: { city: 'Den%ver', state: 'CO', stateFips: '08', placeGeoids: ['0820000'] } })).toBeNull();
   });
 });
 

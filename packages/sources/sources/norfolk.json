@@ -13,7 +13,9 @@
   "endpoint": "https://data.norfolk.gov/resource/62wx-9fci.json",
   "locality": {
     "city": "Norfolk",
-    "state": "VA"
+    "state": "VA",
+    "stateFips": "51",
+    "placeGeoids": ["5157000"]
   },
   "addressField": "address",
   "addressPattern": "prefix",

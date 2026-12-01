@@ -65,7 +65,7 @@ function buildSpec(c: Combo): SourceSpec {
     publisherPage: 'https://example.org/lead',
     dialect: 'arcgis',
     endpoint: 'https://example.org/arcgis/rest/services/lead/FeatureServer/0',
-    locality: { city: 'Testville', state: 'TS' },
+    locality: { city: 'Testville', state: 'TS', stateFips: '99', placeGeoids: ['9900001'] },
     addressField: 'addr',
     addressPattern: 'prefix',
     asOf: { kind: 'none' },

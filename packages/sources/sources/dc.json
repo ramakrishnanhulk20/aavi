@@ -11,7 +11,7 @@
   "publisherPage": "https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out",
   "dialect": "arcgis",
   "endpoint": "https://geo.dcwater.com/arcgis/rest/services/Public/WaterServiceInfo/MapServer/0",
-  "locality": {"city":"Washington","state":"DC"},
+  "locality": {"city":"Washington","state":"DC", "stateFips":"11","placeGeoids":["1150000"]},
   "addressField": "PremiseAddress",
   "addressPattern": "prefix",
   "timeoutMs": 30000,

@@ -57,7 +57,7 @@ const rowFor = (i: number): FeedRow => ({ ...recordedRow, [ROW_ID_PROPERTY]: Str
 const otherRow: FeedRow = { ...recordedRow, [ROW_ID_PROPERTY]: '900003' };
 
 const line = recorded.matchedAddress;
-const sameMatch: GeocoderMatch = { matchedAddress: line, addressComponents: recorded.addressComponents };
+const sameMatch: GeocoderMatch = { matchedAddress: line, addressComponents: recorded.addressComponents, geo: null, point: null };
 
 const CITY_KEYS = ['detroit', 'dallas'] as const;
 

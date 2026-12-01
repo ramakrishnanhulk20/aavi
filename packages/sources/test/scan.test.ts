@@ -156,25 +156,30 @@ describe('static scans', () => {
     }
   });
 
-  it('every fetch call is inside net.ts, and every URL base is GEOCODER_URL or spec.endpoint', () => {
+  it('every fetch call is inside net.ts, and every URL base is GEOCODER_URL, spec.endpoint, url or the EPA constant', () => {
     const outside = ALL.filter((f) => f.rel !== 'src/net.ts');
     expect(filesMatching(outside, /(?<![A-Za-z])fetch\s*\(|\bdoFetch\b/)).toEqual([]);
     expect(filesMatching(outside, /\bguardedFetch\b/)).toEqual([]);
 
-    // Every network helper call outside net.ts passes either a GEOCODER_URL template or `url`.
+    // Every network helper call outside net.ts passes a GEOCODER_URL template, a spec.endpoint template,
+    // `url`, or the one EPA constant (bare or in a template).
     for (const f of outside) {
       for (const m of f.code.matchAll(/\bguardedJson\(\s*([^,)]*)/g)) {
         const arg = (m[1] as string).trim();
-        expect(/^`\$\{GEOCODER_URL\}|^`\$\{spec\.endpoint\}|^url$/.test(arg), `${f.rel}: ${arg}`).toBe(true);
+        const allowed = /^`\$\{GEOCODER_URL\}|^`\$\{spec\.endpoint\}|^url$|^EPA_WATER_BOUNDARY_URL$|^`\$\{EPA_WATER_BOUNDARY_URL\}/;
+        expect(allowed.test(arg), `${f.rel}: ${arg}`).toBe(true);
       }
     }
     // Every `url` handed to the helper is built from spec.endpoint, in the dialect files.
     const arcgis = SRC.find((f) => f.rel === 'src/dialects/arcgis.ts');
     expect(arcgis?.code).toMatch(/`\$\{spec\.endpoint\}\/query\?/);
 
-    // The only absolute URL written in code is the geocoder constant.
+    // The only absolute URLs written in code are the EPA constant and the geocoder constant, in scan order.
     const absolute = ALL.flatMap((f) => f.strings.filter((s) => /https?:\/\//.test(s)).map((s) => `${f.rel}: ${s}`));
-    expect(absolute).toEqual([expect.stringMatching(/^src\/geocode\.ts: '(https:\/\/geocoding\.geo\.census\.gov\/)/)]);
+    expect(absolute).toEqual([
+      expect.stringMatching(/^src\/epa\.ts: '(https:\/\/services\.arcgis\.com\/)/),
+      expect.stringMatching(/^src\/geocode\.ts: '(https:\/\/geocoding\.geo\.census\.gov\/)/),
+    ]);
   });
 
   it('no TLS-disable setting exists in source or scripts', () => {
@@ -192,7 +197,7 @@ describe('static scans', () => {
     }
   });
 
-  it('contains no website, database, other-city, EPA boundary or agent code', () => {
+  it('contains no website, database or agent code, and no other-city or EPA boundary words outside src/epa.ts', () => {
     const forbiddenImports =
       /^(next|react|react-dom|express|fastify|koa|hono|pg|postgres|mysql2?|sqlite3|better-sqlite3|mongodb|mongoose|redis|ioredis|@prisma\/client|drizzle-orm|knex|@vercel\/.+|ai|openai|@anthropic-ai\/.+|langchain)$/;
     for (const f of ALL) {
@@ -208,7 +213,9 @@ describe('static scans', () => {
     const stripPittsburgh = (f: Scanned): string => (pittsburghHomes.has(f.rel) ? f.code.replace(/pittsburgh/gi, '') : f.code);
     // src/registry.generated.ts is git-ignored and built from the spec files, so it names whatever cities those files hold.
     const scanned = ALL.filter((f) => f.rel !== 'src/registry.generated.ts');
-    expect(scanned.filter((f) => found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
+    // src/epa.ts is the one file that reads the EPA water system boundary layer, so it names EPA and its words.
+    const epaHome = 'src/epa.ts';
+    expect(scanned.filter((f) => f.rel !== epaHome && found(stripPittsburgh(f))).map((f) => f.rel)).toEqual([]);
     expect(filesMatching(scanned, /\bPittsburgh\b/i).filter((rel) => !pittsburghHomes.has(rel))).toEqual([]);
   });
 
@@ -505,9 +512,10 @@ describe('static scans', () => {
     expect(net?.code).not.toMatch(/\bappToken\b/);
   });
 
-  it('no Date in src outside asof.ts and the census stamp, and no clock read in asof.ts', () => {
+  it('no Date in src outside asof.ts, censusRow.ts and the census stamp, and no clock read in asof.ts', () => {
     // census.ts stamps its own run time and types.ts only names the Date type. Neither is a record date.
-    const allowed = new Set(['src/asof.ts', 'src/census.ts', 'src/types.ts']);
+    // censusRow.ts reads the date of a daily count row.
+    const allowed = new Set(['src/asof.ts', 'src/census.ts', 'src/censusRow.ts', 'src/types.ts']);
     expect(filesMatching(SRC.filter((f) => !allowed.has(f.rel)), /\bDate\b/)).toEqual([]);
   });
 

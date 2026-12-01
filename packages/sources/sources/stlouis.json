@@ -11,7 +11,7 @@
   "publisherPage": "https://www.arcgis.com/home/item.html?id=80c69343cc2d418fb1796a342a863aac",
   "dialect": "arcgis",
   "endpoint": "https://services6.arcgis.com/HZXbCkpCSqbGd0vK/arcgis/rest/services/STLWD_LSLI__Read_Only_View/FeatureServer/0",
-  "locality": {"city":"St. Louis","state":"MO"},
+  "locality": {"city":"St. Louis","state":"MO", "stateFips":"29","placeGeoids":["2965000"]},
   "addressField": "address",
   "addressPattern": "spaced",
   "timeoutMs": 30000,

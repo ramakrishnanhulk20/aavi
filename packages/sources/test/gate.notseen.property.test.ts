@@ -52,7 +52,7 @@ function buildSpec(w: Record<string, Class>, u: Record<string, Class>, h: Record
     publisherPage: 'https://notseen-fixture.example/lead',
     dialect: 'arcgis',
     endpoint: 'https://notseen-fixture.example/arcgis/rest/services/Lines/FeatureServer/0',
-    locality: { city: 'Fixtureville', state: 'MI' },
+    locality: { city: 'Fixtureville', state: 'MI', stateFips: '26', placeGeoids: ['2622000'] },
     addressField: 'ADDR',
     addressPattern: 'prefix',
     asOf: { kind: 'none' },

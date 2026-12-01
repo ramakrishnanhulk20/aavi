@@ -325,7 +325,7 @@ describe('timeouts', () => {
       dialect: 'ckan',
       endpoint: `https://${CKAN_HOST}/api/3/action/datastore_search_sql`,
       resource: RESOURCE,
-      locality: { state: 'PA' },
+      locality: { state: 'PA', stateFips: '42', placeGeoids: ['4260000'] },
       addressField: 'STREET',
       houseNumberField: 'NUM',
       addressPattern: 'split',

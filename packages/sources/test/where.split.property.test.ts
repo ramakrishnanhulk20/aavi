@@ -273,6 +273,8 @@ describe('visitor text in the SQL', () => {
           const match = {
             matchedAddress: `${number} ${street}, TESTVILLE, PA, ${zip}`,
             addressComponents: { streetName: street, zip },
+            geo: null,
+            point: null,
           };
           const key = splitMatched(match) as HomeKey;
           expect(buildCandidateWhere(spec, key, filterStyleFor(spec))).toBeNull();

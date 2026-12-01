@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { asciiUpper, rowAddress, splitMatched } from '../src/address.js';
@@ -122,6 +122,7 @@ async function collect(
   building: Building,
   real: typeof fetch,
   appToken?: string,
+  geocodeOnly = false,
 ): Promise<Recorded[]> {
   const transport = recordingTransport(real);
   const calls: Deps = appToken === undefined ? { fetch: transport.fetch } : { fetch: transport.fetch, appToken };
@@ -168,6 +169,9 @@ async function collect(
     n += 1;
     out.push({ name: `geocode-candidate-${n}.json`, text });
   }
+
+  // The feed is read live only to learn which candidates to geocode. Its reply is not kept in this mode.
+  if (geocodeOnly) return out.filter((file) => file.name !== 'feed-candidates.json');
 
   if (spec.wholeLine !== undefined) {
     const groups = await queryGroupedCounts(spec, calls);
@@ -226,18 +230,80 @@ export async function recordFixtures(
   }
 }
 
+function detroitName(name: string): string | null {
+  if (name === 'geocode.json') return 'geocode-2-woodward.json';
+  const m = /^geocode-candidate-(\d+)\.json$/.exec(name);
+  return m === null ? null : `geocode-candidate-${m[1]}-2-woodward.json`;
+}
+
+// Re-records only geocode.json and geocode-candidate-*.json for one key, into <fixturesDir>/<key>.
+// Detroit is allowed here and nowhere else. Every check runs before the first request, and the
+// files are written only after every reply has passed, so a failure leaves the folder untouched.
+export async function recordGeocodeOnly(
+  key: string,
+  transport: typeof fetch,
+  fixturesDir: string,
+  appToken?: string,
+): Promise<RecordResult> {
+  if (!KEY_PATTERN.test(key) || !Object.hasOwn(BUILDINGS, key)) return { ok: false, kind: 'unknown-source' };
+  const spec = resolveSource(key);
+  const building = BUILDINGS[key];
+  if (spec === 'unknown-source' || building === undefined) return { ok: false, kind: 'unknown-source' };
+  try {
+    const recorded = await collect(spec, building, transport, appToken, true);
+    if (key === 'detroit') {
+      // Detroit's fixtures sit flat in the fixtures root, under their own names. A recorded file with
+      // no existing target is refused before any write, so nothing new is ever created. Existing
+      // candidate files beyond the recorded ones are left as they are.
+      const targets = recorded.map((file) => ({
+        file,
+        name: detroitName(file.name),
+      }));
+      for (const target of targets) {
+        if (target.name === null || !existsSync(join(fixturesDir, target.name))) {
+          return { ok: false, kind: 'detroit-fixture-missing' };
+        }
+      }
+      const names: string[] = [];
+      for (const target of targets) {
+        if (target.name === null) continue;
+        writeFileSync(join(fixturesDir, target.name), target.file.text, 'utf8');
+        names.push(target.name);
+      }
+      return { ok: true, files: names };
+    }
+    const outDir = join(fixturesDir, key);
+    mkdirSync(outDir, { recursive: true });
+    for (const file of recorded) writeFileSync(join(outDir, file.name), file.text, 'utf8');
+    return { ok: true, files: recorded.map((file) => file.name) };
+  } catch (error) {
+    return { ok: false, kind: error instanceof Abort ? error.kind : 'unexpected' };
+  }
+}
+
 // Prints only file names and failure kinds, never an address, URL or message.
 export async function main(argv: readonly string[], io: Io, deps: Deps = {}, outRoot?: string): Promise<number> {
-  const key = argv[0];
-  if (argv.length !== 1 || key === undefined) {
-    io.err('usage: record-fixtures <source>');
+  const options = argv.filter((arg) => arg.startsWith('-'));
+  const words = argv.filter((arg) => !arg.startsWith('-'));
+  const key = words[0];
+  if (words.length !== 1 || key === undefined || options.length > 1) {
+    io.err('usage: record-fixtures <source> [--geocode-only]');
     return 2;
   }
+  if (options.length === 1 && options[0] !== '--geocode-only') {
+    io.err('error: unknown-option');
+    return 2;
+  }
+  const geocodeOnly = options.length === 1;
   const root = outRoot ?? fileURLToPath(new URL('../../test/fixtures/', import.meta.url));
+  const transport = deps.fetch ?? globalThis.fetch;
   // The key is a table key before it becomes a path part, so it cannot add a segment.
-  const result = key !== 'detroit' && KEY_PATTERN.test(key) && Object.hasOwn(BUILDINGS, key)
-    ? await recordFixtures(key, deps.fetch ?? globalThis.fetch, join(root, key), deps.now, deps.appToken)
-    : ({ ok: false, kind: 'unknown-source' } as const);
+  const known = KEY_PATTERN.test(key) && Object.hasOwn(BUILDINGS, key);
+  const result = geocodeOnly
+    ? await recordGeocodeOnly(key, transport, root, deps.appToken)
+    : known && key !== 'detroit'
+      ? await recordFixtures(key, transport, join(root, key), deps.now, deps.appToken)
+      : ({ ok: false, kind: 'unknown-source' } as const);
   if (!result.ok) {
     io.err(`error: ${result.kind}`);
     return 1;

@@ -27,7 +27,7 @@ function baseSpec(over: Record<string, unknown>): Record<string, unknown> {
     publisherPage: 'https://example.org/lead',
     dialect: 'socrata',
     endpoint: 'https://data.example.org/resource/abcd-1234.json',
-    locality: { city: 'Testville', state: 'TS' },
+    locality: { city: 'Testville', state: 'TS', stateFips: '99', placeGeoids: ['9900001'] },
     addressField: 'addr',
     addressPattern: 'prefix',
     asOf: { kind: 'none' },

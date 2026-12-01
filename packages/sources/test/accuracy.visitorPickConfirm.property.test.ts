@@ -51,7 +51,7 @@ type LocalityMode = 'one' | 'none' | 'two' | 'failed';
 type RowMode = 'same' | 'other' | 'none' | 'two';
 type SecondMode = 'same-record' | 'wrong-record' | 'confirm' | 'choices' | 'refused';
 
-const matchOf = (text: string): GeocoderMatch => ({ matchedAddress: text, addressComponents: recorded.addressComponents });
+const matchOf = (text: string): GeocoderMatch => ({ matchedAddress: text, addressComponents: recorded.addressComponents, geo: null, point: null });
 
 function localityReply(mode: LocalityMode): unknown {
   if (mode === 'one') return { ok: true, matches: [matchOf(line)] };

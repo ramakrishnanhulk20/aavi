@@ -168,7 +168,7 @@ const specArb: fc.Arbitrary<SourceSpec> = fc
         testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
         publisherPage: 'https://example.com',
         dialect: 'arcgis',
-        locality: { state: 'XX' },
+        locality: { state: 'XX', stateFips: '99', placeGeoids: ['9900001'] },
         addressPattern: 'prefix',
         ...r,
       }) as SourceSpec,

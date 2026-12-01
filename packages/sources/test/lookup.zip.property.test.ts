@@ -15,7 +15,7 @@ const nys = specFor('nys') as SourceSpec;
 const ZIP_FIELD = nys.zipField as string;
 const TOWN_FIELD = 'town_name';
 const zipOnly: SourceSpec = nys;
-const zipAndTown: SourceSpec = { ...nys, cityField: TOWN_FIELD, locality: { city: 'Buffalo', state: nys.locality.state } };
+const zipAndTown: SourceSpec = { ...nys, cityField: TOWN_FIELD, locality: { city: 'Buffalo', state: nys.locality.state, stateFips: nys.locality.stateFips } };
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const FEED_HOST = new URL(nys.endpoint).host;
 
@@ -308,7 +308,7 @@ describe('ZIP check and lookup', () => {
         fc.stringMatching(/^[0-9]{5}$/),
         word,
         (address, zip, city) => {
-          const withCity: SourceSpec = { ...nys, locality: { city, state: nys.locality.state } };
+          const withCity: SourceSpec = { ...nys, locality: { city, state: nys.locality.state, stateFips: nys.locality.stateFips } };
           expect(rowQuery(withCity, address, zip)).toBe(`${address}, ${city}, ${nys.locality.state} ${zip}`);
           expect(rowQuery(nys, address, zip)).toBe(`${address}, ${nys.locality.state} ${zip}`);
         },

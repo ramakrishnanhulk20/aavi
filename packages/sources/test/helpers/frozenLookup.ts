@@ -15,7 +15,9 @@ const MAX_TYPED_LENGTH = 100;
 
 // The only place a non-answer is made. The object has one property, so no class
 // can ride along with a failure (C3).
-function nonAnswer(state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address'>): NonAnswer {
+function nonAnswer(
+  state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address' | 'not-covered' | 'could-not-confirm-utility'>,
+): NonAnswer {
   return Object.freeze({ state });
 }
 export async function frozenLookup(spec: SourceSpec, typedAddress: unknown, deps: Deps = {}): Promise<LookupResult> {

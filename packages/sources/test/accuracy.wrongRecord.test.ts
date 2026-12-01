@@ -296,7 +296,7 @@ describe('drawn-city-field', () => {
   });
 
   it('is none when the spec declares no cityField, even if locality.city is set', async () => {
-    const s: SourceSpec = { ...cityFieldSpec(undefined), locality: { city: FIELD, state: spec.locality.state } };
+    const s: SourceSpec = { ...cityFieldSpec(undefined), locality: { city: FIELD, state: spec.locality.state, stateFips: spec.locality.stateFips } };
     const { line } = await build(matched, 'direct', s, { ...drawnRow, [FIELD]: 'Detroit' });
     expect(fields(line)['drawn-city-field']).toBe('none');
   });

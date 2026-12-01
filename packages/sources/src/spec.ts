@@ -220,6 +220,52 @@ function checkTestBuilding(value: unknown): void {
   }
 }
 
+const STATE_FIPS = /^[0-9]{2}$/;
+const PLACE_GEOID = /^[0-9]{7}$/;
+const COUNTY_GEOID = /^[0-9]{5}$/;
+
+function checkGeoidList(
+  locality: Record<string, unknown>,
+  name: 'placeGeoids' | 'countyGeoids',
+  shape: RegExp,
+  digits: number,
+  stateFips: string,
+): void {
+  const label = `locality.${name}`;
+  const list = locality[name];
+  if (!Array.isArray(list)) throw new SpecError(label, 'must be a list');
+  if (list.length < 1) throw new SpecError(label, 'must not be empty');
+  list.forEach((code, i) => {
+    const at = `${label}[${i}]`;
+    if (typeof code !== 'string' || !shape.test(code)) {
+      throw new SpecError(at, `must be a code of exactly ${digits} digits`);
+    }
+    if (!code.startsWith(stateFips)) throw new SpecError(at, 'must start with locality.stateFips');
+  });
+}
+
+// The codes decide which specs a Census match can reach, so a malformed one must fail here.
+function checkLocality(locality: Record<string, unknown>, spec: Record<string, unknown>): void {
+  if (!Object.hasOwn(locality, 'stateFips')) throw new SpecError('locality.stateFips', 'is required');
+  const stateFips = locality.stateFips;
+  if (typeof stateFips !== 'string' || !STATE_FIPS.test(stateFips)) {
+    throw new SpecError('locality.stateFips', 'must be exactly 2 digits');
+  }
+  const hasPlaces = Object.hasOwn(locality, 'placeGeoids');
+  const hasCounties = Object.hasOwn(locality, 'countyGeoids');
+  if (hasPlaces) checkGeoidList(locality, 'placeGeoids', PLACE_GEOID, 7, stateFips);
+  if (hasCounties) checkGeoidList(locality, 'countyGeoids', COUNTY_GEOID, 5, stateFips);
+  if (hasPlaces && hasCounties) {
+    throw new SpecError('locality', 'must hold placeGeoids or countyGeoids, not both');
+  }
+  if (!hasPlaces && !Object.hasOwn(spec, 'cityField') && !Object.hasOwn(spec, 'zipField')) {
+    throw new SpecError(
+      'locality.placeGeoids',
+      'is required when the spec has neither cityField nor zipField',
+    );
+  }
+}
+
 function checkDuplicateFields(spec: SourceSpec): void {
   const seen = new Map<string, string>();
   const note = (name: string, path: string): void => {
@@ -287,11 +333,12 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
 
   const locality = spec.locality;
   if (!isPlainObject(locality)) throw new SpecError('locality', 'must be an object');
-  checkOnlyKeys(locality, 'locality', ['city', 'state']);
+  checkOnlyKeys(locality, 'locality', ['city', 'state', 'stateFips', 'placeGeoids', 'countyGeoids']);
   if (Object.hasOwn(locality, 'city') || !Object.hasOwn(spec, 'zipField')) {
     checkText(locality, 'city', 'locality.city');
   }
   checkText(locality, 'state', 'locality.state');
+  checkLocality(locality, spec);
 
   if (spec.addressPattern !== 'prefix' && spec.addressPattern !== 'spaced' && spec.addressPattern !== 'split') {
     throw new SpecError('addressPattern', 'must be prefix, spaced or split');

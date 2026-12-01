@@ -325,7 +325,7 @@ describe('main', () => {
     const errs: string[] = [];
     const code = await main(argv, { out: () => undefined, err: (l) => errs.push(l) }, { fetch: fake.fetch }, tmp);
     expect(code).toBe(2);
-    expect(errs).toEqual(['usage: record-fixtures <source>']);
+    expect(errs).toEqual(['usage: record-fixtures <source> [--geocode-only]']);
     expect(fake.calls()).toBe(0);
   });
 

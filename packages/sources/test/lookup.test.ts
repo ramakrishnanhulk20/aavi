@@ -350,8 +350,10 @@ describe('Property 20: the typed address reaches the Geocoder only as an encoded
         const url = new URL(raw);
         expect(url.origin + url.pathname).toBe(GEOCODER_URL);
         expect(url.hash).toBe('');
-        expect([...url.searchParams.keys()].sort()).toEqual(['address', 'benchmark', 'format']);
+        expect([...url.searchParams.keys()].sort()).toEqual(['address', 'benchmark', 'format', 'layers', 'vintage']);
+        expect(url.searchParams.get('layers')).toBe('States,Counties,Incorporated Places');
         expect(url.searchParams.get('benchmark')).toBe('Public_AR_Current');
+        expect(url.searchParams.get('vintage')).toBe('Current_Current');
         expect(url.searchParams.get('format')).toBe('json');
         expect(url.searchParams.get('address')).toBe(text);
 
@@ -359,7 +361,9 @@ describe('Property 20: the typed address reaches the Geocoder only as an encoded
         const rest = new URLSearchParams(url.search);
         rest.delete('address');
         expect(raw.startsWith(`${GEOCODER_URL}?address=`)).toBe(true);
-        expect(rest.toString()).toBe('benchmark=Public_AR_Current&format=json');
+        expect(rest.toString()).toBe(
+          'benchmark=Public_AR_Current&vintage=Current_Current&format=json&layers=States%2CCounties%2CIncorporated+Places',
+        );
         expect(feedUrls(fake.urls)).toHaveLength(0);
       }),
       { numRuns: 200 },
@@ -607,7 +611,7 @@ describe('lookup on a CKAN layer', () => {
     dialect: 'ckan',
     endpoint: `https://${HOST}/api/3/action/datastore_search_sql`,
     resource: RESOURCE,
-    locality: { state: 'PA' },
+    locality: { state: 'PA', stateFips: '42', placeGeoids: ['4260000'] },
     addressField: 'STREET',
     houseNumberField: 'NUM',
     addressPattern: 'split',

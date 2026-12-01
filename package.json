@@ -2,17 +2,19 @@
   "name": "aavi",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
-    "test": "npm test -w @aavi/sources",
-    "build": "npm run build -w @aavi/sources",
+    "test": "npm test -w @aavi/sources -w @aavi/web",
+    "build": "npm run build -w @aavi/sources && npm run build -w @aavi/web",
     "accuracy": "npm run accuracy -w @aavi/sources --",
     "census": "npm run census -w @aavi/sources --",
     "crosscheck": "npm run crosscheck -w @aavi/sources --",
     "gate": "npm run gate -w @aavi/sources --",
     "lookup": "npm run lookup -w @aavi/sources --",
     "prove": "npm run prove -w @aavi/sources --",
+    "prove:live": "npm run prove:live -w @aavi/web --",
     "sample": "npm run sample -w @aavi/sources --"
   }
 }

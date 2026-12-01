@@ -156,7 +156,7 @@ describe('census arithmetic', () => {
   it('Property 14: census version equals the package.json version', async () => {
     const fake = feedWith([]);
     const result = await census(detroitSpec, { fetch: fake.fetch });
-    expect(packageJsonVersion).toBe('0.9.0');
+    expect(packageJsonVersion).toBe('0.10.0');
     expect(result.version).toBe(packageJsonVersion);
     expect(result.total).toBe(0);
   });

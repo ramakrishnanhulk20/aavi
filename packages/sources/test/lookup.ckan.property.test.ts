@@ -26,7 +26,7 @@ function ckanSpec(timeoutMs?: number): SourceSpec {
     dialect: 'ckan',
     endpoint: `https://${HOST}/api/3/action/datastore_search_sql`,
     resource: RESOURCE,
-    locality: { state: 'PA' },
+    locality: { state: 'PA', stateFips: '42', placeGeoids: ['4260000'] },
     addressField: 'STREET',
     houseNumberField: 'NUM',
     addressPattern: 'split',

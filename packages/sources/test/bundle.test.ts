@@ -45,7 +45,7 @@ it(
       const onDisk = JSON.parse(readFileSync(join(PACKAGE_FOLDER, 'package.json'), 'utf8')) as {
         version: string;
       };
-      expect(onDisk.version).toBe('0.9.0');
+      expect(onDisk.version).toBe('0.10.0');
       expect(result.version).toBe(onDisk.version);
     } finally {
       rmSync(dir, { recursive: true, force: true });

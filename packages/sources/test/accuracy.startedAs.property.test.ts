@@ -46,7 +46,7 @@ const recordedRow: Record<string, unknown> = fixture('feed-candidates-2-woodward
 const rowFor = (i: number): FeedRow => ({ ...recordedRow, [ROW_ID_PROPERTY]: String(700 + i) });
 
 const choiceText = recorded.matchedAddress;
-const sameMatch: GeocoderMatch = { matchedAddress: choiceText, addressComponents: recorded.addressComponents };
+const sameMatch: GeocoderMatch = { matchedAddress: choiceText, addressComponents: recorded.addressComponents, geo: null, point: null };
 
 type First = 'matched' | 'confirm-address' | 'more-than-one-address' | 'address-not-found' | 'source-unavailable';
 type Second = 'matched' | 'confirm-address' | 'more-than-one-address' | 'address-not-found';

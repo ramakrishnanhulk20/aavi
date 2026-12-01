@@ -5,7 +5,7 @@ import { confirmCandidates, unconfirmedIsMoreSevere, type RowVerdict } from './c
 import { filterStyleFor, queryCandidates, readFeedReply, rowIdOf, type FeedRow } from './feed.js';
 import { geocode } from './geocode.js';
 import { assertValidSpec } from './spec.js';
-import type { Deps, LookupResult, NonAnswer, NonAnswerState, SourceSpec } from './types.js';
+import type { Deps, GeocoderMatch, LookupResult, NonAnswer, NonAnswerState, SourceSpec } from './types.js';
 import { buildCandidateWhere } from './where.js';
 
 export { buildAnswer } from './answer.js';
@@ -15,7 +15,9 @@ const MAX_TYPED_LENGTH = 100;
 
 // The only place a non-answer is made. The object has one property, so no class
 // can ride along with a failure (C3).
-function nonAnswer(state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address'>): NonAnswer {
+function nonAnswer(
+  state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address' | 'not-covered' | 'could-not-confirm-utility'>,
+): NonAnswer {
   return Object.freeze({ state });
 }
 export interface CandidateDiagnostic {
@@ -65,34 +67,37 @@ function choicesResult(matches: readonly { readonly matchedAddress?: unknown }[]
   return Object.freeze({ state: 'more-than-one-address' as const, choices: Object.freeze(texts) });
 }
 
-// Every step before the Answer is built. It never reads the layer date.
-export async function matchAddress(spec: SourceSpec, typedAddress: unknown, deps: Deps = {}): Promise<MatchResult> {
-  try {
-    assertValidSpec(spec);
-    if (typeof typedAddress !== 'string') return nonAnswer('address-not-found');
-    if (typedAddress.trim().length === 0 || typedAddress.length > MAX_TYPED_LENGTH) {
-      return nonAnswer('address-not-found');
-    }
+export type PickedMatch =
+  | { readonly state: 'picked'; readonly match: GeocoderMatch }
+  | NonAnswer;
 
-    const geo = await geocode(typedAddress, deps);
-    if (!geo.ok) return nonAnswer('source-unavailable');
-    if (geo.matches.length === 0) return nonAnswer('address-not-found');
-    if (geo.matches.length > 1) return choicesResult(geo.matches);
-    const visitor = geo.matches[0];
-    if (visitor === undefined) return nonAnswer('source-unavailable');
+// Chooses the one Census match to work from. Zero matches, a list to choose from,
+// or a different real address than the one typed each end here as a non-answer,
+// so no candidate request is made for them.
+export function pickMatch(typedAddress: string, matches: readonly GeocoderMatch[]): PickedMatch {
+  if (matches.length === 0) return nonAnswer('address-not-found');
+  if (matches.length > 1) return choicesResult(matches);
+  const visitor = matches[0];
+  if (visitor === undefined) return nonAnswer('source-unavailable');
+  if (typeof visitor.matchedAddress !== 'string' || visitor.matchedAddress === '') {
+    return nonAnswer('source-unavailable');
+  }
+  if (!sameLine(typedAddress, visitor.matchedAddress)) {
+    return Object.freeze({
+      state: 'confirm-address' as const,
+      choices: Object.freeze([visitor.matchedAddress]) as unknown as readonly [string],
+    });
+  }
+  return { state: 'picked', match: visitor };
+}
+
+// Everything after Census returns one match: split the address, read candidates,
+// confirm rows, apply the C7 rule. It makes no Census call and never reads the layer date.
+export async function matchAtGeocoded(spec: SourceSpec, visitor: GeocoderMatch, deps: Deps = {}): Promise<MatchResult> {
+  try {
     if (typeof visitor.matchedAddress !== 'string' || visitor.matchedAddress === '') {
       return nonAnswer('source-unavailable');
     }
-
-    // The Geocoder may return a different real address for what was typed. The
-    // visitor confirms it first, so no candidate request is made for a guess.
-    if (!sameLine(typedAddress, visitor.matchedAddress)) {
-      return Object.freeze({
-        state: 'confirm-address' as const,
-        choices: Object.freeze([visitor.matchedAddress]) as unknown as readonly [string],
-      });
-    }
-
     const home = splitMatched(visitor);
     if (home === null) return nonAnswer('source-unavailable');
 
@@ -131,6 +136,24 @@ export async function matchAddress(spec: SourceSpec, typedAddress: unknown, deps
   }
 }
 
+// Every step before the Answer is built. It never reads the layer date.
+export async function matchAddress(spec: SourceSpec, typedAddress: unknown, deps: Deps = {}): Promise<MatchResult> {
+  try {
+    assertValidSpec(spec);
+    if (typeof typedAddress !== 'string') return nonAnswer('address-not-found');
+    if (typedAddress.trim().length === 0 || typedAddress.length > MAX_TYPED_LENGTH) {
+      return nonAnswer('address-not-found');
+    }
+
+    const geo = await geocode(typedAddress, deps);
+    if (!geo.ok) return nonAnswer('source-unavailable');
+    const picked = pickMatch(typedAddress, geo.matches);
+    if (picked.state !== 'picked') return picked;
+    return await matchAtGeocoded(spec, picked.match, deps);
+  } catch {
+    return nonAnswer('source-unavailable');
+  }
+}
 export async function lookup(spec: SourceSpec, typedAddress: unknown, deps: Deps = {}): Promise<LookupResult> {
   const matched = await matchAddress(spec, typedAddress, deps);
   if (matched.state !== 'matched') return matched;

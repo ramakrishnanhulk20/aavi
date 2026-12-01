@@ -33,7 +33,14 @@ export interface SourceSpec {
   resource?: string;
   // ckan only: the table that holds the address columns, joined to the lead table.
   addressTable?: { resource: string; key: string; leadKey: string };
-  locality: { city?: string; state: string };
+  // Census codes, compared as whole strings. placeGeoids and countyGeoids are the only ways a spec claims a point.
+  locality: {
+    city?: string;
+    state: string;
+    stateFips: string;
+    placeGeoids?: readonly string[];
+    countyGeoids?: readonly string[];
+  };
   addressField: string;
   addressPattern: AddressPattern;
   cityField?: string;
@@ -55,15 +62,34 @@ export type NonAnswerState =
   | 'confirm-address'
   | 'no-exact-match'
   | 'could-not-confirm-unique-match'
-  | 'source-unavailable';
+  | 'source-unavailable'
+  | 'not-covered'
+  | 'could-not-confirm-utility';
 
-// No variant has a class, so a failure cannot read as a result (C3). Only the
-// more-than-one-address case carries data: the matched addresses the visitor can pick from.
+// A water system named by EPA. It names a system and never selects a source (C43).
+export interface WaterSystem {
+  id: string;
+  name: string;
+}
+
+// No variant has a class, so a failure cannot read as a result (C3). Only some cases carry data:
+// the matched addresses the visitor can pick from, the water systems EPA names for an uncovered point,
+// and the utilities that each answered when more than one claimed the point.
 // `choicesCut` is present and true only when the list was cut, never false.
 export type NonAnswer =
   | { readonly state: 'more-than-one-address'; readonly choices: readonly string[]; readonly choicesCut?: true }
   | { readonly state: 'confirm-address'; readonly choices: readonly [string] }
-  | { readonly state: Exclude<NonAnswerState, 'more-than-one-address' | 'confirm-address'> };
+  | { readonly state: 'not-covered'; readonly waterSystems?: readonly WaterSystem[] }
+  | {
+      readonly state: 'could-not-confirm-utility';
+      readonly utilities: readonly { name: string; publisherPage: string }[];
+    }
+  | {
+      readonly state: Exclude<
+        NonAnswerState,
+        'more-than-one-address' | 'confirm-address' | 'not-covered' | 'could-not-confirm-utility'
+      >;
+    };
 
 // raw is the Feed JSON value untouched. A null stays null.
 export interface PartResult {
@@ -108,6 +134,8 @@ export interface Answer {
   sourceName: string;
   sourceUrl: string;
   asOf: AsOf;
+  // Set by the combined lookup to the key of the one city spec that answered.
+  source?: string;
 }
 
 export type LookupResult = Answer | NonAnswer;
@@ -117,6 +145,8 @@ export interface Deps {
   now?: () => Date;
   randomInt?: (maxExclusive: number) => number;
   appToken?: string;
+  // Called once per outside request, before it is made. False means the request must not be sent.
+  beforeRequest?(label: string): Promise<boolean>;
 }
 
 export interface GeocoderAddressComponents {
@@ -129,9 +159,23 @@ export interface GeocoderAddressComponents {
   [key: string]: unknown;
 }
 
+// null on a GeocoderMatch when Census did not return exactly one valid state and county.
+export interface GeoCodes {
+  stateFips: string;
+  countyGeoid: string;
+  placeGeoid: string | null;
+}
+
+export interface Point {
+  lon: number;
+  lat: number;
+}
+
 export interface GeocoderMatch {
   matchedAddress: string;
   addressComponents: GeocoderAddressComponents;
+  geo: GeoCodes | null;
+  point: Point | null;
 }
 
 export type CensusBasis = 'city class' | 'combined sides';

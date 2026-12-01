@@ -44,6 +44,19 @@ export function lastModifiedAsOf(value: unknown): AsOf {
   }
 }
 
+// The source's own date with no row in hand. A row-field date lives on a record, so
+// without one there is nothing to read. The gate is called inside the feed read, so
+// it runs exactly once per request and never for a source that makes none.
+export async function sourceAsOf(spec: SourceSpec, deps: Deps): Promise<AsOf> {
+  try {
+    if (spec.asOf.kind === 'none') return 'date not published';
+    if (spec.asOf.kind === 'layer-edit') return await layerEditAsOf(spec, deps);
+    return 'date unavailable';
+  } catch {
+    return 'date unavailable';
+  }
+}
+
 export async function layerEditAsOf(spec: SourceSpec, deps: Deps): Promise<AsOf> {
   try {
     const outcome = await queryLayerEditDate(spec, deps);

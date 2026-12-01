@@ -76,7 +76,7 @@ const elsewhere = ownChoice.replace('WOODWARD', 'ELSEWHERE');
 function match(matchedAddress: string, zip: string): { ok: true; matches: GeocoderMatch[] } {
   return {
     ok: true,
-    matches: [{ matchedAddress, addressComponents: { ...recorded.addressComponents, zip } }],
+    matches: [{ matchedAddress, addressComponents: { ...recorded.addressComponents, zip }, geo: null, point: null }],
   };
 }
 
@@ -203,7 +203,7 @@ describe('a row that cannot be looked up', () => {
   });
 
   it('is unresolved, with no Geocoder call, when the spec has no ZIP field and no locality city', async () => {
-    const bare = { ...spec, locality: { state: spec.locality.state } };
+    const bare = { ...spec, locality: { state: spec.locality.state, stateFips: spec.locality.stateFips } };
     const counts = await run(unknownRow, bare);
     expect(counts).toMatchObject({ drawn: 1, unresolved: 1, visitorCouldNotPick: 0 });
     expect(script.matchAddress).not.toHaveBeenCalled();

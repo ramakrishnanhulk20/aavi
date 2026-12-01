@@ -13,7 +13,9 @@
   "endpoint": "https://utility.arcgis.com/usrsvcs/servers/785ae3fe403c46e48434c9f3108f9c10/rest/services/Service_Lines_Public/FeatureServer/0",
   "locality": {
     "city": "Detroit",
-    "state": "MI"
+    "state": "MI",
+    "stateFips": "26",
+    "placeGeoids": ["2622000"]
   },
   "addressField": "PROPERTYADDRESS",
   "addressPattern": "prefix",

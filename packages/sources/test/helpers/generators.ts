@@ -339,7 +339,9 @@ const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
                 ? { addressTable: { resource: top.tableResource, key: top.tableKey, leadKey: top.tableLeadKey } }
                 : {}),
               ...(houseNumberField !== undefined ? { houseNumberField } : {}),
-              locality: top.dropCity && top.hasZip ? { state: 'TS' } : { city: 'Testville', state: 'TS' },
+              locality: top.dropCity && top.hasZip
+                ? { state: 'TS', stateFips: '99', placeGeoids: ['9900001'] }
+                : { city: 'Testville', state: 'TS', stateFips: '99', placeGeoids: ['9900001'] },
               addressField,
               addressPattern: top.pattern,
               asOf,

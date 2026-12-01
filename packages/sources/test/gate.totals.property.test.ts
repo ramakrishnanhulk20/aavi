@@ -22,7 +22,7 @@ const spec = {
   publisherPage: `https://${HOST}/lead`,
   dialect: 'arcgis',
   endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,
-  locality: { city: 'Fixtureville', state: 'MI' },
+  locality: { city: 'Fixtureville', state: 'MI', stateFips: '26', placeGeoids: ['2622000'] },
   addressField: 'ADDR',
   addressPattern: 'prefix',
   asOf: { kind: 'none' },

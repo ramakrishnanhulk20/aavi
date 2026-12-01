@@ -1,4 +1,4 @@
-﻿// Does not cover spec validation rules, the network, or Detroit's class map.
+// Does not cover spec validation rules, the network, or Detroit's class map.
 // Lookup and census use of these specs is covered by cities.replay.test.ts.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -290,7 +290,7 @@ const PITTSBURGH_DESIGN = {
   endpoint: 'https://data.wprdc.org/api/3/action/datastore_search_sql',
   resource: '2ddfd798-b71a-4f78-bc17-8c54c6a30511',
   addressTable: { resource: '65855e14-549e-4992-b5be-d629afc676fa', key: 'PARID', leadKey: 'parcel_id' },
-  locality: { state: 'PA' },
+  locality: { state: 'PA', stateFips: '42', countyGeoids: ['42003'] },
   addressField: 'PROPERTYADDRESS',
   houseNumberField: 'PROPERTYHOUSENUM',
   addressPattern: 'split',
@@ -362,7 +362,7 @@ describe('pittsburgh spec', () => {
 });
 
 describe('nys spec', () => {
-  const NYS_HASH = '9bedc54b810c70f4628b849ff10d21f1ef5c28547d709718b6ae989ef7df9541';
+  const NYS_HASH = '8e083f95d77f55719bdcdf38a3f6808e53a24fe035715608345cde27bfbdf9dd';
   const row = (over: Record<string, unknown>) => ({
     sl_category: 'Non-Lead',
     current_public_side_sl: 'Copper',
@@ -390,7 +390,7 @@ describe('nys spec', () => {
     const spec = need('nys');
     expect(spec.dialect).toBe('socrata');
     expect(spec.endpoint).toBe('https://health.data.ny.gov/resource/j63k-4n92.json');
-    expect(spec.locality).toStrictEqual({ state: 'NY' });
+    expect(spec.locality).toStrictEqual({ state: 'NY', stateFips: '36' });
     expect(spec.addressField).toBe('street_address');
     expect(spec.addressPattern).toBe('prefix');
     expect(spec.zipField).toBe('zip_code');

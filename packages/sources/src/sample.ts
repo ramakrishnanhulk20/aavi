@@ -1,8 +1,10 @@
 import { randomInt as cryptoRandomInt } from 'node:crypto';
 import { trimEdges } from './address.js';
-import { filterStyleFor, queryAddressAt, querySampleSpace } from './feed.js';
+import { asOfFromValue, sourceAsOf } from './asof.js';
+import { classifyRecord, recordDateValue } from './classify.js';
+import { classifierFields, filterStyleFor, queryAddressAt, queryRowAt, querySampleSpace, rowIdOf } from './feed.js';
 import { lookup } from './lookup.js';
-import type { Deps, SourceSpec } from './types.js';
+import type { AsOf, Class, Deps, PartResult, SideResult, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
 
 export const SAMPLE_STATES = [
@@ -142,9 +144,110 @@ export async function runSample(spec: SourceSpec, count: number, deps: Deps = {}
     const started = performance.now();
     const result = await lookup(spec, input, deps);
     elapsed.push(performance.now() - started);
-    counts[result.state] += 1;
+    // Only the states a lookup of a single source can end in are counted here.
+    if (result.state in counts) counts[result.state as SampleState] += 1;
     selected += 1;
   }
 
   return { selected, counts, medianMs: median(elapsed), unresolved };
+}
+
+// A fixed size, so no caller can ask our server to read more rows from a city (C38).
+export const CHECK_COUNT = 5;
+
+const RAW_LIMIT = 120;
+
+export interface CheckPart {
+  raw: string;
+  class: Class;
+}
+
+export interface CheckRow {
+  rowId: string;
+  parts: { wholeLine?: CheckPart; utilitySide?: CheckPart; homeSide?: CheckPart };
+  class: Class;
+}
+
+export interface CheckResult {
+  source: string;
+  asOf: AsOf;
+  rows: CheckRow[];
+}
+
+// A failed read carries a state and nothing else, so no class can leak into it (C3).
+export interface CheckFailure {
+  state: 'source-unavailable';
+}
+
+// Plain text, control characters replaced, cut at 120 characters (C25).
+function plainRaw(raw: unknown): string {
+  let text = '';
+  if (typeof raw === 'string') text = raw;
+  else if (typeof raw === 'number' && Number.isFinite(raw)) text = String(raw);
+  return Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' '))
+    .slice(0, RAW_LIMIT)
+    .join('');
+}
+
+function wholePart(part: PartResult | 'not-published'): CheckPart | undefined {
+  return part === 'not-published' ? undefined : { raw: plainRaw(part.raw), class: part.class };
+}
+
+// A side shows the raw value of the part that gave the side its class, so the two never disagree on screen.
+function sidePart(side: SideResult): CheckPart | undefined {
+  if (side === 'not-published') return undefined;
+  const shown = side.parts.find((p) => p.class === side.class) ?? side.parts[0];
+  return shown === undefined ? undefined : { raw: plainRaw(shown.raw), class: side.class };
+}
+
+function checkAsOf(spec: SourceSpec, rows: readonly unknown[], deps: Deps): AsOf | Promise<AsOf> {
+  if (spec.asOf.kind !== 'row-field') return sourceAsOf(spec, deps);
+  const dates = rows.map((row) => asOfFromValue(recordDateValue(row, spec), 'record date'));
+  const first = dates[0];
+  if (first === undefined || typeof first === 'string') return 'date unavailable';
+  return dates.every((d) => typeof d !== 'string' && d.date === first.date) ? first : 'date unavailable';
+}
+
+export async function checkSample(spec: SourceSpec, deps: Deps = {}): Promise<CheckResult | CheckFailure> {
+  const failed: CheckFailure = { state: 'source-unavailable' };
+  try {
+    const space = await querySampleSpace(spec, deps);
+    if (space.kind !== 'space') return failed;
+
+    const draw = deps.randomInt ?? cryptoRandomInt;
+    const indices = selectIndices(space.size, CHECK_COUNT, draw);
+    const fields = classifierFields(spec);
+
+    const kept: { rowId: string; row: unknown }[] = [];
+    for (const index of indices) {
+      const read = await queryRowAt(spec, index, deps, space, fields);
+      // A gap in the ids is expected. A failed read is not, and it ends the whole call.
+      if (read.kind === 'none' || read.kind === 'unresolved') continue;
+      if (read.kind !== 'row') return failed;
+      const rowId = rowIdOf(read.row);
+      if (rowId === null) continue;
+      kept.push({ rowId, row: read.row });
+    }
+
+    const rows: CheckRow[] = kept.map(({ rowId, row }) => {
+      const classified = classifyRecord(row, spec);
+      const parts: CheckRow['parts'] = {};
+      const whole = wholePart(classified.wholeLine);
+      const utility = sidePart(classified.utilitySide);
+      const home = sidePart(classified.homeSide);
+      if (whole !== undefined) parts.wholeLine = whole;
+      if (utility !== undefined) parts.utilitySide = utility;
+      if (home !== undefined) parts.homeSide = home;
+      return { rowId, parts, class: classified.overall };
+    });
+
+    const asOf = await checkAsOf(
+      spec,
+      kept.map((k) => k.row),
+      deps,
+    );
+    return { source: spec.key, asOf, rows };
+  } catch {
+    return failed;
+  }
 }

@@ -107,7 +107,7 @@ describe('sample selection against the row count', () => {
 });
 
 describe('sample with a town', () => {
-  const townSpec = { ...detroitSpec, cityField: 'CITYNAME', locality: { city: "O'Fallon", state: 'MO' } };
+  const townSpec = { ...detroitSpec, cityField: 'CITYNAME', locality: { city: "O'Fallon", state: 'MO', stateFips: '29', placeGeoids: ['2965000'] } };
 
   it('asks only for rows of the spec city, in the count and in every row request', async () => {
     const fake = createFakeFetch(route(makeAddresses(2)));
@@ -122,7 +122,7 @@ describe('sample with a town', () => {
 
   it('refuses a city that cannot be quoted, sends no request and gives bad-spec', async () => {
     const fake = createFakeFetch(route(makeAddresses(1)));
-    const refused = { ...townSpec, locality: { city: 'Bad%City', state: 'MO' } };
+    const refused = { ...townSpec, locality: { city: 'Bad%City', state: 'MO', stateFips: '29', placeGeoids: ['2965000'] } };
 
     await expect(runSample(refused, 1, { fetch: fake.fetch })).rejects.toMatchObject({ kind: 'bad-spec' });
     expect(fake.urls).toHaveLength(0);

@@ -1,7 +1,7 @@
 {
   "key": "pittsburgh",
   "source": "Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data",
-  "recorded": "2026-11-24",
+  "recorded": "2026-12-01",
   "files": [
     "geocode.json",
     "feed-candidates.json",

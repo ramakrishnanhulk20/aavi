@@ -105,6 +105,7 @@ export async function rowPasses(
   if (zipCheck === 'unusable') return 'unconfirmed-zip-unusable';
   const address = rowAddress(spec, row);
   if (address === null) return 'unconfirmed-address-unusable';
+  if (deps.beforeRequest !== undefined && !(await deps.beforeRequest('census'))) throw new GeocoderFailed();
   const reply = await geocode(rowQuery(spec, address, home.zip), deps);
   if (!reply.ok) throw new GeocoderFailed();
   if (reply.matches.length !== 1) return 'unconfirmed-geocoder-matches-not-one';

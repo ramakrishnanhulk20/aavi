@@ -12,7 +12,8 @@
   "dialect": "socrata",
   "endpoint": "https://health.data.ny.gov/resource/j63k-4n92.json",
   "locality": {
-    "state": "NY"
+    "state": "NY",
+    "stateFips": "36"
   },
   "addressField": "street_address",
   "addressPattern": "prefix",

@@ -17,7 +17,7 @@ const spec: SourceSpec = {
   publisherPage: 'https://example.org/',
   dialect: 'arcgis',
   endpoint: 'https://example.org/FeatureServer/0',
-  locality: { city: 'Detroit', state: 'MI' },
+  locality: { city: 'Detroit', state: 'MI', stateFips: '26', placeGeoids: ['2622000'] },
   addressField: 'ADDR',
   addressPattern: 'prefix',
   cityField: 'TOWN',

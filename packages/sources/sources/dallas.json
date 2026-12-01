@@ -11,7 +11,7 @@
   "publisherPage": "https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx",
   "dialect": "arcgis",
   "endpoint": "https://services2.arcgis.com/rwnOSbfKSwyTBcwN/arcgis/rest/services/ServiceLine_viewing_270d198a2a4f44cdbc63b617e6c52ff2/FeatureServer/0",
-  "locality": {"city":"Dallas","state":"TX"},
+  "locality": {"city":"Dallas","state":"TX", "stateFips":"48","placeGeoids":["4819000"]},
   "addressField": "address",
   "addressPattern": "prefix",
   "timeoutMs": 30000,

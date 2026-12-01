@@ -186,7 +186,11 @@ export function timeoutFor(spec: SourceSpec, kind: RequestKind): number {
 }
 
 // The one guardedJson call in this file. The app token goes only to the spec's own host.
-function readJson(spec: SourceSpec, kind: RequestKind, url: string, deps: Deps): Promise<GuardJsonResult> {
+// A closed gate sends nothing and reads as an unreachable source.
+async function readJson(spec: SourceSpec, kind: RequestKind, url: string, deps: Deps): Promise<GuardJsonResult> {
+  if (deps.beforeRequest !== undefined && !(await deps.beforeRequest(spec.key))) {
+    return { ok: false, reason: 'network' };
+  }
   let headers: Record<string, string> | undefined;
   if (
     spec.dialect === 'socrata' &&
@@ -201,6 +205,13 @@ function readJson(spec: SourceSpec, kind: RequestKind, url: string, deps: Deps):
 
 function partFields(spec: SourceSpec): string[] {
   return [...new Set(declaredParts(spec).map((d) => d.part.field))];
+}
+
+// Only the fields the classifier and the record date read. No address, house number, town or ZIP (C27, C40).
+export function classifierFields(spec: SourceSpec): string[] {
+  const names = partFields(spec);
+  if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
+  return [...new Set(names)];
 }
 
 function candidateFields(spec: SourceSpec): string[] {
@@ -411,6 +422,7 @@ export async function queryRowAt(
   index: number,
   deps: Deps = {},
   space?: SampleSpace,
+  only?: readonly string[],
 ): Promise<RowAtOutcome> {
   const where = buildSampleWhere(spec, filterStyleFor(spec));
   if (where === null) return { kind: 'error' };
@@ -420,7 +432,8 @@ export async function queryRowAt(
   if (position === null) return { kind: 'error' };
 
   try {
-    const fields = candidateFields(spec);
+    // A caller that passes `only` asks for those fields and no others, so no address field is requested.
+    const fields = only ?? candidateFields(spec);
     if (dialect.addressByIdUrl === undefined) {
       const result = await readJson(spec, 'address', dialect.rowAtUrl(spec, position, where, fields), deps);
       if (!result.ok) return { kind: 'failed', reason: drawFailureReason(result.reason) };
@@ -432,6 +445,9 @@ export async function queryRowAt(
     if (!idStep.ok) return { kind: 'failed', reason: drawFailureReason(idStep.reason) };
     const first = dialect.readAddressAt(spec, idStep.value);
     if (first.kind === 'none') return { kind: 'none' };
+    // The check sampler drops a row whose id the dialect refuses (Requirement 9.6). The accuracy draw
+    // must count that same row as a draw failure, so only a caller passing `only` gets this.
+    if (first.kind === 'unresolved' && only !== undefined) return { kind: 'unresolved' };
     if (first.kind === 'failed') return { kind: 'failed', reason: drawFailureReason(first.reason) };
     if (first.kind !== 'row-id') return { kind: 'failed', reason: 'bad-shape' };
 

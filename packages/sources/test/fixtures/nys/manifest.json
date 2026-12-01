@@ -1,7 +1,7 @@
 {
   "key": "nys",
   "source": "New York State Department of Health",
-  "recorded": "2026-11-22",
+  "recorded": "2026-12-01",
   "files": [
     "geocode.json",
     "feed-candidates.json",
