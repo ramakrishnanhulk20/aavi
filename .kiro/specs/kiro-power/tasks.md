@@ -220,8 +220,8 @@ Rules for the whole plan:
     - Files: none
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.7_
 
-- [ ] 9. Owner proof
-  - [~] 9.1 Owner runs this task: import the power into Kiro and save the transcript
+- [x] 9. Owner proof
+  - [x] 9.1 Owner runs this task: import the power into Kiro and save the transcript
     - The owner commits and pushes the power (an agent does not).
     - In Kiro, open the Powers panel, choose Add Custom Power, then Import power from a repository URL, and enter `https://github.com/ramakrishnanhulk20/aavi/tree/main/packages/power`.
     - Ask the Kiro agent to look up `10062 Yosemite St, Detroit, MI 48204` and to show city stats for Detroit. This address is a city-owned commercial building.
