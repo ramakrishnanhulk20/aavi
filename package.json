@@ -16,6 +16,8 @@
     "lookup": "npm run lookup -w @aavi/sources --",
     "prove": "npm run prove -w @aavi/sources --",
     "prove:live": "npm run prove:live -w @aavi/web --",
-    "sample": "npm run sample -w @aavi/sources --"
+    "sample": "npm run sample -w @aavi/sources --",
+    "power:build": "npm run build -w @aavi/power",
+    "power:test": "npm run test -w @aavi/power"
   }
 }

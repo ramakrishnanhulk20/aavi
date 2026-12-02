@@ -1,0 +1,793 @@
+{
+  "cities": [
+    {
+      "key": "detroit",
+      "name": "Detroit Water and Sewerage Department",
+      "publisherPage": "https://detroitmi.gov/LSLR",
+      "city": "Detroit",
+      "state": "MI",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:52.458Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-17",
+          "status": "ok",
+          "total": 253950,
+          "counts": {
+            "lead": 17126,
+            "galvanized-requiring-replacement": 1777,
+            "unknown": 203645,
+            "non-lead": 31402
+          }
+        },
+        {
+          "day": "2026-11-18",
+          "status": "ok",
+          "total": 253950,
+          "counts": {
+            "lead": 17156,
+            "galvanized-requiring-replacement": 1777,
+            "unknown": 203580,
+            "non-lead": 31437
+          }
+        },
+        {
+          "day": "2026-11-19",
+          "status": "ok",
+          "total": 253950,
+          "counts": {
+            "lead": 17217,
+            "galvanized-requiring-replacement": 1775,
+            "unknown": 203504,
+            "non-lead": 31454
+          }
+        },
+        {
+          "day": "2026-11-20",
+          "status": "ok",
+          "total": 253951,
+          "counts": {
+            "lead": 17157,
+            "galvanized-requiring-replacement": 1774,
+            "unknown": 203452,
+            "non-lead": 31568
+          }
+        },
+        {
+          "day": "2026-11-21",
+          "status": "ok",
+          "total": 253951,
+          "counts": {
+            "lead": 17117,
+            "galvanized-requiring-replacement": 1774,
+            "unknown": 203433,
+            "non-lead": 31627
+          }
+        },
+        {
+          "day": "2026-11-22",
+          "status": "ok",
+          "total": 253951,
+          "counts": {
+            "lead": 17117,
+            "galvanized-requiring-replacement": 1774,
+            "unknown": 203433,
+            "non-lead": 31627
+          }
+        },
+        {
+          "day": "2026-11-23",
+          "status": "ok",
+          "total": 253951,
+          "counts": {
+            "lead": 17121,
+            "galvanized-requiring-replacement": 1773,
+            "unknown": 203426,
+            "non-lead": 31631
+          }
+        },
+        {
+          "day": "2026-11-24",
+          "status": "ok",
+          "total": 253953,
+          "counts": {
+            "lead": 17139,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203385,
+            "non-lead": 31653
+          }
+        },
+        {
+          "day": "2026-11-25",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17151,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203362,
+            "non-lead": 31668
+          }
+        },
+        {
+          "day": "2026-11-26",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17143,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203354,
+            "non-lead": 31684
+          }
+        },
+        {
+          "day": "2026-11-27",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17143,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203354,
+            "non-lead": 31684
+          }
+        },
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17143,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203354,
+            "non-lead": 31684
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17143,
+            "galvanized-requiring-replacement": 1776,
+            "unknown": 203354,
+            "non-lead": 31684
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17146,
+            "galvanized-requiring-replacement": 1777,
+            "unknown": 203348,
+            "non-lead": 31686
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17092,
+            "galvanized-requiring-replacement": 1773,
+            "unknown": 203327,
+            "non-lead": 31765
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 253957,
+          "counts": {
+            "lead": 17093,
+            "galvanized-requiring-replacement": 1773,
+            "unknown": 203323,
+            "non-lead": 31768
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "denver",
+      "name": "Denver Water",
+      "publisherPage": "https://www.denverwater.org/your-water/water-quality/lead/lead-service-lines/investigative-process",
+      "city": "Denver",
+      "state": "CO",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:53.199Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 311470,
+          "counts": {
+            "lead": 9939,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 21555,
+            "non-lead": 279976
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 311470,
+          "counts": {
+            "lead": 9939,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 21555,
+            "non-lead": 279976
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 311470,
+          "counts": {
+            "lead": 9939,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 21555,
+            "non-lead": 279976
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 311470,
+          "counts": {
+            "lead": 9939,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 21555,
+            "non-lead": 279976
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 311470,
+          "counts": {
+            "lead": 9939,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 21555,
+            "non-lead": 279976
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "philadelphia",
+      "name": "Philadelphia Water Department",
+      "publisherPage": "https://water.phila.gov/service-line/",
+      "city": "Philadelphia",
+      "state": "PA",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:54.010Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 530791,
+          "counts": {
+            "lead": 22500,
+            "galvanized-requiring-replacement": 1709,
+            "unknown": 226092,
+            "non-lead": 280490
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 530791,
+          "counts": {
+            "lead": 22500,
+            "galvanized-requiring-replacement": 1709,
+            "unknown": 226092,
+            "non-lead": 280490
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 530791,
+          "counts": {
+            "lead": 22500,
+            "galvanized-requiring-replacement": 1709,
+            "unknown": 226092,
+            "non-lead": 280490
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 530791,
+          "counts": {
+            "lead": 22500,
+            "galvanized-requiring-replacement": 1709,
+            "unknown": 226092,
+            "non-lead": 280490
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 530791,
+          "counts": {
+            "lead": 22500,
+            "galvanized-requiring-replacement": 1709,
+            "unknown": 226092,
+            "non-lead": 280490
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "dallas",
+      "name": "Dallas Water Utilities",
+      "publisherPage": "https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx",
+      "city": "Dallas",
+      "state": "TX",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:54.990Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 325950,
+          "counts": {
+            "lead": 0,
+            "galvanized-requiring-replacement": 22,
+            "unknown": 252335,
+            "non-lead": 73593
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 325950,
+          "counts": {
+            "lead": 0,
+            "galvanized-requiring-replacement": 22,
+            "unknown": 252335,
+            "non-lead": 73593
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 325950,
+          "counts": {
+            "lead": 0,
+            "galvanized-requiring-replacement": 22,
+            "unknown": 252335,
+            "non-lead": 73593
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 325950,
+          "counts": {
+            "lead": 0,
+            "galvanized-requiring-replacement": 22,
+            "unknown": 252334,
+            "non-lead": 73594
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 325950,
+          "counts": {
+            "lead": 0,
+            "galvanized-requiring-replacement": 23,
+            "unknown": 252334,
+            "non-lead": 73593
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "stlouis",
+      "name": "St. Louis Water Division",
+      "publisherPage": "https://www.arcgis.com/home/item.html?id=80c69343cc2d418fb1796a342a863aac",
+      "city": "St. Louis",
+      "state": "MO",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:55.858Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 112950,
+          "counts": {
+            "lead": 10642,
+            "galvanized-requiring-replacement": 724,
+            "unknown": 53451,
+            "non-lead": 48133
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 112950,
+          "counts": {
+            "lead": 10642,
+            "galvanized-requiring-replacement": 724,
+            "unknown": 53451,
+            "non-lead": 48133
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 112950,
+          "counts": {
+            "lead": 10642,
+            "galvanized-requiring-replacement": 724,
+            "unknown": 53451,
+            "non-lead": 48133
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 112950,
+          "counts": {
+            "lead": 10642,
+            "galvanized-requiring-replacement": 723,
+            "unknown": 53438,
+            "non-lead": 48147
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 112950,
+          "counts": {
+            "lead": 10641,
+            "galvanized-requiring-replacement": 722,
+            "unknown": 53425,
+            "non-lead": 48162
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "dc",
+      "name": "DC Water",
+      "publisherPage": "https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out",
+      "city": "Washington",
+      "state": "DC",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:01:59.535Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 128166,
+          "counts": {
+            "lead": 10312,
+            "galvanized-requiring-replacement": 547,
+            "unknown": 8714,
+            "non-lead": 108593
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 128166,
+          "counts": {
+            "lead": 10312,
+            "galvanized-requiring-replacement": 547,
+            "unknown": 8714,
+            "non-lead": 108593
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 128166,
+          "counts": {
+            "lead": 10312,
+            "galvanized-requiring-replacement": 547,
+            "unknown": 8714,
+            "non-lead": 108593
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 128166,
+          "counts": {
+            "lead": 10311,
+            "galvanized-requiring-replacement": 547,
+            "unknown": 8714,
+            "non-lead": 108594
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 128166,
+          "counts": {
+            "lead": 10312,
+            "galvanized-requiring-replacement": 547,
+            "unknown": 8713,
+            "non-lead": 108594
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "akron",
+      "name": "City of Akron",
+      "publisherPage": "https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493",
+      "city": "Akron",
+      "state": "OH",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:02:00.218Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 89059,
+          "counts": {
+            "lead": 1683,
+            "galvanized-requiring-replacement": 7486,
+            "unknown": 5481,
+            "non-lead": 74409
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 89059,
+          "counts": {
+            "lead": 1683,
+            "galvanized-requiring-replacement": 7486,
+            "unknown": 5481,
+            "non-lead": 74409
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 89059,
+          "counts": {
+            "lead": 1683,
+            "galvanized-requiring-replacement": 7486,
+            "unknown": 5481,
+            "non-lead": 74409
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 89059,
+          "counts": {
+            "lead": 1683,
+            "galvanized-requiring-replacement": 7486,
+            "unknown": 5481,
+            "non-lead": 74409
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 89059,
+          "counts": {
+            "lead": 1683,
+            "galvanized-requiring-replacement": 7486,
+            "unknown": 5481,
+            "non-lead": 74409
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "nys",
+      "name": "New York State Department of Health",
+      "publisherPage": "https://health.data.ny.gov/Health/New-York-State-Lead-Service-Line-Inventory/j63k-4n92",
+      "city": null,
+      "state": "NY",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:02:06.388Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 5863097,
+          "counts": {
+            "lead": 418101,
+            "galvanized-requiring-replacement": 48066,
+            "unknown": 2013403,
+            "non-lead": 3383527
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 5863097,
+          "counts": {
+            "lead": 418101,
+            "galvanized-requiring-replacement": 48066,
+            "unknown": 2013403,
+            "non-lead": 3383527
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 5863097,
+          "counts": {
+            "lead": 418101,
+            "galvanized-requiring-replacement": 48066,
+            "unknown": 2013403,
+            "non-lead": 3383527
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 5863097,
+          "counts": {
+            "lead": 418101,
+            "galvanized-requiring-replacement": 48066,
+            "unknown": 2013403,
+            "non-lead": 3383527
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 5863097,
+          "counts": {
+            "lead": 418101,
+            "galvanized-requiring-replacement": 48066,
+            "unknown": 2013403,
+            "non-lead": 3383527
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "pittsburgh",
+      "name": "Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data",
+      "publisherPage": "https://data.wprdc.org/dataset/lead-risk",
+      "city": null,
+      "state": "PA",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:02:07.861Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-28",
+          "status": "ok",
+          "total": 582184,
+          "counts": {
+            "lead": 20656,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 457603,
+            "non-lead": 103925
+          }
+        },
+        {
+          "day": "2026-11-29",
+          "status": "ok",
+          "total": 582184,
+          "counts": {
+            "lead": 20656,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 457603,
+            "non-lead": 103925
+          }
+        },
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 582184,
+          "counts": {
+            "lead": 20656,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 457603,
+            "non-lead": 103925
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 582184,
+          "counts": {
+            "lead": 20656,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 457603,
+            "non-lead": 103925
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 582184,
+          "counts": {
+            "lead": 20656,
+            "galvanized-requiring-replacement": 0,
+            "unknown": 457603,
+            "non-lead": 103925
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    },
+    {
+      "key": "norfolk",
+      "name": "City of Norfolk Department of Utilities",
+      "publisherPage": "https://data.norfolk.gov/dataset/LCRI-Water-Service-Line-Inventory/62wx-9fci",
+      "city": "Norfolk",
+      "state": "VA",
+      "status": "ok",
+      "takenAt": "2026-12-02T06:02:10.069Z",
+      "stale": false,
+      "days": [
+        {
+          "day": "2026-11-30",
+          "status": "ok",
+          "total": 71279,
+          "counts": {
+            "lead": 229,
+            "galvanized-requiring-replacement": 1400,
+            "unknown": 10416,
+            "non-lead": 59234
+          }
+        },
+        {
+          "day": "2026-12-01",
+          "status": "ok",
+          "total": 71279,
+          "counts": {
+            "lead": 229,
+            "galvanized-requiring-replacement": 1400,
+            "unknown": 10416,
+            "non-lead": 59234
+          }
+        },
+        {
+          "day": "2026-12-02",
+          "status": "ok",
+          "total": 71279,
+          "counts": {
+            "lead": 227,
+            "galvanized-requiring-replacement": 1407,
+            "unknown": 10396,
+            "non-lead": 59249
+          }
+        }
+      ],
+      "fieldsChangedOn": [],
+      "countDrops": []
+    }
+  ]
+}

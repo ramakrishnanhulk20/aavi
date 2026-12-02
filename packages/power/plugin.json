@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "aavi",
+  "version": "0.1.0",
+  "description": "Looks up what a city's public record says about the lead water pipe at a US street address, including when the city lists it as unknown.",
+  "author": { "name": "Aavi" },
+  "license": "MIT",
+  "homepage": "https://aavi.vercel.app",
+  "repository": "https://github.com/ramakrishnanhulk20/aavi",
+  "keywords": [
+    "lead pipe",
+    "lead service line",
+    "water line",
+    "tap water",
+    "lead",
+    "drinking water",
+    "utility",
+    "EPA"
+  ]
+}
