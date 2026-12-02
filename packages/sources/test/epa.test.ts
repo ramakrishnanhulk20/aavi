@@ -29,7 +29,7 @@ describe('epaSystemsAt', () => {
 
     expect(urls).toEqual([
       `${EPA_WATER_BOUNDARY_URL}?geometry=-79.9959%2C40.4406&geometryType=esriGeometryPoint` +
-        '&inSR=4326&spatialRel=intersects&outFields=PWSID%2CPWS_Name&returnGeometry=false&f=json',
+        '&inSR=4326&spatialRel=intersects&outFields=PWSID%2CPWS_Name&returnGeometry=false&resultRecordCount=3&f=json',
     ]);
   });
 

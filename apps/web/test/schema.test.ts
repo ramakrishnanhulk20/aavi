@@ -71,6 +71,52 @@ describe('schema.sql', () => {
     expect(seeded).toEqual([...specs.keys()].sort());
   });
 
+  describe('time rules (fix 13)', () => {
+    const functions = [...raw.matchAll(/create or replace function (\w+)\s*\(([^)]*)\)\s*returns\s+(\w+)([\s\S]*?)\$\$([\s\S]*?)\$\$\s*;/gi)].map(
+      (m) => ({
+        name: m[1]!,
+        args: m[2]!.replace(/\s+/g, ' ').trim(),
+        returns: m[3]!.toLowerCase(),
+        body: m[5]!.replace(/--[^\n]*/g, ''),
+      }),
+    );
+    // The one function that holds the time rules: not the trigger function, and it takes a time.
+    const rule = functions.find((f) => f.returns !== 'trigger' && /timestamptz/i.test(f.args));
+    const trigger = functions.find((f) => f.returns === 'trigger');
+
+    it('has one rule function that takes the current time as an argument', () => {
+      expect(rule, 'no non-trigger function with a timestamptz argument').toBeDefined();
+      const timeArgs = rule!.args.split(',').filter((a) => /timestamptz/i.test(a));
+      expect(timeArgs.length).toBeGreaterThanOrEqual(2);
+      expect(rule!.body).not.toMatch(/\bnow\s*\(\s*\)/i);
+    });
+
+    it('holds the three time rules in that function', () => {
+      expect(rule).toBeDefined();
+      expect(rule!.body).toMatch(/2026-11-17/);
+      expect(rule!.body).toMatch(/10 minutes/);
+      expect(rule!.body).toMatch(/at time zone 'UTC'/i);
+      expect(rule!.body).toMatch(/::\s*date/i);
+    });
+
+    it('has no copy of the rules in the trigger function', () => {
+      expect(trigger).toBeDefined();
+      expect(trigger!.body).not.toMatch(/2026-11-17|10 minutes/);
+    });
+
+    it('calls the rule function from the trigger function with the real time', () => {
+      expect(rule).toBeDefined();
+      expect(trigger).toBeDefined();
+      expect(trigger!.body).toMatch(new RegExp(`${rule!.name}\\s*\\(\\s*new\\.taken_at\\s*,\\s*(pg_catalog\\.)?now\\s*\\(\\s*\\)\\s*\\)`, 'i'));
+    });
+
+    it('still attaches the trigger to both tables on insert', () => {
+      for (const table of ['census_days', 'field_days']) {
+        expect(raw).toMatch(new RegExp(`create trigger \\w+\\s+before insert on ${table}\\b`, 'i'));
+      }
+    });
+  });
+
   it('guards every statement so a second run changes nothing', () => {
     const droppedTriggers = new Set<string>();
     for (const s of statements) {

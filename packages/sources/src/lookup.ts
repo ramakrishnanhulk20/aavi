@@ -113,7 +113,9 @@ export async function matchAtGeocoded(spec: SourceSpec, visitor: GeocoderMatch, 
     // spec's cityField before any Geocoder call.
     const confirmed = await confirmCandidates(spec, home, visitor.matchedAddress, feed.rows, deps);
     if (confirmed === 'failed') return nonAnswer('source-unavailable');
-    if (confirmed.kept.length === 0) return nonAnswer('no-exact-match');
+    if (confirmed.kept.length === 0) {
+      return nonAnswer(confirmed.unconfirmed.length > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match');
+    }
     if (unconfirmedIsMoreSevere(spec, confirmed)) return nonAnswer('could-not-confirm-unique-match');
 
     // Built from the verdicts confirmCandidates already holds, so no row is compared twice.

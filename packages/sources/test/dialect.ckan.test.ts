@@ -60,7 +60,7 @@ describe('CKAN request text for the Pittsburgh spec', () => {
 
   it('sample row request asks for one row id', () => {
     expect(sql(ckan.addressAtUrl(pittsburgh, 7, MATCH_ALL))).toBe(
-      `SELECT a."PROPERTYADDRESS", a."PROPERTYHOUSENUM", a."PROPERTYZIP" ${JOIN} WHERE l."_id" = 7 LIMIT 1`,
+      `SELECT a."PROPERTYADDRESS", a."PROPERTYHOUSENUM", a."PROPERTYFRACTION", a."PROPERTYUNIT", a."PROPERTYZIP" ${JOIN} WHERE l."_id" = 7 LIMIT 1`,
     );
   });
 

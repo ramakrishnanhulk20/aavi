@@ -11,6 +11,8 @@ import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 type RowKind = 'equal' | 'case' | 'whitespace' | 'content' | 'zero' | 'two' | 'null' | 'empty';
 
 const KEPT: RowKind = 'equal';
+// A row the Geocoder cannot pin to one address, or that has no address to send, is unconfirmed rather than dropped.
+const UNCONFIRMED: readonly RowKind[] = ['null', 'empty', 'zero', 'two'];
 const SENT: readonly RowKind[] = ['equal', 'case', 'whitespace', 'content', 'zero', 'two'];
 
 const rowKind: fc.Arbitrary<RowKind> = fc.constantFrom(
@@ -111,8 +113,11 @@ describe('lookup local matching', () => {
           });
 
           const keptCount = kinds.filter((k) => k === KEPT).length;
+          const unconfirmedCount = kinds.filter((k) => UNCONFIRMED.includes(k)).length;
           if (keptCount === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            expect(result).toEqual({
+              state: unconfirmedCount > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
           } else {
             expect(result.state).toBe('answer');
             if (result.state === 'answer') {
@@ -148,10 +153,10 @@ describe('lookup local matching', () => {
     );
   });
 
-  it('gives no-exact-match when the only rows have no address', async () => {
+  it('gives could-not-confirm-unique-match when the only rows have no address', async () => {
     const visitor = fc.sample(geocoderMatch, 1)[0]!;
     const { result, candidateCalls } = await run(visitor, visitor.matchedAddress, ['null', 'empty']);
-    expect(result).toEqual({ state: 'no-exact-match' });
+    expect(result).toEqual({ state: 'could-not-confirm-unique-match' });
     expect(candidateCalls).toHaveLength(0);
   });
 });

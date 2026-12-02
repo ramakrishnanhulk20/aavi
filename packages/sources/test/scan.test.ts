@@ -515,7 +515,8 @@ describe('static scans', () => {
   it('no Date in src outside asof.ts, censusRow.ts and the census stamp, and no clock read in asof.ts', () => {
     // census.ts stamps its own run time and types.ts only names the Date type. Neither is a record date.
     // censusRow.ts reads the date of a daily count row.
-    const allowed = new Set(['src/asof.ts', 'src/census.ts', 'src/censusRow.ts', 'src/types.ts']);
+    // feed.ts reads the clock only as a fallback for the 15 minute field-list cache window, never for a record date.
+    const allowed = new Set(['src/asof.ts', 'src/census.ts', 'src/censusRow.ts', 'src/feed.ts', 'src/types.ts']);
     expect(filesMatching(SRC.filter((f) => !allowed.has(f.rel)), /\bDate\b/)).toEqual([]);
   });
 

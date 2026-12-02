@@ -71,7 +71,9 @@ describe('shapeCities', () => {
         'stale',
         'days',
         'fieldsChangedOn',
+        'countDrops',
       ]);
+      expect(city.publisherPage).toBe(new URL(specs.get(city.key)!.publisherPage).href);
     }
   });
 
@@ -154,6 +156,61 @@ describe('shapeCities', () => {
     it('is empty when the city has no census days', () => {
       const rows = [fieldsRow('dc', at(2 * DAY_MS), HASH_A), fieldsRow('dc', at(DAY_MS), HASH_B)];
       expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([]);
+    });
+  });
+
+  describe('countDrops', () => {
+    // [lead, galvanized, unknown, non-lead] in severity order.
+    function withCounts(source: string, takenAt: string, counts: readonly number[]): Record<string, unknown> {
+      return censusRow(source, takenAt, {
+        total: counts.reduce((a, b) => a + b, 0),
+        ...Object.fromEntries(CENSUS_TABLE.columns.slice(7).map((c, i) => [c, counts[i]])),
+      });
+    }
+    const day = (n: number) => at(n * DAY_MS).slice(0, 10);
+
+    it('lists a fall of 11 percent in lead plus unknown', () => {
+      const rows = [withCounts('dc', at(3 * DAY_MS), [100, 0, 0, 5]), withCounts('dc', at(2 * DAY_MS), [89, 0, 0, 5])];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([day(2)]);
+    });
+
+    it('counts unknown as well as lead', () => {
+      const rows = [withCounts('dc', at(3 * DAY_MS), [50, 0, 50, 0]), withCounts('dc', at(2 * DAY_MS), [50, 0, 39, 0])];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([day(2)]);
+    });
+
+    it('does not list a fall of exactly 10 percent', () => {
+      const rows = [withCounts('dc', at(3 * DAY_MS), [100, 0, 0, 5]), withCounts('dc', at(2 * DAY_MS), [90, 0, 0, 5])];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
+    });
+
+    it('compares a day after a failed day with the last ok day', () => {
+      const rows = [
+        withCounts('dc', at(4 * DAY_MS), [100, 0, 0, 0]),
+        failedCensusRow('dc', at(3 * DAY_MS)),
+        withCounts('dc', at(2 * DAY_MS), [80, 0, 0, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([day(2)]);
+    });
+
+    it('does not list the first day', () => {
+      const rows = [withCounts('dc', at(2 * DAY_MS), [0, 0, 0, 0])];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
+    });
+
+    it('does not list a day after a day with zero lead and unknown', () => {
+      const rows = [withCounts('dc', at(3 * DAY_MS), [0, 0, 0, 9]), withCounts('dc', at(2 * DAY_MS), [0, 0, 0, 1])];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
+    });
+
+    it('is empty for a city with no rows, and only covers the capped days', () => {
+      expect(entry(shapeCities([], NOW), 'dc').countDrops).toEqual([]);
+      const rows = [
+        withCounts('dc', at(100 * DAY_MS), [100, 0, 0, 0]),
+        withCounts('dc', at(99 * DAY_MS), [10, 0, 0, 0]),
+        ...Array.from({ length: 90 }, (_, i) => withCounts('dc', at((90 - i) * DAY_MS), [10, 0, 0, 0])),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
     });
   });
 

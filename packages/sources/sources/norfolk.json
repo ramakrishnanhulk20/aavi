@@ -1,6 +1,7 @@
 {
   "key": "norfolk",
   "order": 10,
+  "fieldsHash": "d9369fd4975c1e7a58b95ff59ff78b4d93ef6b31012757d5910b9715e0ad479e",
   "testBuilding": {
     "number": "810",
     "typedStreet": "Union St",

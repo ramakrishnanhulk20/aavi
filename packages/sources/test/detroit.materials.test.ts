@@ -29,7 +29,8 @@ function sideClasses(publicMaterial: unknown, privateMaterial: unknown) {
   const util = result.utilitySide;
   const home = result.homeSide;
   if (util === 'not-published' || home === 'not-published') throw new Error('Detroit publishes both sides');
-  return { utility: util.class, home: home.class };
+  // Detroit's sides are raise-only, so a side has no class of its own. The class of each material code is on its part.
+  return { utility: util.parts[0]?.class, home: home.parts[0]?.class };
 }
 
 describe('Detroit material codes added after 0.7.0', () => {

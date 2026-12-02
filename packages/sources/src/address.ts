@@ -85,7 +85,14 @@ export function rowAddress(spec: SourceSpec, row: Readonly<Record<string, unknow
     const trimmedNumber = trimEdges(number);
     const trimmedStreet = trimEdges(street);
     if (trimmedNumber === '' || trimmedStreet === '') return null;
-    return `${trimmedNumber} ${trimmedStreet}`;
+    if (spec.fractionField === undefined) return `${trimmedNumber} ${trimmedStreet}`;
+    const fraction = row[spec.fractionField];
+    if (fraction === null || fraction === undefined) return `${trimmedNumber} ${trimmedStreet}`;
+    // A fraction we cannot read as text could name another home, so the row has no usable address.
+    if (typeof fraction !== 'string') return null;
+    const trimmedFraction = trimEdges(fraction);
+    if (trimmedFraction === '') return `${trimmedNumber} ${trimmedStreet}`;
+    return `${trimmedNumber} ${trimmedFraction} ${trimmedStreet}`;
   }
   const address = row[spec.addressField];
   return nonEmptyString(address) ? address : null;

@@ -187,6 +187,9 @@ async function stepCount(caller: Caller): Promise<StepResult> {
   const keys = ['source', 'name', 'askedAt', 'asOf', 'total', 'counts', 'basis', 'version'];
   if (!hasExactKeys(body, keys)) return { pass: false, detail: 'keys differ from the documented keys' };
   if (body.source !== 'detroit') return { pass: false, detail: `source ${printable(body.source)}` };
+  for (const name of ['name', 'askedAt', 'basis', 'version']) {
+    if (typeof body[name] !== 'string') return { pass: false, detail: `${name} is not a string` };
+  }
   const total = body.total;
   if (typeof total !== 'number' || !Number.isSafeInteger(total) || total <= MIN_TOTAL) {
     return { pass: false, detail: `total ${printable(total)} is not above ${MIN_TOTAL}` };
@@ -211,8 +214,22 @@ interface LookupCase {
   building: Building;
   // A source key for an answer, or null for not-covered.
   expectSource: string | null;
+  // The class each city's record said for this public building when read live. Changing a pin is a
+  // decision for the Owner, never a quiet edit.
   expectClass?: Class;
+  // A pinned answer that must come after the confirm step.
+  mustConfirm?: boolean;
 }
+
+// Read live once from each city's own server through the engine's lookup, public buildings only:
+// St. Louis 1200 Market St, Buffalo 65 Niagara Sq, Norfolk 810 Union St. Detroit is the demo address.
+// A source with no entry here is unpinned, and the run fails for it until the Owner pins it.
+const PINNED_CLASS: Readonly<Record<string, Class>> = {
+  detroit: 'lead',
+  stlouis: 'lead',
+  nys: 'unknown',
+  norfolk: 'non-lead',
+};
 
 // San Francisco City Hall has no city spec, so it is not in BUILDINGS. It is a public building (C40).
 const SAN_FRANCISCO_CITY_HALL: Building = {
@@ -225,11 +242,19 @@ const SAN_FRANCISCO_CITY_HALL: Building = {
 function lookupCases(): LookupCase[] {
   const demo = DEMO.find((d) => d.expectedClass === 'lead');
   const cases: LookupCase[] = [];
-  if (demo !== undefined) cases.push({ label: 'detroit demo', building: demo, expectSource: 'detroit', expectClass: 'lead' });
+  const pinned = (source: string): { expectClass?: Class } => {
+    const pin = Object.hasOwn(PINNED_CLASS, source) ? PINNED_CLASS[source] : undefined;
+    return pin === undefined ? {} : { expectClass: pin };
+  };
+  if (demo !== undefined) cases.push({ label: 'detroit demo', building: demo, expectSource: 'detroit', ...pinned('detroit') });
   const stlouis = Object.hasOwn(BUILDINGS, 'stlouis') ? BUILDINGS.stlouis : undefined;
   const nys = Object.hasOwn(BUILDINGS, 'nys') ? BUILDINGS.nys : undefined;
-  if (stlouis !== undefined) cases.push({ label: 'st louis city hall', building: stlouis, expectSource: 'stlouis' });
-  if (nys !== undefined) cases.push({ label: 'buffalo city hall', building: nys, expectSource: 'nys' });
+  const norfolk = Object.hasOwn(BUILDINGS, 'norfolk') ? BUILDINGS.norfolk : undefined;
+  if (stlouis !== undefined) cases.push({ label: 'st louis city hall', building: stlouis, expectSource: 'stlouis', ...pinned('stlouis') });
+  if (nys !== undefined) cases.push({ label: 'buffalo city hall', building: nys, expectSource: 'nys', ...pinned('nys') });
+  if (norfolk !== undefined) {
+    cases.push({ label: 'norfolk city hall', building: norfolk, expectSource: 'norfolk', mustConfirm: true, ...pinned('norfolk') });
+  }
   cases.push({ label: 'san francisco city hall', building: SAN_FRANCISCO_CITY_HALL, expectSource: null });
   return cases;
 }
@@ -260,30 +285,55 @@ async function runLookupCase(caller: Caller, c: LookupCase): Promise<string | nu
   let first = await lookupOnce(caller, address);
   if (typeof first === 'string') return first;
   let body = first.body;
+  let confirmed: string | null = null;
   if (body.state === 'confirm-address' || body.state === 'more-than-one-address') {
     const choice = choiceWithWord(body.choices, c.building.word);
     if (choice === null) return 'no choice holds the check word';
     first = await lookupOnce(caller, address, choice);
     if (typeof first === 'string') return first;
     body = first.body;
+    confirmed = choice;
   }
+  if (c.mustConfirm === true && confirmed === null) return 'expected a choice list and a confirm step';
   if (c.expectSource === null) {
     if (body.state !== 'not-covered') return `state ${printable(body.state)}, expected not-covered`;
-    if (Object.hasOwn(body, 'class')) return 'not-covered carries a class';
+    const extra = Object.keys(body).filter((k) => k !== 'state' && k !== 'waterSystems');
+    if (extra.length > 0) return `not-covered carries ${printable(extra.join(','))}`;
     return null;
   }
   if (body.state !== 'answer') return `state ${printable(body.state)}, expected answer`;
+  const keyBad = answerKeyProblem(body, confirmed !== null);
+  if (keyBad !== null) return keyBad;
   if (body.source !== c.expectSource) return `source ${printable(body.source)}, expected ${c.expectSource}`;
   if (!isClassName(body.class)) return `class ${printable(body.class)} is not a class`;
-  if (c.expectClass !== undefined && body.class !== c.expectClass) {
-    return `class ${printable(body.class)}, expected ${c.expectClass}`;
+  if (confirmed !== null && body.matchedAddress !== confirmed) {
+    return `matchedAddress ${printable(body.matchedAddress)} differs from the confirmed choice`;
   }
+  if (c.expectClass === undefined) {
+    return `no class is pinned for ${c.expectSource}; the Owner must read it live and pin it in PINNED_CLASS`;
+  }
+  if (body.class !== c.expectClass) return `class ${printable(body.class)}, expected ${c.expectClass}`;
   return null;
+}
+
+const ANSWER_KEYS: readonly string[] = [
+  'state', 'matchedAddress', 'class', 'wholeLine', 'utilitySide', 'homeSide', 'recordCount',
+  'sourceName', 'sourceUrl', 'source', 'asOf',
+];
+
+// The site's answer carries the keys above and no others. A missing key that the proof relies on, or any
+// key outside the list, fails the run. The matched address is required after a confirm step.
+function answerKeyProblem(body: Json, needsMatched: boolean): string | null {
+  const extra = Object.keys(body).filter((k) => !ANSWER_KEYS.includes(k));
+  if (extra.length > 0) return `answer carries an undocumented key ${printable(extra[0])}`;
+  const required = needsMatched ? ['state', 'source', 'class', 'matchedAddress'] : ['state', 'source', 'class'];
+  const missing = required.find((k) => !Object.hasOwn(body, k));
+  return missing === undefined ? null : `answer is missing the key ${missing}`;
 }
 
 async function stepLookup(caller: Caller): Promise<StepResult> {
   const cases = lookupCases();
-  if (cases.length !== 4) return { pass: false, detail: 'a demo building is missing from the package' };
+  if (cases.length !== 5) return { pass: false, detail: 'a demo building is missing from the package' };
   const failures: string[] = [];
   for (const c of cases) {
     const why = await runLookupCase(caller, c);
@@ -303,6 +353,10 @@ function isHttps(value: unknown): boolean {
   }
 }
 
+const CITY_ENTRY_KEYS: readonly string[] = [
+  'key', 'name', 'publisherPage', 'city', 'state', 'status', 'takenAt', 'stale', 'days', 'fieldsChangedOn', 'countDrops',
+];
+
 async function stepCities(caller: Caller): Promise<StepResult> {
   const got = ok200(await caller.get('/api/cities', 'cities'));
   if (typeof got === 'string') return { pass: false, detail: got };
@@ -321,6 +375,7 @@ async function stepCities(caller: Caller): Promise<StepResult> {
   for (const key of wanted) {
     const entry = seen.get(key);
     if (entry === undefined) return { pass: false, detail: `missing ${key}` };
+    if (!hasExactKeys(entry, CITY_ENTRY_KEYS)) return { pass: false, detail: `${key} keys differ from the documented keys` };
     if (typeof entry.name !== 'string' || entry.name === '') return { pass: false, detail: `${key} has no name` };
     if (!isHttps(entry.publisherPage)) return { pass: false, detail: `${key} has no https publisherPage` };
   }

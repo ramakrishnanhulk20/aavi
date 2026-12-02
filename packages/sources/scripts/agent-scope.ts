@@ -263,6 +263,89 @@ export function diffClassMaps(oldSpec: SourceSpec | 'none', newSpec: SourceSpec)
 }
 
 // ---------------------------------------------------------------------------
+// Match field diff
+// ---------------------------------------------------------------------------
+
+export interface MatchFieldDiffLine {
+  field: string;
+  before: string;
+  after: string;
+}
+
+export const MATCH_FIELD_MARK = 'changes which record answers';
+
+const TOP_LEVEL_MATCH_FIELDS = [
+  'locality',
+  'cityField',
+  'zipField',
+  'houseNumberField',
+  'fractionField',
+  'unitField',
+  'exclude',
+] as const;
+
+// A value that cannot be read counts as absent: the diff must never throw on a pull request's input.
+function stable(value: unknown): string | undefined {
+  try {
+    return value === undefined ? undefined : JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function endpointHost(spec: SourceSpec): string | undefined {
+  const endpoint: unknown = spec.endpoint;
+  if (typeof endpoint !== 'string') return stable(endpoint);
+  try {
+    return new URL(endpoint).host;
+  } catch {
+    return endpoint;
+  }
+}
+
+// What picks the record for an address, as name and printable value pairs. Class maps are
+// left out on purpose: diffClassMaps reports those.
+function matchValues(spec: SourceSpec | 'none'): Map<string, string> {
+  const values = new Map<string, string>();
+  if (spec === 'none') return values;
+  try {
+    for (const declared of declaredParts(spec)) {
+      const value = stable({ field: declared.part.field, role: declared.role });
+      if (value !== undefined) values.set(declared.path, value);
+    }
+  } catch {
+    // Parts that cannot be read are treated as absent.
+  }
+  for (const name of TOP_LEVEL_MATCH_FIELDS) {
+    const value = stable((spec as unknown as Record<string, unknown>)[name]);
+    if (value !== undefined) values.set(name, value);
+  }
+  const host = endpointHost(spec);
+  if (host !== undefined) values.set('endpoint host', host);
+  const hash = stable((spec as unknown as Record<string, unknown>)['fieldsHash']);
+  if (hash !== undefined) values.set('fieldsHash', hash);
+  return values;
+}
+
+export function diffMatchFields(oldSpec: SourceSpec | 'none', newSpec: SourceSpec): MatchFieldDiffLine[] {
+  const before = matchValues(oldSpec);
+  const after = matchValues(newSpec);
+  const names = [...after.keys(), ...[...before.keys()].filter((n) => !after.has(n))];
+  const lines: MatchFieldDiffLine[] = [];
+  for (const field of names) {
+    const oldValue = before.get(field);
+    const newValue = after.get(field);
+    if (oldValue === newValue) continue;
+    lines.push({
+      field,
+      before: oldValue === undefined ? 'none' : printableLine(oldValue),
+      after: newValue === undefined ? 'none' : printableLine(newValue),
+    });
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
 // Command
 // ---------------------------------------------------------------------------
 
@@ -414,6 +497,12 @@ export async function main(argv: readonly string[], io: Io, deps: ScopeDeps = re
         // Cut the data first so the suffix is never cut off.
         say(line.towardNonLead ? `${text.slice(0, MAX_PRINTED - TOWARD_NON_LEAD_SUFFIX.length - 1)} ${TOWARD_NON_LEAD_SUFFIX}` : text);
       }
+    }
+
+    for (const line of diffMatchFields(oldSpec, newSpec)) {
+      const text = `match: ${printableLine(line.field)} ${line.before} -> ${line.after}`;
+      // Cut the data first so the mark is never cut off.
+      say(`${text.slice(0, MAX_PRINTED - MATCH_FIELD_MARK.length - 4)} -- ${MATCH_FIELD_MARK}`);
     }
 
     const b = newSpec.testBuilding;

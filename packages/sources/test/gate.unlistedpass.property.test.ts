@@ -9,6 +9,7 @@ import { assertValidSpec } from '../src/spec.js';
 import { engineKeyFor } from '../src/classify.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
+import { liveSpec, withFieldList } from './helpers/fieldListStub.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const KEY = 'zzunlistedpass';
@@ -16,11 +17,12 @@ const HOST = 'unlistedpass-fixture.example';
 const LEAD_MAP = { PB: 'lead', COP: 'non-lead' };
 const W_MAP = { Lead: 'lead', 'Non-Lead': 'non-lead', Unknown: 'unknown' };
 
-const spec = {
+const rawSpec = {
   key: KEY,
   name: 'Fixture Water Department',
   order: 1,
   testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+  fieldsHash: '0'.repeat(64),
   publisherPage: `https://${HOST}/lead`,
   dialect: 'arcgis',
   endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,
@@ -32,6 +34,7 @@ const spec = {
   utilitySide: { raiseOnly: [{ field: 'U', classMap: LEAD_MAP }] },
   homeSide: { raiseOnly: [{ field: 'H', classMap: LEAD_MAP }] },
 } as unknown as SourceSpec;
+const spec = liveSpec(rawSpec);
 assertValidSpec(spec);
 
 const registry: Registry = { specFor: (key) => (key === KEY ? spec : undefined) };
@@ -65,11 +68,11 @@ describe('gate: unlisted values alone', () => {
     await fc.assert(
       fc.asyncProperty(rows, async (list) => {
         const total = list.reduce((sum, r) => sum + r.n, 0);
-        const fake = createFakeFetch((url) =>
+        const fake = createFakeFetch(withFieldList(spec, (url) =>
           url.searchParams.has('returnCountOnly')
             ? { json: { count: total } }
             : { json: { features: list.map((r) => ({ attributes: r })) } },
-        );
+        ));
         const out: string[] = [];
         const code = await main([KEY], { out: (l) => out.push(l), err: () => {} }, { fetch: fake.fetch }, async () => registry);
 

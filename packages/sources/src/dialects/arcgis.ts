@@ -199,6 +199,31 @@ export function readRecordDate(body: unknown): LayerDateOutcome {
 interface LayerFieldInfo {
   name: string;
   type: string;
+  codes?: readonly string[];
+}
+
+function byCodePoint(a: string, b: string): number {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) {
+    const d = (x[i] as string).codePointAt(0)! - (y[i] as string).codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
+
+// Only a coded-value domain gives codes. A range domain, a null domain or a malformed one gives none.
+function codesOf(domain: unknown): string[] | undefined {
+  if (!isObject(domain) || domain.type !== 'codedValue' || !Array.isArray(domain.codedValues)) return undefined;
+  const codes: string[] = [];
+  for (const value of domain.codedValues) {
+    if (!isObject(value)) return undefined;
+    const code = value.code;
+    if (typeof code !== 'string' && typeof code !== 'number') return undefined;
+    codes.push(String(code));
+  }
+  return [...new Set(codes)].sort(byCodePoint);
 }
 
 type LayerFieldListOutcome =
@@ -221,7 +246,8 @@ export function readFieldList(_spec: SourceSpec, bodies: readonly unknown[]): La
     if (!isObject(entry) || typeof entry.name !== 'string' || typeof entry.type !== 'string') {
       return { kind: 'failed', reason: 'bad-shape' };
     }
-    fields.push({ name: entry.name, type: entry.type });
+    const codes = codesOf(entry.domain);
+    fields.push(codes === undefined ? { name: entry.name, type: entry.type } : { name: entry.name, type: entry.type, codes });
   }
   return { kind: 'fields', fields };
 }

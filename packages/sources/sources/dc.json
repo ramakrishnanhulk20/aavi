@@ -1,6 +1,7 @@
 {
   "key": "dc",
   "order": 6,
+  "fieldsHash": "3fc64ebc4e15ffaac4dc215d9bb84a321d82a13dc16a4ca8659b40636b2bf3fe",
   "testBuilding": {
     "number": "2000",
     "typedStreet": "14th St NW",

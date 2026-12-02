@@ -25,7 +25,7 @@ describe('classifyRecord examples', () => {
       class: 'unknown',
     });
     expect(result.homeSide).toEqual({
-      class: 'unknown',
+      class: null,
       parts: [{ field: 'PRIVATEMATERIAL', role: 'raise-only', raw: null, class: 'unknown' }],
     });
   });

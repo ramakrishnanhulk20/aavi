@@ -11,6 +11,7 @@
     "accuracy": "npm run accuracy -w @aavi/sources --",
     "census": "npm run census -w @aavi/sources --",
     "crosscheck": "npm run crosscheck -w @aavi/sources --",
+    "fingerprint": "npm run fingerprint -w @aavi/sources --",
     "gate": "npm run gate -w @aavi/sources --",
     "lookup": "npm run lookup -w @aavi/sources --",
     "prove": "npm run prove -w @aavi/sources --",

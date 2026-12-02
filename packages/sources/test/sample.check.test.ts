@@ -7,6 +7,7 @@ import { CHECK_COUNT, checkSample } from '../src/sample.js';
 import type { CheckResult } from '../src/sample.js';
 import { specFor } from '../src/specs.js';
 import type { Deps, SourceSpec } from '../src/types.js';
+import { fieldListBody, liveSpec } from './helpers/fieldListStub.js';
 
 function fixture(city: string, name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${city}/${name}`, import.meta.url)), 'utf8'));
@@ -17,8 +18,8 @@ const json = (body: unknown): Response => new Response(JSON.stringify(body), { s
 // Takes the last five positions, so the five draws are distinct and every one is read.
 const lastFive: Deps['randomInt'] = (max) => max - 1;
 
-const philadelphia = specFor('philadelphia') as SourceSpec;
-const nys = specFor('nys') as SourceSpec;
+const philadelphia = liveSpec(specFor('philadelphia') as SourceSpec);
+const nys = liveSpec(specFor('nys') as SourceSpec);
 
 // Philadelphia is ArcGIS: a count call, then one row per call by offset. The five recorded features have
 // no gaps, so each call gets the next one. `edit` changes a copy of the features in memory only.
@@ -31,7 +32,9 @@ function arcgisWorld(options: { edit?: (attributes: Record<string, unknown>[]) =
   const fetchStub = (async (input: string | URL | Request): Promise<Response> => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.searchParams.get('returnCountOnly') === 'true') return json(fixture('philadelphia', 'feed-count.json'));
-    if (!url.searchParams.has('resultOffset')) return json(fixture('philadelphia', 'layer.json'));
+    if (!url.searchParams.has('resultOffset')) {
+      return json({ ...fixture('philadelphia', 'layer.json'), ...fieldListBody(philadelphia) });
+    }
     outFields.push((url.searchParams.get('outFields') ?? '').split(','));
     const at = rowCalls;
     rowCalls += 1;
@@ -48,7 +51,7 @@ function socrataWorld(ids: string[]) {
   let idCalls = 0;
   const fetchStub = (async (input: string | URL | Request): Promise<Response> => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
-    if (url.pathname.startsWith('/api/views/')) return json(fixture('nys', 'layer.json'));
+    if (url.pathname.startsWith('/api/views/')) return json({ ...fixture('nys', 'layer.json'), ...fieldListBody(nys) });
     const select = url.searchParams.get('$select') ?? '';
     if (select.startsWith('count(')) return json(fixture('nys', 'feed-count.json'));
     selects.push(select);

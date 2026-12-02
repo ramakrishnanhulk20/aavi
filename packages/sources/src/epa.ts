@@ -32,6 +32,7 @@ export async function epaSystemsAt(point: Point, deps: Deps): Promise<WaterSyste
     spatialRel: 'intersects',
     outFields: 'PWSID,PWS_Name',
     returnGeometry: 'false',
+    resultRecordCount: String(MAX_SYSTEMS),
     f: 'json',
   });
 

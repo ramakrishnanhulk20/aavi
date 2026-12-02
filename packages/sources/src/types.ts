@@ -47,6 +47,11 @@ export interface SourceSpec {
   zipField?: string;
   // Split pattern only: the column that holds the house number apart from the street.
   houseNumberField?: string;
+  // Split pattern only: optional columns for a house fraction ("1/2") and a unit.
+  fractionField?: string;
+  unitField?: string;
+  // SHA-256 of the sorted field names, types and coded values this spec reads. A live mismatch is source-changed.
+  fieldsHash: string;
   timeoutMs?: number;
   groupTimeoutMs?: number;
   exclude?: { field: string; value: string };
@@ -63,6 +68,7 @@ export type NonAnswerState =
   | 'no-exact-match'
   | 'could-not-confirm-unique-match'
   | 'source-unavailable'
+  | 'source-changed'
   | 'not-covered'
   | 'could-not-confirm-utility';
 
@@ -101,7 +107,8 @@ export interface PartResult {
 
 // parts are in spec order, official first.
 export interface SideRecord {
-  class: Class;
+  // null when the side has no official part. The raw values still show.
+  class: Class | null;
   parts: readonly PartResult[];
 }
 

@@ -1,8 +1,8 @@
 // Covers the response keys of GET /api/count, askedAt apart from asOf, the cache header on success,
-// no-store and 503 on a census failure or a refused gate, and that the Store is never read.
+// the short s-maxage=30 window and 503 on a census failure, a non-answer with no census call when the\n// count-refresh draw is refused, and that the Store is never read.
 // It does not cover the real census, the real limiter, the guard refusals or Detroit's server:
 // census and sourceAsOf are replaced with in-memory results and the limiter always allows.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@aavi/sources", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@aavi/sources")>()),
@@ -44,6 +44,10 @@ const asOfMock = vi.mocked(sourceAsOf);
 function get(): Request {
   return new Request("https://aavi.example/api/count");
 }
+
+beforeEach(() => {
+  gate.beforeRequest.mockResolvedValue(true);
+});
 
 afterEach(() => {
   countMock.mockReset();
@@ -88,29 +92,29 @@ describe("GET /api/count", () => {
     );
   });
 
-  it("gives 503, no-store and no class when the census fails", async () => {
+  it("gives 503, a 30 second cache and no class when the census fails", async () => {
     countMock.mockRejectedValue(new Error("upstream said 500 for https://secret.example"));
     asOfMock.mockResolvedValue(AS_OF);
     const response = await GET(get());
     const text = await response.text();
     expect(response.status).toBe(503);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cache-Control")).toBe("public, s-maxage=30");
     expect(JSON.parse(text)).toEqual({ state: "source-unavailable" });
     expect(text).not.toMatch(/secret|500|counts|total/);
   });
 
-  it("gives 503 and no-store when the gate refuses the call", async () => {
+  it("gives a non-answer with no census call when the count-refresh draw is refused", async () => {
     gate.beforeRequest.mockResolvedValue(false);
-    countMock.mockImplementation(async (_spec, deps) => {
-      if ((await deps?.beforeRequest?.("detroit")) === false) throw new Error("gate");
-      return COUNTED;
-    });
+    countMock.mockResolvedValue(COUNTED);
     asOfMock.mockResolvedValue(AS_OF);
     const response = await GET(get());
-    expect(response.status).toBe(503);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(await response.json()).toEqual({ state: "source-unavailable" });
-    expect(gate.beforeRequest).toHaveBeenCalledWith("detroit");
+    const text = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, s-maxage=30");
+    expect(JSON.parse(text)).toEqual({ state: "source-unavailable" });
+    expect(text).not.toMatch(/counts|total/);
+    expect(gate.beforeRequest).toHaveBeenCalledWith("count-refresh");
+    expect(countMock).not.toHaveBeenCalled();
   });
 
   it("gives 503 when the source date read fails", async () => {
@@ -118,7 +122,8 @@ describe("GET /api/count", () => {
     asOfMock.mockRejectedValue(new Error("down"));
     const response = await GET(get());
     expect(response.status).toBe(503);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cache-Control")).toBe("public, s-maxage=30");
+    expect(await response.json()).toEqual({ state: "source-unavailable" });
   });
 
   it("answers 200 with no-store when only the date read failed", async () => {

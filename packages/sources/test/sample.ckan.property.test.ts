@@ -20,6 +20,7 @@ const spec: SourceSpec = {
   name: 'Test City Lead Data',
   order: 1,
   testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+    fieldsHash: '0'.repeat(64),
   publisherPage: 'https://example.org/lead',
   dialect: 'ckan',
   endpoint: 'https://data.example.org/api/3/action/datastore_search_sql',

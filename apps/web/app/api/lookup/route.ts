@@ -4,6 +4,7 @@ import { socrataAppToken } from '../../../src/env'
 import { runPipeline, type HandlerContext, type HandlerOutcome } from '../../../src/pipeline'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 const RAW_CAP = 120
 const NAME_CAP = 120
@@ -34,7 +35,8 @@ function partBody(part: PartResult) {
 
 function sideBody(side: SideResult) {
   if (side === 'not-published') return side
-  return { class: side.class, parts: side.parts.map(partBody) }
+  // A side with no official part has a null class. It stays null in the body.
+  return { class: side.class ?? null, parts: side.parts.map(partBody) }
 }
 
 function asOfBody(asOf: AsOf) {
@@ -108,6 +110,7 @@ function toBody(result: LookupResult): { body: Record<string, unknown>; state: s
     case 'no-exact-match':
     case 'could-not-confirm-unique-match':
     case 'source-unavailable':
+    case 'source-changed':
       return { state: result.state, body: { state: result.state } }
     default:
       return unavailable()

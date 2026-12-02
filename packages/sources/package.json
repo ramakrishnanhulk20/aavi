@@ -1,6 +1,6 @@
 {
   "name": "@aavi/sources",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -30,6 +30,7 @@
     "accuracy": "node --dns-result-order=ipv4first dist/scripts/accuracy.js",
     "census": "node --dns-result-order=ipv4first dist/scripts/census.js",
     "crosscheck": "node --dns-result-order=ipv4first dist/scripts/crosscheck.js",
+    "fingerprint": "node --dns-result-order=ipv4first dist/scripts/fingerprint.js",
     "gate": "node --dns-result-order=ipv4first dist/scripts/gate.js",
     "lookup": "node --dns-result-order=ipv4first dist/scripts/lookup.js",
     "prove": "node --dns-result-order=ipv4first dist/scripts/prove.js",

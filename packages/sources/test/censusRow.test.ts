@@ -7,6 +7,7 @@ import {
   dayRows,
   parseCensusLine,
   parseFieldsLine,
+  parseStoredRow,
   rowValues,
   type CensusDayRow,
   type FieldsDayRow,
@@ -219,5 +220,47 @@ describe('table shape and rowValues', () => {
     const values = rowValues(row);
     expect(values).toEqual([SOURCE, '2026-12-01', '2026-12-01T10:00:00.000Z', 'ok', 2, HASH]);
     expect(values).toHaveLength(FIELDS_TABLE.columns.length);
+  });
+});
+
+// Fix 13 (C48): the day rule. A row dated after today in UTC is refused, even inside the 10 minute slack.
+describe('day rule', () => {
+  const LATE = Date.parse('2026-12-01T23:55:00.000Z');
+  const TOMORROW = '2026-12-02T00:03:00.000Z';
+
+  it('refuses a census line dated tomorrow, even less than 10 minutes ahead', () => {
+    expect(parseCensusLine(success({ takenAt: TOMORROW }), LATE)).toBe('bad-time');
+    expect(parseCensusLine(failure({ takenAt: TOMORROW }), LATE)).toBe('bad-time');
+  });
+
+  it('refuses a fields line dated tomorrow', () => {
+    expect(parseFieldsLine(fieldsLine({ takenAt: TOMORROW }), LATE)).toBe('bad-time');
+  });
+
+  it('refuses a stored row dated tomorrow', () => {
+    const row = {
+      source: SOURCE,
+      day: '2026-12-02',
+      taken_at: TOMORROW,
+      status: 'feed-error',
+      version: null,
+      basis: null,
+      total: null,
+      lead: null,
+      grr: null,
+      unknown: null,
+      non_lead: null,
+    };
+    expect(parseStoredRow(row, LATE)).toBe('bad-time');
+  });
+
+  it('accepts a line dated today, at the end of the UTC day', () => {
+    const row = parseCensusLine(success({ takenAt: '2026-12-01T23:59:59.000Z' }), LATE);
+    expect(typeof row).toBe('object');
+  });
+
+  it('accepts a line dated today and refuses one before the first census', () => {
+    expect(typeof parseCensusLine(success({ takenAt: '2026-12-01T10:00:00.000Z' }), LATE)).toBe('object');
+    expect(parseCensusLine(success({ takenAt: '2026-11-16T23:59:59.000Z' }), LATE)).toBe('bad-time');
   });
 });

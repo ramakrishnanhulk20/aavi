@@ -1,6 +1,7 @@
 {
   "key": "detroit",
   "order": 1,
+  "fieldsHash": "bd4c416b682f60b50a8658957b1a47667d40f919a19f77480912717650dad5ad",
   "testBuilding": {
     "number": "2",
     "typedStreet": "Woodward Ave",

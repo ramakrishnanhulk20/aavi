@@ -293,6 +293,8 @@ const PITTSBURGH_DESIGN = {
   locality: { state: 'PA', stateFips: '42', countyGeoids: ['42003'] },
   addressField: 'PROPERTYADDRESS',
   houseNumberField: 'PROPERTYHOUSENUM',
+  fractionField: 'PROPERTYFRACTION',
+  unitField: 'PROPERTYUNIT',
   addressPattern: 'split',
   zipField: 'PROPERTYZIP',
   timeoutMs: 30000,
@@ -316,7 +318,10 @@ describe('pittsburgh spec', () => {
 
   it('file equals the object in the design, entry by entry', () => {
     const parsed = JSON.parse(readFileSync(join(PACKAGE_FOLDER, 'sources', 'pittsburgh.json'), 'utf8'));
-    expect(parsed).toStrictEqual(PITTSBURGH_DESIGN);
+    // The fingerprint is pasted by the owner after a live read, so only its form is pinned here.
+    const { fieldsHash, ...rest } = parsed;
+    expect(fieldsHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(rest).toStrictEqual(PITTSBURGH_DESIGN);
   });
 
   it('both class maps list exactly LEAD, NOT LEAD and UNKNOWN', () => {
@@ -362,7 +367,7 @@ describe('pittsburgh spec', () => {
 });
 
 describe('nys spec', () => {
-  const NYS_HASH = '8e083f95d77f55719bdcdf38a3f6808e53a24fe035715608345cde27bfbdf9dd';
+  const NYS_HASH = '4f401e3a87406cddfb0adedb0f409d97a1f6e26a385193cbf47bba1b33264962';
   const row = (over: Record<string, unknown>) => ({
     sl_category: 'Non-Lead',
     current_public_side_sl: 'Copper',
@@ -418,10 +423,10 @@ describe('nys spec', () => {
     // On an unknown whole line, a galvanized raise-only part lifts the overall class.
     const lifted = classifyRecord(row({ sl_category: 'Unknown', current_public_side_sl: curly }), spec);
     expect(lifted.overall).toBe(GZ);
-    expect(lifted.utilitySide).toMatchObject({ class: GZ });
+    expect(lifted.utilitySide).toMatchObject({ class: null, parts: [{ class: GZ }] });
 
     const unread = classifyRecord(row({ customer_sl_material: circled }), spec);
-    expect(homePart(unread).class).toBe(UN);
+    expect(homePart(unread).parts[0]?.class).toBe(UN);
   });
 
   it('a value that differs from a listed key only by a straight quote reads unknown', () => {
@@ -430,7 +435,7 @@ describe('nys spec', () => {
       row({ sl_category: 'Unknown', current_public_side_sl: '1/2" galvanized' }),
       spec,
     );
-    expect(r.utilitySide).toMatchObject({ class: UN });
+    expect(r.utilitySide).toMatchObject({ class: null, parts: [{ class: UN }] });
     expect(r.overall).toBe(UN);
   });
 
@@ -438,13 +443,13 @@ describe('nys spec', () => {
     const spec = need('nys');
     const r = classifyRecord({ sl_category: 'Non-Lead', current_public_side_sl: 'Copper' }, spec);
     const side = homePart(r);
-    expect(side.class).toBe(UN);
+    expect(side.class).toBeNull();
     expect(side.parts[0]).toMatchObject({ field: 'customer_sl_material', raw: null, class: UN });
 
     const none = classifyRecord({}, spec);
     expect(none.overall).toBe(UN);
-    expect(none.utilitySide).toMatchObject({ class: UN });
-    expect(none.homeSide).toMatchObject({ class: UN });
+    expect(none.utilitySide).toMatchObject({ class: null, parts: [{ class: UN }] });
+    expect(none.homeSide).toMatchObject({ class: null, parts: [{ class: UN }] });
   });
 
   it('non-lead reads only from a whole listed key', () => {

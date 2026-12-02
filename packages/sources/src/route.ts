@@ -2,6 +2,7 @@ import { asciiUpper } from './address.js';
 import { buildAnswer } from './answer.js';
 import { layerEditAsOf } from './asof.js';
 import { epaSystemsAt } from './epa.js';
+import { cachedFieldList, fieldFingerprint, fingerprintFields } from './feed.js';
 import { geocode } from './geocode.js';
 import { matchAtGeocoded, pickMatch } from './lookup.js';
 import { specs as registry } from './specs.js';
@@ -11,7 +12,13 @@ export const TIME_BUDGET_MS = 25_000;
 const MAX_ADDRESS = 100;
 const MAX_CONFIRM = 200;
 
-type PlainState = 'address-not-found' | 'source-unavailable' | 'could-not-confirm-unique-match' | 'no-exact-match' | 'not-covered';
+type PlainState =
+  | 'address-not-found'
+  | 'source-unavailable'
+  | 'source-changed'
+  | 'could-not-confirm-unique-match'
+  | 'no-exact-match'
+  | 'not-covered';
 
 // The only place this file makes a non-answer. The object has one property, so no
 // class can ride along with a failure (C3).
@@ -38,10 +45,22 @@ export function candidatesFor(geo: GeoCodes | null, specs: readonly SourceSpec[]
   return out;
 }
 
+// Reads the live field list (cached) and compares its fingerprint with the Spec's. A failed read
+// and a changed shape are both non-answers, so no class can follow either (C3, C14).
+export async function checkFields(spec: SourceSpec, deps: Deps = {}): Promise<'ok' | 'source-unavailable' | 'source-changed'> {
+  const read = await cachedFieldList(spec, deps);
+  if (read.kind !== 'fields') return 'source-unavailable';
+  const names = new Set<string>(fingerprintFields(spec));
+  const live = fieldFingerprint(read.fields.filter((f) => names.has(f.name)));
+  return live === spec.fieldsHash ? 'ok' : 'source-changed';
+}
+
 // One source, one Census match already chosen. It shares matchAtGeocoded with lookup (C8)
 // and makes no Census call.
 export async function lookupAtMatch(spec: SourceSpec, match: GeocoderMatch, deps: Deps = {}): Promise<LookupResult> {
   try {
+    const fieldCheck = await checkFields(spec, deps);
+    if (fieldCheck !== 'ok') return plain(fieldCheck);
     const matched = await matchAtGeocoded(spec, match, deps);
     if (matched.state !== 'matched') return matched;
     const answer = buildAnswer(spec, matched.matchedAddress, matched.kept);
@@ -63,6 +82,7 @@ export function combine(results: readonly LookupResult[], specs: readonly Source
     const answers: { answer: Answer; spec: SourceSpec }[] = [];
     let unavailable = false;
     let unconfirmed = false;
+    let changed = false;
     results.forEach((r, i) => {
       const spec = specs[i] as SourceSpec;
       if (r === undefined || r === null) {
@@ -71,12 +91,18 @@ export function combine(results: readonly LookupResult[], specs: readonly Source
         answers.push({ answer: r, spec });
       } else if (r.state === 'could-not-confirm-unique-match') {
         unconfirmed = true;
+      } else if (r.state === 'source-changed') {
+        changed = true;
       } else if (r.state !== 'no-exact-match') {
         unavailable = true;
       }
     });
 
     if (unavailable) return plain('source-unavailable');
+    // Owner decision: source-changed answers only when it is the sole non-definite kind.
+    // Next to an unconfirmed match it falls to source-unavailable (Requirement 1.12).
+    if (changed && unconfirmed) return plain('source-unavailable');
+    if (changed) return plain('source-changed');
     if (unconfirmed) return plain('could-not-confirm-unique-match');
     if (answers.length >= 2) {
       return Object.freeze({

@@ -1,6 +1,7 @@
 {
   "key": "stlouis",
   "order": 5,
+  "fieldsHash": "e61f65e5ea346f833c022434fce6a274db369617cd86d11eaa45d560d534b878",
   "testBuilding": {
     "number": "1200",
     "typedStreet": "Market St",

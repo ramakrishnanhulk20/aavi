@@ -1,6 +1,7 @@
 {
   "key": "akron",
   "order": 7,
+  "fieldsHash": "8642b7eb3b27b7d6e5d1182f87accbf64c5ee3570f2977e004208d45ef496452",
   "testBuilding": {
     "number": "166",
     "typedStreet": "S High St",

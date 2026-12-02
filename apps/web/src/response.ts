@@ -39,10 +39,16 @@ function baseHeaders(cache: string): Headers {
   return headers;
 }
 
-export function jsonResponse(route: RouteName, body: unknown, ok = true, status = 200): Response {
+export function jsonResponse(
+  route: RouteName,
+  body: unknown,
+  ok = true,
+  status = 200,
+  cacheOverride?: string,
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: baseHeaders(cacheControl(route, ok)),
+    headers: baseHeaders(cacheOverride ?? cacheControl(route, ok)),
   });
 }
 
@@ -54,9 +60,8 @@ export function refusal(reason: RefusalReason): Response {
   });
 }
 
-export function tooManyRequests(): Response {
-  return new Response(JSON.stringify(TOO_MANY_REQUESTS_BODY), {
-    status: 429,
-    headers: baseHeaders(NO_STORE),
-  });
+export function tooManyRequests(retryAfterSeconds: number): Response {
+  const headers = baseHeaders(NO_STORE);
+  headers.set('Retry-After', String(Math.max(1, Math.ceil(retryAfterSeconds))));
+  return new Response(JSON.stringify(TOO_MANY_REQUESTS_BODY), { status: 429, headers });
 }

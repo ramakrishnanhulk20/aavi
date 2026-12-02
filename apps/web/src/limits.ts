@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import { Redis, type UpstashRequest, type UpstashResponse } from "@upstash/redis";
+import { kvRestApiToken, kvRestApiUrl } from "./env.ts";
 import {
   CLIENT_LIMITS,
   createFallbackLimiter,
@@ -10,7 +11,7 @@ import {
 
 export const COUNTER_TIMEOUT_MS = 1000;
 export const WINDOW_SECONDS = 60;
-export const LABEL_CAPS = { census: 300, epa: 30 } as const;
+export const LABEL_CAPS = { census: 300, epa: 30, countRefresh: 6 } as const;
 export const SPEC_KEY_CAP = 120;
 
 export interface Limits {
@@ -21,7 +22,7 @@ export interface Limits {
 }
 
 export interface LimitsOptions {
-  /** Tests inject a client. Production leaves this out and gets Redis.fromEnv(). */
+  /** Tests inject a client. Production leaves this out and the client is built from env.ts. */
   redis?: Redis;
   fallback?: FallbackLimiter;
   timeoutMs?: number;
@@ -30,6 +31,7 @@ export interface LimitsOptions {
 export function labelCap(label: string): number {
   if (label === "census") return LABEL_CAPS.census;
   if (label === "epa") return LABEL_CAPS.epa;
+  if (label === "count-refresh") return LABEL_CAPS.countRefresh;
   return SPEC_KEY_CAP;
 }
 
@@ -49,6 +51,41 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
+const MAX_STORE_RESPONSE_CHARS = 100_000;
+
+interface Requester {
+  request<TResult = unknown>(req: UpstashRequest): Promise<UpstashResponse<TResult>>;
+}
+
+// The @upstash/redis constructor reads UPSTASH_CONSOLE, VERCEL and AWS_REGION when it
+// builds its own HTTP client. A requester of our own keeps the process to the four
+// env.ts names. It sends the same REST calls, refuses redirects (a redirect could carry
+// the token to another host) and bounds time and size (C21).
+function storeRequester(url: string, token: string, timeoutMs: number): Requester {
+  const base = url.replace(/\/$/, "");
+  return {
+    async request<TResult = unknown>(req: UpstashRequest): Promise<UpstashResponse<TResult>> {
+      const target = [base, ...(req.path ?? []).map((part) => encodeURIComponent(part))].join("/");
+      const response = await fetch(target, {
+        method: "POST",
+        headers: {
+          ...req.headers,
+          "Content-Type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(req.body),
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const text = await response.text();
+      if (text.length > MAX_STORE_RESPONSE_CHARS) throw new Error("store response too large");
+      const parsed = JSON.parse(text) as UpstashResponse<TResult>;
+      if (!response.ok) throw new Error(`store error: ${String(parsed.error ?? response.status)}`);
+      return parsed;
+    },
+  };
+}
+
 export function createLimits(options: LimitsOptions = {}): Limits {
   const fallback = options.fallback ?? createFallbackLimiter();
   const timeoutMs = options.timeoutMs ?? COUNTER_TIMEOUT_MS;
@@ -57,7 +94,7 @@ export function createLimits(options: LimitsOptions = {}): Limits {
   const labelLimiters = new Map<number, Ratelimit>();
 
   function store(): Redis {
-    redis ??= Redis.fromEnv();
+    redis ??= new Redis(storeRequester(kvRestApiUrl(), kvRestApiToken(), timeoutMs));
     return redis;
   }
 
@@ -68,6 +105,7 @@ export function createLimits(options: LimitsOptions = {}): Limits {
       limiter: Ratelimit.slidingWindow(tokens, `${WINDOW_SECONDS} s`),
       prefix,
       analytics: false,
+      enableTelemetry: false,
     });
   }
 

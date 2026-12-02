@@ -11,6 +11,7 @@ import { lookupAddress } from '../src/route.js';
 import { specFor } from '../src/specs.js';
 import type { Deps, SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
+import { freshClock, liveSpec, withFieldList } from './helpers/fieldListStub.js';
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -22,7 +23,7 @@ function spec(key: string): SourceSpec {
   return found;
 }
 
-const detroit = spec('detroit');
+const detroit = liveSpec(spec('detroit'));
 const TARGET = '2 WOODWARD AVE, DETROIT, MI, 48226';
 
 type Geography = { state: string; county: string; place: string };
@@ -49,13 +50,14 @@ const HOST_LABEL: Record<string, string> = {
 function world(geo: Geography, allow: (label: string, turn: number) => boolean) {
   const log: string[] = [];
   const turns = new Map<string, number>();
-  const fake = createFakeFetch((url) => {
+  const fake = createFakeFetch(withFieldList(detroit, (url) => {
     if (url.hostname === 'geocoding.geo.census.gov') return { json: geocodeReply(geo) };
     if (url.hostname === 'utility.arcgis.com') return { json: fixture('feed-candidates-2-woodward.json') };
     if (url.hostname === 'services.arcgis.com') return { json: { features: [] } };
     return undefined;
-  });
+  }));
   const deps: Deps = {
+    now: freshClock(),
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
       const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       log.push(`fetch:${HOST_LABEL[new URL(raw).hostname] ?? 'unknown'}`);
@@ -76,13 +78,15 @@ const count = (log: readonly string[], entry: string): number => log.filter((e) 
 describe('the gate on the route', () => {
   it('names the gate calls census, then the spec key, then census for each row confirmation', async () => {
     const w = world(IN_DETROIT, () => true);
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result.state).toBe('answer');
     const labels = w.log.filter((e) => e.startsWith('gate:')).map((e) => e.slice(5));
     expect(labels[0]).toBe('census');
+    // The field list read and the candidate read are each gated with the spec key.
     expect(labels[1]).toBe('detroit');
-    expect(labels.slice(2).every((l) => l === 'census')).toBe(true);
-    expect(labels).toHaveLength(2 + 3);
+    expect(labels[2]).toBe('detroit');
+    expect(labels.slice(3).every((l) => l === 'census')).toBe(true);
+    expect(labels).toHaveLength(3 + 3);
     expect(labels).not.toContain('epa');
   });
 
@@ -93,7 +97,7 @@ describe('the gate on the route', () => {
       world(IN_DETROIT, (label, turn) => !(label === 'census' && turn === 1)),
     ];
     for (const w of runs) {
-      await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+      await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
       const open = new Map<string, number>();
       for (const entry of w.log) {
         const [kind, label] = entry.split(':') as [string, string];
@@ -111,7 +115,7 @@ describe('the gate on the route', () => {
 
   it('sends nothing when the census gate is false, and gives source-unavailable', async () => {
     const w = world(IN_DETROIT, () => false);
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result).toEqual({ state: 'source-unavailable' });
     expect(w.log).toEqual(['gate:census']);
     expect(w.fake.calls()).toBe(0);
@@ -119,7 +123,7 @@ describe('the gate on the route', () => {
 
   it('sends nothing to the city when its spec-key gate is false, and gives source-unavailable', async () => {
     const w = world(IN_DETROIT, (label) => label !== 'detroit');
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result).toEqual({ state: 'source-unavailable' });
     expect(w.log).toEqual(['gate:census', 'fetch:census', 'gate:detroit']);
   });
@@ -139,22 +143,22 @@ describe('the gate on the route', () => {
 
   it('stops at the first false row-confirmation gate and gives source-unavailable', async () => {
     const w = world(IN_DETROIT, (label, turn) => !(label === 'census' && turn >= 1));
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result).toEqual({ state: 'source-unavailable' });
     expect(count(w.log, 'fetch:census')).toBe(1);
-    expect(count(w.log, 'fetch:detroit')).toBe(1);
+    expect(count(w.log, 'fetch:detroit')).toBe(2);
   });
 
   it('gates the EPA call with epa when no source covers the place, and sends it once', async () => {
     const w = world(NOWHERE, () => true);
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result).toEqual({ state: 'not-covered' });
     expect(w.log).toEqual(['gate:census', 'fetch:census', 'gate:epa', 'fetch:epa']);
   });
 
   it('skips the EPA call, and still says not-covered, when the epa gate is false', async () => {
     const w = world(NOWHERE, (label) => label !== 'epa');
-    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps);
+    const result = await lookupAddress({ address: '2 Woodward Ave, Detroit, MI 48226' }, w.deps, { specList: [detroit] });
     expect(result).toEqual({ state: 'not-covered' });
     expect(w.log).toEqual(['gate:census', 'fetch:census', 'gate:epa']);
   });

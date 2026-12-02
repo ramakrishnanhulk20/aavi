@@ -149,7 +149,8 @@ function keptRows(city: SourceSpec): Json[] {
 }
 
 function sideClass(side: Answer['utilitySide']): string {
-  return side === 'not-published' ? side : side.class;
+  // A raise-only side has no class of its own, and no pinned city expects one.
+  return side === 'not-published' ? side : (side.class ?? 'no class');
 }
 
 function dayOf(ms: number): string {

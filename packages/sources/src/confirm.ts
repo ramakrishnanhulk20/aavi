@@ -76,7 +76,16 @@ export type RowVerdict =
   | 'unconfirmed-town-unusable'
   | 'unconfirmed-zip-unusable'
   | 'unconfirmed-address-unusable'
+  | 'unconfirmed-unit-present'
   | 'unconfirmed-geocoder-matches-not-one';
+
+// Anything that is not null or blank text counts as a unit, because a value we cannot read could still name a unit.
+function hasUnit(spec: SourceSpec, row: FeedRow): boolean {
+  if (spec.unitField === undefined) return false;
+  const unit = row[spec.unitField];
+  if (unit === null || unit === undefined) return false;
+  return typeof unit !== 'string' || trimEdges(unit) !== '';
+}
 
 export class GeocoderFailed extends Error {
   constructor() {
@@ -103,6 +112,8 @@ export async function rowPasses(
   if (zipCheck === 'differs') return 'drop-zip-differs';
   if (townCheck === 'unusable') return 'unconfirmed-town-unusable';
   if (zipCheck === 'unusable') return 'unconfirmed-zip-unusable';
+  // A unit row is another dwelling at the same street address, so it cannot answer for the plain home.
+  if (hasUnit(spec, row)) return 'unconfirmed-unit-present';
   const address = rowAddress(spec, row);
   if (address === null) return 'unconfirmed-address-unusable';
   if (deps.beforeRequest !== undefined && !(await deps.beforeRequest('census'))) throw new GeocoderFailed();

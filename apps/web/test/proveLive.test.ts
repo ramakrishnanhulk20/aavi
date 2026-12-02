@@ -31,11 +31,17 @@ function countBody(): Json {
   };
 }
 
-function lookupBody(address: string): Json {
+const NORFOLK_CHOICE = '810 UNION ST, NORFOLK, VA, 23510';
+
+function lookupBody(address: string, confirm?: string): Json {
+  if (address === buildingAddress(BUILDINGS.norfolk!)) {
+    if (confirm === undefined) return { state: 'confirm-address', choices: [NORFOLK_CHOICE] };
+    return { state: 'answer', source: 'norfolk', class: 'non-lead', matchedAddress: confirm };
+  }
   const detroit = buildingAddress(DEMO.find((d) => d.expectedClass === 'lead')!);
   if (address === detroit) return { state: 'answer', source: 'detroit', class: 'lead' };
-  if (address === buildingAddress(BUILDINGS.stlouis!)) return { state: 'answer', source: 'stlouis', class: 'unknown' };
-  if (address === buildingAddress(BUILDINGS.nys!)) return { state: 'answer', source: 'nys', class: 'non-lead' };
+  if (address === buildingAddress(BUILDINGS.stlouis!)) return { state: 'answer', source: 'stlouis', class: 'lead' };
+  if (address === buildingAddress(BUILDINGS.nys!)) return { state: 'answer', source: 'nys', class: 'unknown' };
   return { state: 'not-covered' };
 }
 
@@ -45,7 +51,14 @@ function citiesBody(): Json {
       key,
       name: key.toUpperCase(),
       publisherPage: `https://${key}.example/inventory`,
+      city: key.toUpperCase(),
+      state: 'XX',
+      status: 'ok',
+      takenAt: '2027-02-28T12:00:00.000Z',
+      stale: false,
       days: [{ date: '2027-02-28', status: 'ok' }],
+      fieldsChangedOn: [],
+      countDrops: [],
     })),
   };
 }
@@ -61,7 +74,8 @@ function checkBody(): Json {
 
 const PASSING: Record<string, Handler> = {
   '/api/count': () => jsonResponse(countBody()),
-  '/api/lookup': (_u, body) => jsonResponse(lookupBody(String(body?.address))),
+  '/api/lookup': (_u, body) =>
+    jsonResponse(lookupBody(String(body?.address), typeof body?.confirm === 'string' ? body.confirm : undefined)),
   '/api/cities': () => jsonResponse(citiesBody()),
   '/api/check': () => jsonResponse(checkBody()),
 };
@@ -295,6 +309,83 @@ describe('main fails unless the shape is exact', () => {
       }),
       { numRuns: 8 },
     );
+  });
+});
+
+describe('main checks the content of an answer', () => {
+  const norfolkLookup = (make: (confirm: string) => Json): Handler => (_u, b) => {
+    const address = String(b?.address);
+    const confirm = typeof b?.confirm === 'string' ? b.confirm : undefined;
+    if (address !== buildingAddress(BUILDINGS.norfolk!) || confirm === undefined) {
+      return jsonResponse(lookupBody(address, confirm));
+    }
+    return jsonResponse(make(confirm));
+  };
+
+  async function expectStepFail(overrides: Record<string, Handler>, label: string) {
+    const r = await run(BASE_ARGS, overrides);
+    expect(r.code).toBe(1);
+    expect(r.out.find((l) => l.startsWith(label))).toContain(': fail');
+    expect(r.out.at(-1)).toBe('m7: fail');
+  }
+
+  it('looks up Norfolk City Hall, sends the confirm step and passes on non-lead from norfolk', async () => {
+    const posts: Json[] = [];
+    const inner = stub().fetch;
+    const spy = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string') posts.push(JSON.parse(init.body) as Json);
+      return inner(input, init);
+    }) as typeof fetch;
+    const out: string[] = [];
+    const code = await main(BASE_ARGS, { out: (l) => out.push(l), err: () => undefined }, { fetch: spy });
+    const norfolk = posts.filter((p) => p.address === '810 Union St, Norfolk, VA 23510');
+    expect(norfolk).toHaveLength(2);
+    expect(norfolk[1]!.confirm).toBe(NORFOLK_CHOICE);
+    expect(code).toBe(0);
+  });
+
+  it('fails when Norfolk City Hall answers from another source', async () => {
+    await expectStepFail(
+      { '/api/lookup': norfolkLookup((c) => ({ state: 'answer', source: 'detroit', class: 'non-lead', matchedAddress: c })) },
+      'step 2',
+    );
+  });
+
+  it('fails when Norfolk City Hall does not read non-lead', async () => {
+    await expectStepFail(
+      { '/api/lookup': norfolkLookup((c) => ({ state: 'answer', source: 'norfolk', class: 'unknown', matchedAddress: c })) },
+      'step 2',
+    );
+  });
+
+  it('fails when matchedAddress differs from the confirmed choice', async () => {
+    await expectStepFail(
+      {
+        '/api/lookup': norfolkLookup(() => ({
+          state: 'answer',
+          source: 'norfolk',
+          class: 'non-lead',
+          matchedAddress: '1 OTHER ST, NORFOLK, VA, 23510',
+        })),
+      },
+      'step 2',
+    );
+  });
+
+  it('fails when a count key is missing', async () => {
+    const { basis: _basis, ...body } = countBody();
+    await expectStepFail({ '/api/count': () => jsonResponse(body) }, 'step 1');
+  });
+
+  it('fails when a count field has the wrong type', async () => {
+    await expectStepFail({ '/api/count': () => jsonResponse({ ...countBody(), name: 7 }) }, 'step 1');
+    await expectStepFail({ '/api/count': () => jsonResponse({ ...countBody(), askedAt: 7 }) }, 'step 1');
+  });
+
+  it('fails when a city entry has an extra key', async () => {
+    const body = citiesBody();
+    (body.cities as Json[])[0]!.extra = 1;
+    await expectStepFail({ '/api/cities': () => jsonResponse(body) }, 'step 3');
   });
 });
 

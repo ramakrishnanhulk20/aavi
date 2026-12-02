@@ -26,6 +26,7 @@ export interface CityEntry {
   readonly stale: boolean;
   readonly days: readonly CityDay[];
   readonly fieldsChangedOn: readonly string[];
+  readonly countDrops: readonly string[];
 }
 
 export interface CitiesResult {
@@ -54,6 +55,20 @@ function changedDays(rows: readonly FieldsDayRow[]): string[] {
   return changed;
 }
 
+// Days on which lead plus unknown fell by more than 10 percent from the nearest earlier ok day.
+// A zero base is never compared, and a day with no earlier ok day is never listed.
+export function countDrops(days: readonly CityDay[]): readonly string[] {
+  const drops: string[] = [];
+  let previous: number | null = null;
+  for (const d of days) {
+    if (d.status !== 'ok' || d.counts === null) continue;
+    const sum = d.counts.lead + d.counts.unknown;
+    if (previous !== null && previous > 0 && sum < previous * 0.9) drops.push(d.day);
+    previous = sum;
+  }
+  return drops;
+}
+
 function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readonly FieldsDayRow[], now: number): CityEntry {
   const days = [...census].sort(byDay).slice(-MAX_DAYS);
   const first = days[0]?.day;
@@ -64,7 +79,7 @@ function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readon
   return {
     key: spec.key,
     name: spec.name,
-    publisherPage: spec.publisherPage,
+    publisherPage: new URL(spec.publisherPage).href,
     city: spec.locality.city ?? null,
     state: spec.locality.state,
     status: latest?.status ?? null,
@@ -72,6 +87,7 @@ function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readon
     stale,
     days: days.map((d) => ({ day: d.day, status: d.status, total: d.total, counts: d.counts })),
     fieldsChangedOn: changedDays(window),
+    countDrops: countDrops(days),
   };
 }
 

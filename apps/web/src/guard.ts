@@ -19,6 +19,14 @@ const METHOD_FOR: Record<RouteName, 'GET' | 'POST'> = {
 const JSON_TYPE = /^application\/json(?:\s*;\s*charset=utf-8)?$/i
 const BODY_KEYS = new Set(['address', 'confirm'])
 
+// The value is captured raw, with no decoding. The registry lookup then decides between an
+// unregistered key (bad-source) and a query of the wrong shape (bad-query).
+const SOURCE_QUERY = /^\?source=([^&=?#]*)$/
+
+function exactSourceQuery(search: string): string | null {
+  return SOURCE_QUERY.exec(search)?.[1] ?? null
+}
+
 function refuse(reason: Parameters<typeof refusal>[0]): GuardResult {
   return { ok: false, response: refusal(reason) }
 }
@@ -100,21 +108,18 @@ export async function runGuard(request: Request, route: RouteName): Promise<Guar
     return { ok: true, body }
   }
 
-  const params = url.searchParams
+  // Only the raw query string is compared. A parsed form would let a repeated, reordered or
+  // percent-encoded key reach the same answer under a different cache key (C50).
+  const search = url.search
   if (route === 'count') {
-    if ([...params.keys()].length > 0) return refuse('bad-query')
-    return { ok: true }
+    return search === '' ? { ok: true } : refuse('bad-query')
   }
 
-  for (const key of params.keys()) {
-    if (key !== 'source') return refuse('bad-query')
-  }
-  const sources = params.getAll('source')
-  if (sources.length > 1) return refuse('bad-query')
-  const source = sources[0]
-  if (source === undefined) {
+  if (search === '') {
     return route === 'check' ? refuse('bad-source') : { ok: true }
   }
+  const source = exactSourceQuery(search)
+  if (source === null) return refuse('bad-query')
   if (!specs.has(source)) return refuse('bad-source')
   return { ok: true, source }
 }

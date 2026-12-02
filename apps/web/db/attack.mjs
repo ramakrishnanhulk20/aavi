@@ -59,7 +59,14 @@ const WRITER_ATTEMPTS = [
       `('detroit', ${NOW}, 'unheard-of', null, null, null, null, null, null, null)`
     )
   },
-  { name: 'writer insert into sources', code: '42501', sql: "insert into sources (key) values ('atlantis')" }
+  { name: 'writer insert into sources', code: '42501', sql: "insert into sources (key) values ('atlantis')" },
+  // The clock is handed in, so this runs at any hour. A stamp 3 minutes after midnight is inside
+  // the 10 minute slack, so only the day rule can refuse it.
+  {
+    name: 'time rule, stamp on tomorrow just before midnight',
+    code: '23514',
+    sql: "select public.check_row_time(timestamptz '2026-12-02 00:02:00+00', timestamptz '2026-12-01 23:59:00+00')"
+  }
 ]
 
 const READER_ATTEMPTS = [

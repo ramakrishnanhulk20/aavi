@@ -1,6 +1,6 @@
 import { clientKey } from './clientKey'
 import { runGuard, type GuardResult } from './guard'
-import { limits, type Limits } from './limits'
+import { limits, WINDOW_SECONDS, type Limits } from './limits'
 import { writeLog, type LogLine } from './log'
 import { jsonResponse, refusal, tooManyRequests, type RouteName } from './response'
 
@@ -24,6 +24,8 @@ export interface HandlerOutcome {
   /** False keeps a count or cities reply out of the shared cache (C50). Default true. */
   ok?: boolean
   status?: number
+  /** Replaces the route's default Cache-Control, for a short window after a failed refresh. */
+  cacheOverride?: string
 }
 
 export interface PipelineDeps {
@@ -79,7 +81,7 @@ export async function runPipeline(
   } catch {
     allowed = false
   }
-  if (!allowed) return finish(tooManyRequests(), 'refused')
+  if (!allowed) return finish(tooManyRequests(WINDOW_SECONDS), 'refused')
 
   const report: HandlerReport = {
     addSourceKeys(...keys) {
@@ -90,7 +92,7 @@ export async function runPipeline(
   try {
     const outcome = await handler({ guard, beforeRequest: gate.beforeRequest, report })
     return finish(
-      jsonResponse(route, outcome.body, outcome.ok ?? true, outcome.status ?? 200),
+      jsonResponse(route, outcome.body, outcome.ok ?? true, outcome.status ?? 200, outcome.cacheOverride),
       outcome.state,
     )
   } catch {

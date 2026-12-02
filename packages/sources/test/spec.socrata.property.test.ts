@@ -24,6 +24,7 @@ function baseSpec(over: Record<string, unknown>): Record<string, unknown> {
     name: 'Test City Water',
     order: 1,
     testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+    fieldsHash: '0'.repeat(64),
     publisherPage: 'https://example.org/lead',
     dialect: 'socrata',
     endpoint: 'https://data.example.org/resource/abcd-1234.json',

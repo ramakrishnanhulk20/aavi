@@ -1,4 +1,4 @@
-﻿// Does not cover the compiled dist output, live calls or the recorder (see recorder*.test.ts).
+// Does not cover the compiled dist output, live calls or the recorder (see recorder*.test.ts).
 // Each main runs with a fake io and the fake transport. No address is written in this file.
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
@@ -67,7 +67,7 @@ describe('package scripts', () => {
   // The Pittsburgh server publishes an AAAA record that does not answer, so Node must try IPv4 first.
   it('puts the IPv4-first flag directly after node in every script that runs a file', () => {
     const running = Object.entries(packageScripts).filter(([, command]) => command.startsWith('node '));
-    expect(running.map(([name]) => name).sort()).toEqual(['accuracy', 'agent-scope', 'census', 'crosscheck', 'gate', 'gen', 'lookup', 'prove', 'record-fixtures', 'sample']);
+    expect(running.map(([name]) => name).sort()).toEqual(['accuracy', 'agent-scope', 'census', 'crosscheck', 'fingerprint', 'gate', 'gen', 'lookup', 'prove', 'record-fixtures', 'sample']);
     for (const [, command] of running) expect(command.startsWith(`node ${IPV4} `)).toBe(true);
   });
 });

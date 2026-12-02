@@ -8,6 +8,7 @@ import { combine, lookupAddress } from '../src/route.js';
 import { specFor } from '../src/specs.js';
 import type { Answer, Deps, GeoCodes, LookupResult, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { freshClock, liveSpec, withFieldList } from './helpers/fieldListStub.js';
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -22,7 +23,7 @@ const typed: string = nysGeocode.result.input.address.address;
 const BUFFALO: GeoCodes = { stateFips: '36', countyGeoid: '36029', placeGeoid: '3611000' };
 const NOWHERE: GeoCodes = { stateFips: '99', countyGeoid: '99001', placeGeoid: '9900000' };
 
-const nys = specFor('nys') as SourceSpec;
+const nys = liveSpec(specFor('nys') as SourceSpec);
 const STATE_HOST = new URL(nys.endpoint).host;
 const CITY_HOST = 'city-utility.test';
 const city: SourceSpec = {
@@ -54,7 +55,7 @@ interface Setup {
 
 function transport(opts: Setup = {}) {
   const census = opts.census ?? withGeographies(BUFFALO);
-  return createFakeFetch((url): Scripted | undefined => {
+  return createFakeFetch(withFieldList(nys, withFieldList(city, (url): Scripted | undefined => {
     if (url.hostname === 'geocoding.geo.census.gov') {
       return { json: url.searchParams.get('address') === typed ? census : nysRowGeocode };
     }
@@ -65,14 +66,14 @@ function transport(opts: Setup = {}) {
     }
     if (url.host === CITY_HOST) return { json: nysFeed };
     return undefined;
-  });
+  })));
 }
 
 const withPage = (spec: SourceSpec, publisherPage: string): SourceSpec => ({ ...spec, publisherPage });
 
 async function run(opts: Setup, specList: SourceSpec[], deps: Deps = {}): Promise<LookupResult> {
   const net = transport(opts);
-  return lookupAddress({ address: typed }, { fetch: net.fetch, ...deps }, { specList });
+  return lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock(), ...deps }, { specList });
 }
 
 const keysOf = (r: LookupResult): string[] => Object.keys(r).sort();

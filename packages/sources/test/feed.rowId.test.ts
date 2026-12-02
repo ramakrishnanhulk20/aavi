@@ -41,7 +41,7 @@ const cases: { dialect: Dialect; spec: SourceSpec; url: string; row: Record<stri
     spec: pittsburgh,
     url:
       'https://data.wprdc.org/api/3/action/datastore_search_sql?sql=' +
-      'SELECT a."PROPERTYADDRESS", l."public_status", l."private_status", a."PROPERTYZIP", a."PROPERTYHOUSENUM",' +
+      'SELECT a."PROPERTYADDRESS", l."public_status", l."private_status", a."PROPERTYZIP", a."PROPERTYHOUSENUM", a."PROPERTYFRACTION", a."PROPERTYUNIT",' +
       ' l."_id" AS _id FROM "65855e14-549e-4992-b5be-d629afc676fa" a' +
       ' JOIN "2ddfd798-b71a-4f78-bc17-8c54c6a30511" l ON l."parcel_id" = a."PARID" WHERE 1=1 LIMIT 6',
     row: { PROPERTYADDRESS: 'FORBES AVE', PROPERTYHOUSENUM: '4400' },

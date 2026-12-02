@@ -22,6 +22,7 @@ function ckanSpec(timeoutMs?: number): SourceSpec {
     name: 'Test City Lead Data',
     order: 1,
     testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+    fieldsHash: '0'.repeat(64),
     publisherPage: 'https://example.org/lead',
     dialect: 'ckan',
     endpoint: `https://${HOST}/api/3/action/datastore_search_sql`,
@@ -166,7 +167,9 @@ describe('lookup on a ckan spec', () => {
             .map(([, s]) => s);
 
           if (kept.length === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            expect(result).toEqual({
+              state: unconfirmed.length > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
           } else if (unconfirmed.length > 0 && RANK[worst(unconfirmed)] < RANK[worst(kept)]) {
             expect(result).toEqual({ state: 'could-not-confirm-unique-match' });
           } else {

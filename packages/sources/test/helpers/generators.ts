@@ -326,6 +326,7 @@ const buildSourceSpec = (mode: SpecMode): fc.Arbitrary<SourceSpec> => {
               key: 'testcity',
               order,
               testBuilding,
+              fieldsHash: '0'.repeat(64),
               name: 'Test City Water',
               publisherPage: 'https://example.org/lead',
               dialect: top.ckan ? 'ckan' : top.socrata ? 'socrata' : 'arcgis',

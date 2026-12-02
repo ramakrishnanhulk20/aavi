@@ -1,9 +1,14 @@
 import { CHECK_COUNT, checkSample, specs } from '@aavi/sources'
 import type { AsOf, CheckPart, CheckResult, CheckRow } from '@aavi/sources'
 import { socrataAppToken } from '../../../src/env'
+import { TIMED_OUT, withBudget } from '../../../src/budget'
 import { runPipeline, type HandlerContext, type HandlerOutcome } from '../../../src/pipeline'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+// Leaves 35 seconds of the 60 second function limit for the reply.
+const BUDGET_MS = 25_000
 
 const RAW_CAP = 120
 const ROW_ID_CAP = 40
@@ -36,8 +41,8 @@ function asOfBody(asOf: AsOf) {
   return { date: plain(asOf.date, 10), basis: asOf.basis }
 }
 
-function failure(): HandlerOutcome {
-  return { body: { state: 'source-unavailable' }, state: 'source-unavailable', ok: false }
+function failure(state: 'source-unavailable' | 'source-changed' = 'source-unavailable'): HandlerOutcome {
+  return { body: { state }, state, ok: false }
 }
 
 async function handle({ guard, beforeRequest, report }: HandlerContext): Promise<HandlerOutcome> {
@@ -51,12 +56,14 @@ async function handle({ guard, beforeRequest, report }: HandlerContext): Promise
   const appToken = socrataAppToken()
   if (appToken !== undefined) deps.appToken = appToken
 
-  let result: Awaited<ReturnType<typeof checkSample>>
+  let result: Awaited<ReturnType<typeof checkSample>> | typeof TIMED_OUT
   try {
-    result = await checkSample(spec, deps)
+    result = await withBudget(checkSample(spec, deps), BUDGET_MS)
   } catch {
     return failure()
   }
+  if (result === TIMED_OUT) return failure()
+  if ('state' in result && result.state === 'source-changed') return failure('source-changed')
   if (!('rows' in result) || !Array.isArray((result as CheckResult).rows)) return failure()
 
   const checked = result as CheckResult

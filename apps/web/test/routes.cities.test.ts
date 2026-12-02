@@ -13,7 +13,7 @@ vi.mock("../src/limits", () => ({
   limits: () => ({ allowClient: async () => true, beforeRequest: async () => {} }),
 }));
 
-import { specs } from "@aavi/sources";
+import { CENSUS_TABLE, specs } from "@aavi/sources";
 
 import { GET } from "../app/api/cities/route";
 import { WINDOW_DAYS, readStoreRows } from "../src/db";
@@ -24,6 +24,7 @@ const realRead = async (source: string | undefined, reader: Parameters<typeof re
 
 const CITY_KEYS = [
   "city",
+  "countDrops",
   "days",
   "fieldsChangedOn",
   "key",
@@ -65,6 +66,33 @@ describe("GET /api/cities", () => {
     expect(body.cities).toHaveLength(specs.size);
     for (const city of body.cities) expect(Object.keys(city).sort()).toEqual(CITY_KEYS);
     expect(read).toHaveBeenCalledWith(undefined);
+  });
+
+  it("returns publisherPage as the parsed href and an empty countDrops when there are no rows", async () => {
+    const body = await (await GET(get())).json();
+    for (const city of body.cities) {
+      expect(city.publisherPage).toBe(new URL(specs.get(city.key)!.publisherPage).href);
+      expect(city.countDrops).toEqual([]);
+    }
+  });
+
+  it("lists a sharp drop and leaves out a fall of exactly 10 percent", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const stamp = (n: number) => new Date(Date.now() - n * DAY).toISOString();
+    const row = (source: string, n: number, lead: number) => {
+      const takenAt = stamp(n);
+      const counts = [lead, 0, 0, 5];
+      const values = [source, takenAt.slice(0, 10), takenAt, "ok", "0.3.0", "city class", counts.reduce((a, b) => a + b, 0), ...counts];
+      return Object.fromEntries(CENSUS_TABLE.columns.map((c, i) => [c, values[i]]));
+    };
+    read.mockResolvedValue({
+      census: [row("dc", 4, 100), row("dc", 3, 89), row("denver", 4, 100), row("denver", 3, 90)],
+      fields: [],
+    });
+    const body = await (await GET(get())).json();
+    const byKey = (k: string) => body.cities.find((c: { key: string }) => c.key === k);
+    expect(byKey("dc").countDrops).toEqual([stamp(3).slice(0, 10)]);
+    expect(byKey("denver").countDrops).toEqual([]);
   });
 
   it("sends the public cache header and no cross-origin header on success", async () => {

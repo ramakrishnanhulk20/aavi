@@ -470,11 +470,14 @@ describe('timeoutFor for ckan', () => {
 });
 
 describe('candidate fields', () => {
-  it('ends the Pittsburgh select list with the house number column and then the row id', async () => {
+  it('ends the Pittsburgh select list with the house number, fraction and unit columns and then the row id', async () => {
     const fake = createFakeFetch(() => ckanOk([]));
     await queryCandidates(pittsburghSpec, '1=1', { fetch: fake.fetch });
     const list = /^SELECT (.+?) FROM /.exec(sqlOfUrl(fake.urls[0]))?.[1] as string;
-    expect(list.endsWith(`a."${pittsburghSpec.houseNumberField}", l."_id" AS _id`)).toBe(true);
+    const tail = [pittsburghSpec.houseNumberField, pittsburghSpec.fractionField, pittsburghSpec.unitField]
+      .map((field) => `a."${field}", `)
+      .join('');
+    expect(list.endsWith(`${tail}l."_id" AS _id`)).toBe(true);
   });
 
   it('sends the Detroit outFields with the row id last', async () => {

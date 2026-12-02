@@ -119,10 +119,8 @@ function readSide(row: object, side: Side | undefined): ReadSide | undefined {
 function sideResult(side: ReadSide | undefined): SideResult {
   if (!side) return 'not-published';
   const raiseClasses = side.raise.map((p) => p.class);
-  // A raise-only side shows its most severe part for display. Base and overall never read it.
-  const cls = side.official
-    ? applyRaise(side.official.class, raiseClasses)
-    : overallClass(raiseClasses);
+  // A side with no official part has no class. Raise-only values stay in parts, and nothing invents a class for the side.
+  const cls = side.official ? applyRaise(side.official.class, raiseClasses) : null;
   const parts = side.official ? [side.official, ...side.raise] : side.raise;
   return { class: cls, parts };
 }

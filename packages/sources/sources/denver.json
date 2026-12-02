@@ -1,6 +1,7 @@
 {
   "key": "denver",
   "order": 2,
+  "fieldsHash": "d51d181ce32c7a2e462796ae01ed561ce1ff633333ca87ea6cdd514a5d8fe60f",
   "testBuilding": {
     "number": "10",
     "typedStreet": "W 14th Ave Pkwy",

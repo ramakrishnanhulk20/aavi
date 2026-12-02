@@ -196,6 +196,7 @@ describe('ZIP check and lookup', () => {
           // The visitor types the Geocoder's own line, so the candidate step runs.
           const typed = visitor.matchedAddress;
           const kinds = pairs.map(([kind]) => kind);
+          const KINDS = kinds;
           const rows = pairs.map(([kind, value], i) => ({
             kind,
             address: `${i + 1} ROWSTREET${i}`,
@@ -207,7 +208,11 @@ describe('ZIP check and lookup', () => {
           expect(asked.length).toBe(same);
           expect(asked.every((k) => k === 'same')).toBe(true);
           if (same === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            // A row whose ZIP or town cannot be read is unconfirmed, so with no kept row it blocks a no-match.
+            const unconfirmed = KINDS.filter((k) => k === 'unusable').length;
+            expect(result).toEqual({
+              state: unconfirmed > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
             return;
           }
           expect(result.state).toBe('answer');
@@ -283,10 +288,15 @@ describe('ZIP check and lookup', () => {
           });
           const { result, asked } = await run(zipAndTown, visitor, typed, rows);
           const same = rows.filter((r) => r.kind === 'same').length;
+          const KINDS = rows.map((r) => r.kind);
 
           expect(asked.length).toBe(same);
           if (same === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            // A row whose ZIP or town cannot be read is unconfirmed, so with no kept row it blocks a no-match.
+            const unconfirmed = KINDS.filter((k) => k === 'unusable').length;
+            expect(result).toEqual({
+              state: unconfirmed > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
             return;
           }
           expect(result.state).toBe('answer');

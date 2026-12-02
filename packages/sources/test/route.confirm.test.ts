@@ -5,13 +5,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { lookupAddress } from '../src/route.js';
+import { specFor } from '../src/specs.js';
+import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
+import { freshClock, liveSpec, withFieldList } from './helpers/fieldListStub.js';
 import type { Scripted } from './helpers/fakeFetch.js';
 
 const ROOT = fileURLToPath(new URL('./fixtures/denver/', import.meta.url));
 const read = (file: string): any => JSON.parse(readFileSync(`${ROOT}${file}`, 'utf8'));
 
 const CENSUS_HOST = 'geocoding.geo.census.gov';
+const denver = liveSpec(specFor('denver') as SourceSpec);
 const TYPED = '10 W 14th Ave Pkwy, Denver, CO 80204';
 const LINE: string = read('geocode.json').result.addressMatches[0].matchedAddress;
 
@@ -44,14 +48,14 @@ function denverTraffic(censusBody?: any): Traffic {
     byInput.set(body.result.input.address.address, body);
   }
   const candidates = read('feed-candidates.json');
-  const fake = createFakeFetch((url): Scripted | undefined => {
+  const fake = createFakeFetch(withFieldList(denver, (url): Scripted | undefined => {
     if (url.hostname === CENSUS_HOST) {
       const body = byInput.get(url.searchParams.get('address') ?? '');
       return body === undefined ? { json: { result: { addressMatches: [] } } } : { json: body };
     }
     if (url.hostname === 'services.arcgis.com' && url.pathname.endsWith('/query')) return { json: candidates };
     return undefined;
-  });
+  }));
   const bodies: string[] = [];
   const wrapped = ((input: any, init?: RequestInit) => {
     if (init?.body !== undefined && init.body !== null) bodies.push(String(init.body));
@@ -106,7 +110,7 @@ describe('a confirm string equal to the returned line', () => {
   it('goes on to the city, calls Census once, and never sends the confirm text to the city', async () => {
     const confirm = `  ${LINE.toLowerCase().replace(/ /g, '  ')}  `;
     const net = denverTraffic();
-    const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch });
+    const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch, now: freshClock() }, { specList: [denver] });
 
     expect(result.state).toBe('answer');
     expect(net.census()).toBeGreaterThanOrEqual(1);
@@ -144,7 +148,7 @@ describe('argument limits', () => {
     'confirm %s gives address-not-found and makes no call',
     async (_name, confirm) => {
       const net = denverTraffic();
-      const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch });
+      const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch, now: freshClock() }, { specList: [denver] });
       expect(result).toEqual({ state: 'address-not-found' });
       expect(net.urls).toHaveLength(0);
     },
@@ -153,7 +157,7 @@ describe('argument limits', () => {
   it('accepts a confirm of exactly 200 characters and reaches Census once', async () => {
     const confirm = 'x'.repeat(200);
     const net = denverTraffic();
-    const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch });
+    const result = await lookupAddress({ address: TYPED, confirm }, { fetch: net.fetch, now: freshClock() }, { specList: [denver] });
     expect(result).toEqual({ state: 'confirm-address', choices: [LINE] });
     expect(net.census()).toBe(1);
     expectNeverSent(net, confirm);

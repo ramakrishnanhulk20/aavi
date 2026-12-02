@@ -131,7 +131,10 @@ describe('lookup with unconfirmed candidates', () => {
           const result = await run(visitor, typed, rows);
 
           if (kept.length === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            // A row that could not be confirmed stops a no-match, because that row may be the home.
+            expect(result).toEqual({
+              state: unconfirmed.length > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
             return;
           }
 

@@ -32,8 +32,13 @@ function toSpec(f: OfficialFields): Spec {
   return spec;
 }
 
+// Every side built here has an official part, so a null class is a bug in the classifier.
+function officialClass(side: Exclude<SideResult, 'not-published'>): Class {
+  if (side.class === null) throw new Error('a side with an official part must have a class');
+  return side.class;
+}
 function sideClass(side: SideResult): Class | 'not-published' {
-  return side === 'not-published' ? side : side.class;
+  return side === 'not-published' ? side : officialClass(side);
 }
 
 interface Case {
@@ -78,8 +83,8 @@ describe('classifyRecord overall non-lead', () => {
         const r = classifyRecord(row, spec);
         const read: Class[] = [];
         if (r.wholeLine !== 'not-published') read.push(r.wholeLine.class);
-        if (r.utilitySide !== 'not-published') read.push(r.utilitySide.class);
-        if (r.homeSide !== 'not-published') read.push(r.homeSide.class);
+        if (r.utilitySide !== 'not-published') read.push(officialClass(r.utilitySide));
+        if (r.homeSide !== 'not-published') read.push(officialClass(r.homeSide));
 
         expect(read).toEqual(expected);
         expect(r.utilitySide === 'not-published').toBe(spec.utilitySide === undefined);

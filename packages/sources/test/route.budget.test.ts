@@ -8,6 +8,7 @@ import { lookupAddress, TIME_BUDGET_MS } from '../src/route.js';
 import { specFor } from '../src/specs.js';
 import type { LookupResult, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { freshClock, liveSpec, withFieldList } from './helpers/fieldListStub.js';
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -19,7 +20,7 @@ const nysFeed: Record<string, unknown>[] = fixture('nys/feed-candidates.json');
 const nysLayer = fixture('nys/layer.json');
 const typed: string = nysGeocode.result.input.address.address;
 
-const nys = specFor('nys') as SourceSpec;
+const nys = liveSpec(specFor('nys') as SourceSpec);
 const STATE_HOST = new URL(nys.endpoint).host;
 
 function withGeographies() {
@@ -36,7 +37,7 @@ function withGeographies() {
 // running when the 25 second budget ends.
 function transport(feed: Partial<Scripted> = {}) {
   const census = withGeographies();
-  return createFakeFetch((url): Scripted | undefined => {
+  return createFakeFetch(withFieldList(nys, (url): Scripted | undefined => {
     if (url.hostname === 'geocoding.geo.census.gov') {
       return { json: url.searchParams.get('address') === typed ? census : nysRowGeocode };
     }
@@ -45,7 +46,7 @@ function transport(feed: Partial<Scripted> = {}) {
       return { json: nysFeed, ...feed };
     }
     return undefined;
-  });
+  }));
 }
 
 // Settles to the result and records whether it has settled yet.
@@ -74,7 +75,7 @@ describe('the time budget', () => {
 
   it('gives source-unavailable for a candidate still running at 25 seconds, with the default budget', async () => {
     const net = transport({ latencyMs: 60_000 });
-    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys] }));
+    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys] }));
 
     await vi.advanceTimersByTimeAsync(TIME_BUDGET_MS - 1);
     expect(run.settled).toBe(false);
@@ -86,7 +87,7 @@ describe('the time budget', () => {
 
   it('gives source-unavailable at an injected budget well before 25 seconds', async () => {
     const net = transport({ latencyMs: 60_000 });
-    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys], budgetMs: 1_000 }));
+    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys], budgetMs: 1_000 }));
 
     await vi.advanceTimersByTimeAsync(999);
     expect(run.settled).toBe(false);
@@ -96,14 +97,14 @@ describe('the time budget', () => {
 
   it('leaves no budget timer behind when the work finishes early', async () => {
     const net = transport();
-    const result = await lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys] });
+    const result = await lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys] });
     expect(result.state).toBe('answer');
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('leaves no budget timer behind after the budget ends the wait', async () => {
     const net = transport({ latencyMs: 60_000 });
-    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys] }));
+    const run = track(lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys] }));
     await vi.advanceTimersByTimeAsync(TIME_BUDGET_MS);
     expect(run.settled).toBe(true);
     // Only the abandoned request's own timers remain. Once they run, nothing is left.

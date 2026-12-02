@@ -191,7 +191,11 @@ describe('town check and lookup', () => {
           expect(asked.every((k) => k === 'same')).toBe(true);
 
           if (same === 0) {
-            expect(result).toEqual({ state: 'no-exact-match' });
+            // A row whose town cannot be read is unconfirmed, so with no kept row it blocks a no-match.
+            const unconfirmed = kinds.filter((k) => k === 'unusable').length;
+            expect(result).toEqual({
+              state: unconfirmed > 0 ? 'could-not-confirm-unique-match' : 'no-exact-match',
+            });
             return;
           }
           expect(result.state).toBe('answer');

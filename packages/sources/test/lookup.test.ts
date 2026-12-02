@@ -305,11 +305,11 @@ describe('lookup requests', () => {
       state: 'answer',
       wholeLine: { raw: firstRow[spec.wholeLine!.field], class: 'unknown' },
       utilitySide: {
-        class: 'unknown',
+        class: null,
         parts: [{ raw: firstRow[spec.utilitySide!.raiseOnly![0]!.field], role: 'raise-only' }],
       },
       homeSide: {
-        class: 'unknown',
+        class: null,
         parts: [{ raw: firstRow[spec.homeSide!.raiseOnly![0]!.field], role: 'raise-only' }],
       },
     });
@@ -471,9 +471,11 @@ describe('lookup on a layer that declares a town column', () => {
     },
   );
 
-  it('a lone row with a blank town gives no-exact-match', async () => {
+  it('a lone row with a blank town gives could-not-confirm-unique-match', async () => {
     const fake = transport({ feed: withRows([townRow('  ', 'Lead')]) });
-    expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(await lookup(townSpec, woodwardTyped, { fetch: fake.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
     expect(geocoderUrls(fake.urls)).toHaveLength(1);
   });
 });
@@ -556,9 +558,11 @@ describe('lookup on a Socrata layer that declares a ZIP column', () => {
     },
   );
 
-  it('a lone row with a blank ZIP gives no-exact-match', async () => {
+  it('a lone row with a blank ZIP gives could-not-confirm-unique-match', async () => {
     const fake = nysTransport({ feed: rowsReply([zipRow('  ', 'Lead')]) });
-    expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(await lookup(nys, woodwardTyped, { fetch: fake.fetch })).toEqual({
+      state: 'could-not-confirm-unique-match',
+    });
     expect(geocoderUrls(fake.urls)).toHaveLength(1);
   });
 
@@ -607,6 +611,7 @@ describe('lookup on a CKAN layer', () => {
     name: 'Test City Lead Data',
     order: 1,
     testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+    fieldsHash: '0'.repeat(64),
     publisherPage: 'https://example.org/lead',
     dialect: 'ckan',
     endpoint: `https://${HOST}/api/3/action/datastore_search_sql`,
@@ -698,7 +703,7 @@ describe('lookup on a CKAN layer', () => {
     ['a null street', { STREET: null }],
   ])('a row with %s is unconfirmed and never sent to the Geocoder', async (_label, over) => {
     const lone = ckanTransport([row('LEAD', over)], { unfiltered: true });
-    expect(await lookup(ckan, TYPED, { fetch: lone.fetch })).toEqual({ state: 'no-exact-match' });
+    expect(await lookup(ckan, TYPED, { fetch: lone.fetch })).toEqual({ state: 'could-not-confirm-unique-match' });
     expect(lone.asked).toEqual([]);
 
     const blocking = ckanTransport([row('NOT LEAD'), row('LEAD', over)], { unfiltered: true });

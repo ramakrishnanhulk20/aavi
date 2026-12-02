@@ -225,3 +225,46 @@ describe('census line parser refuses a line that breaks one rule', () => {
     );
   });
 });
+
+// Fix 13 (C48): a line is in window only when it is not before the first census, not more than
+// 10 minutes ahead, and not on a UTC day after today.
+// Validates: Requirements 13.1, 13.4, 13.8
+describe('day rule', () => {
+  const nowMs = fc.integer({ min: EARLIEST + 24 * 3600 * 1000, max: Date.parse('2035-01-01T00:00:00.000Z') });
+  const shift = fc.integer({ min: -3 * 24 * 3600 * 1000, max: 3 * 24 * 3600 * 1000 });
+
+  it('accepts exactly the stamps in window and not dated after today in UTC', () => {
+    fc.assert(
+      fc.property(nowMs, shift, counts, hex64, (now, d, c, h) => {
+        const ms = now + d;
+        const stamp = new Date(ms).toISOString();
+        const expected =
+          ms >= EARLIEST &&
+          ms <= now + 10 * 60 * 1000 &&
+          new Date(ms).toISOString().slice(0, 10) <= new Date(now).toISOString().slice(0, 10);
+        const results = [
+          parseCensusLine(censusLine({ takenAt: stamp }, c), now),
+          parseFieldsLine(fieldsLine({ takenAt: stamp }, h), now),
+        ];
+        for (const r of results) {
+          if (expected) expect(typeof r).toBe('object');
+          else expect(r).toBe('bad-time');
+        }
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+
+  it('refuses every stamp on tomorrow, UTC, from the first millisecond', () => {
+    fc.assert(
+      fc.property(nowMs, fc.integer({ min: 0, max: 9 * 60 * 1000 }), counts, (now, within, c) => {
+        const midnight = Math.floor(now / 86_400_000) * 86_400_000 + 86_400_000;
+        // Put the clock just before midnight so the stamp is inside the 10 minute slack.
+        const clock = midnight - 1000;
+        const stamp = new Date(midnight + within).toISOString();
+        expect(parseCensusLine(censusLine({ takenAt: stamp }, c), clock)).toBe('bad-time');
+      }),
+      { numRuns: RUNS_HEAVY },
+    );
+  });
+});

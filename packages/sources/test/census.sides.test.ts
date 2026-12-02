@@ -1,4 +1,4 @@
-﻿// Does not cover feed-error and transport failures.
+// Does not cover feed-error and transport failures.
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
@@ -20,6 +20,7 @@ const sideSpec: SourceSpec = {
   name: detroitSpec.name,
   order: detroitSpec.order,
   testBuilding: detroitSpec.testBuilding,
+  fieldsHash: detroitSpec.fieldsHash,
   publisherPage: detroitSpec.publisherPage,
   dialect: detroitSpec.dialect,
   endpoint: detroitSpec.endpoint,
@@ -200,6 +201,7 @@ describe('census side only, Socrata group counts', () => {
     name: nys.name,
     order: nys.order,
     testBuilding: nys.testBuilding,
+    fieldsHash: nys.fieldsHash,
     publisherPage: nys.publisherPage,
     dialect: nys.dialect,
     endpoint: nys.endpoint,

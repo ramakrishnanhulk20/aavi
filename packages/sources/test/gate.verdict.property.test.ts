@@ -8,6 +8,7 @@ import { main, type Registry } from '../scripts/gate.js';
 import { assertValidSpec } from '../src/spec.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { liveSpec, withFieldList } from './helpers/fieldListStub.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 // A hand-built source cannot produce a less-severe row, so the summary is wrapped to force that count.
@@ -33,6 +34,7 @@ function makeSpec(key: string, withWholeLine: boolean): SourceSpec {
     name: 'Fixture Water Department',
     order: 1,
     testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+    fieldsHash: '0'.repeat(64),
     publisherPage: `https://${HOST}/lead`,
     dialect: 'arcgis',
     endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,
@@ -41,7 +43,7 @@ function makeSpec(key: string, withWholeLine: boolean): SourceSpec {
     addressPattern: 'prefix',
     asOf: { kind: 'none' },
   };
-  const spec = (
+  const spec = liveSpec((
     withWholeLine
       ? {
           ...base,
@@ -54,7 +56,7 @@ function makeSpec(key: string, withWholeLine: boolean): SourceSpec {
           utilitySide: { official: { field: 'U', classMap: LEAD_MAP } },
           homeSide: { official: { field: 'H', classMap: LEAD_MAP } },
         }
-  ) as unknown as SourceSpec;
+  ) as unknown as SourceSpec);
   assertValidSpec(spec);
   return spec;
 }
@@ -98,11 +100,11 @@ describe('gate verdict', () => {
         fc.asyncProperty(scenario, async (s) => {
           const total = s.rows.reduce((sum, r) => sum + r.n, 0);
           forced.less = s.less;
-          const fake = createFakeFetch((url) =>
+          const fake = createFakeFetch(withFieldList(specs[s.key], (url) =>
             url.searchParams.has('returnCountOnly')
               ? (s.countFailure?.[0] ?? { json: { count: total + s.countOffset } })
               : (s.groupFailure?.[0] ?? { json: { features: s.rows.map((r) => ({ attributes: r })) } }),
-          );
+          ));
           const out: string[] = [];
           const code = await main([s.key], { out: (l) => out.push(l), err: () => {} }, { fetch: fake.fetch }, async () => registry);
 
@@ -116,7 +118,7 @@ describe('gate verdict', () => {
           expect(verdicts).toEqual([`gate: ${expected}`]);
           expect(out.at(-1)).toBe(`gate: ${expected}`);
           expect(code).toBe(expected === 'pass' ? 0 : 1);
-          expect(fake.calls()).toBe(s.countFailure !== undefined ? 1 : 2);
+          expect(fake.calls()).toBe(s.countFailure !== undefined ? 2 : 3);
         }),
         { numRuns: RUNS_HEAVY },
       );

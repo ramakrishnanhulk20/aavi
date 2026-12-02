@@ -8,6 +8,7 @@ import { candidatesFor, combine, lookupAddress } from '../src/route.js';
 import { specFor } from '../src/specs.js';
 import type { Answer, GeoCodes, LookupResult, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { freshClock, liveSpec, withFieldList } from './helpers/fieldListStub.js';
 
 function fixture(name: string): any {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
@@ -22,7 +23,7 @@ const typed: string = nysGeocode.result.input.address.address;
 const BUFFALO: GeoCodes = { stateFips: '36', countyGeoid: '36029', placeGeoid: '3611000' };
 const ALBANY_PLACE = '3601000';
 
-const nys = specFor('nys') as SourceSpec;
+const nys = liveSpec(specFor('nys') as SourceSpec);
 const STATE_HOST = new URL(nys.endpoint).host;
 const CITY_HOST = 'city-utility.test';
 const city: SourceSpec = {
@@ -57,7 +58,7 @@ interface Setup {
 
 function transport(opts: Setup = {}) {
   const census = withGeographies(opts.geo ?? BUFFALO);
-  return createFakeFetch((url): Scripted | undefined => {
+  return createFakeFetch(withFieldList(nys, withFieldList(city, (url): Scripted | undefined => {
     if (url.hostname === 'geocoding.geo.census.gov') {
       return { json: url.searchParams.get('address') === typed ? census : nysRowGeocode };
     }
@@ -67,7 +68,7 @@ function transport(opts: Setup = {}) {
     }
     if (url.host === CITY_HOST) return { json: nysFeed, ...opts.cityReply };
     return undefined;
-  });
+  })));
 }
 
 const CITY_ANSWER = (): Answer => ({
@@ -110,6 +111,12 @@ describe('combine', () => {
     });
   });
 
+  it('gives source-unavailable when one source is source-changed and the other could not confirm a unique match', () => {
+    const changed: LookupResult = { state: 'source-changed' };
+    const unconfirmed: LookupResult = { state: 'could-not-confirm-unique-match' };
+    expect(combine([changed, unconfirmed], [nys, city])).toEqual({ state: 'source-unavailable' });
+    expect(combine([unconfirmed, changed], [nys, city])).toEqual({ state: 'source-unavailable' });
+  });
   it('gives source-unavailable when one source is unavailable and the other answers', () => {
     const results: LookupResult[] = [{ state: 'source-unavailable' }, CITY_ANSWER()];
     expect(combine(results, [nys, city])).toEqual({ state: 'source-unavailable' });
@@ -120,13 +127,13 @@ describe('lookupAddress across state and city sources', () => {
   it('gives no match for a Buffalo address against an Albany record with the same number and street', async () => {
     const albanyRow = { ...(nysFeed[0] as Record<string, unknown>), zip_code: '12207' };
     const net = transport({ stateRows: [albanyRow] });
-    const result = await lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys] });
+    const result = await lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys] });
     expect(result).toEqual({ state: 'no-exact-match' });
   });
 
   it('gives could-not-confirm-utility when a state source and a city source both match', async () => {
     const net = transport();
-    const result = await lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys, city] });
+    const result = await lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys, city] });
     expect(result).toEqual({
       state: 'could-not-confirm-utility',
       utilities: [
@@ -138,7 +145,7 @@ describe('lookupAddress across state and city sources', () => {
 
   it('gives source-unavailable when the state source times out while the city source matches', async () => {
     const net = transport({ stateReply: { latencyMs: 400 } });
-    const result = await lookupAddress({ address: typed }, { fetch: net.fetch }, { specList: [nys, city], budgetMs: 100 });
+    const result = await lookupAddress({ address: typed }, { fetch: net.fetch, now: freshClock() }, { specList: [nys, city], budgetMs: 100 });
     expect(result).toEqual({ state: 'source-unavailable' });
     expect(net.urls.some((u) => new URL(u).host === CITY_HOST)).toBe(true);
   });

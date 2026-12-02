@@ -141,7 +141,9 @@ function stampMs(value: unknown): number | null {
 }
 
 function inWindow(ms: number, now: number): boolean {
-  return ms >= EARLIEST_MS && ms <= now + FUTURE_SLACK_MS;
+  // The same three rules as check_row_time in apps/web/db/schema.sql. The day rule refuses a
+  // stamp just after midnight UTC even when it is inside the slack.
+  return ms >= EARLIEST_MS && ms <= now + FUTURE_SLACK_MS && dayOf(ms) <= dayOf(now);
 }
 
 function dayOf(ms: number): string {

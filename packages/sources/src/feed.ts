@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as arcgis from './dialects/arcgis.js';
 import * as ckan from './dialects/ckan.js';
 import * as socrata from './dialects/socrata.js';
@@ -76,6 +77,7 @@ export const MAX_FIELD_COUNT = 2000;
 export interface FieldInfo {
   name: string;
   type: string;
+  codes?: readonly string[];
 }
 
 export type FieldListOutcome =
@@ -220,6 +222,8 @@ function candidateFields(spec: SourceSpec): string[] {
   if (spec.cityField !== undefined) names.push(spec.cityField);
   if (spec.zipField !== undefined) names.push(spec.zipField);
   if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
+  if (spec.fractionField !== undefined) names.push(spec.fractionField);
+  if (spec.unitField !== undefined) names.push(spec.unitField);
   return [...new Set(names)];
 }
 
@@ -337,14 +341,55 @@ export async function queryFieldList(spec: SourceSpec, deps: Deps = {}): Promise
   const seen = new Set<string>();
   for (const entry of read.fields as unknown[]) {
     if (typeof entry !== 'object' || entry === null) return { kind: 'failed', reason: 'bad-shape' };
-    const { name, type } = entry as Record<string, unknown>;
+    const { name, type, codes } = entry as Record<string, unknown>;
     if (typeof name !== 'string' || typeof type !== 'string') return { kind: 'failed', reason: 'bad-shape' };
     if (seen.has(name)) return { kind: 'failed', reason: 'bad-shape' };
     seen.add(name);
-    fields.push({ name, type });
+    if (codes === undefined) {
+      fields.push({ name, type });
+    } else if (Array.isArray(codes) && codes.every((c) => typeof c === 'string')) {
+      fields.push({ name, type, codes: [...(codes as string[])].sort(compareCodePoints) });
+    } else {
+      return { kind: 'failed', reason: 'bad-shape' };
+    }
   }
   fields.sort((a, b) => compareCodePoints(a.name, b.name));
   return { kind: 'fields', fields };
+}
+
+// A pure function of the list. Entries and codes are put in order here, so input order never matters.
+export function fieldFingerprint(fields: readonly FieldInfo[]): string {
+  const entries = [...fields]
+    .sort((a, b) => compareCodePoints(a.name, b.name))
+    .map((f) => [f.name, f.type, f.codes === undefined ? null : [...f.codes].sort(compareCodePoints)]);
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
+
+// The names the fingerprint covers. Driven by the spec alone, so an unrelated new column never changes the hash.
+export function fingerprintFields(spec: SourceSpec): string[] {
+  const names = [spec.addressField, ...partFields(spec)];
+  if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
+  if (spec.fractionField !== undefined) names.push(spec.fractionField);
+  if (spec.unitField !== undefined) names.push(spec.unitField);
+  if (spec.cityField !== undefined) names.push(spec.cityField);
+  if (spec.zipField !== undefined) names.push(spec.zipField);
+  if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
+  return [...new Set(names)];
+}
+
+const FIELD_LIST_WINDOW_MS = 15 * 60 * 1000;
+const fieldListCache = new Map<string, { fields: FieldInfo[]; fetchedAt: number }>();
+
+// One read per source per 15 minutes in this process. A failed read is never stored, so the next call retries.
+export async function cachedFieldList(spec: SourceSpec, deps: Deps = {}): Promise<FieldListOutcome> {
+  const now = (deps.now?.() ?? new Date()).getTime();
+  const hit = fieldListCache.get(spec.key);
+  if (hit !== undefined && now >= hit.fetchedAt && now - hit.fetchedAt <= FIELD_LIST_WINDOW_MS) {
+    return { kind: 'fields', fields: hit.fields };
+  }
+  const out = await queryFieldList(spec, deps);
+  if (out.kind === 'fields') fieldListCache.set(spec.key, { fields: out.fields, fetchedAt: now });
+  return out;
 }
 
 // The sample size. A dialect without a range counts the matching rows. A dialect with a range reads

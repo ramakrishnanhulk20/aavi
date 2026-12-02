@@ -34,6 +34,7 @@ const REQUIRED_FIELDS = [
   'asOf',
   'order',
   'testBuilding',
+  'fieldsHash',
 ] as const;
 const OPTIONAL_FIELDS = [
   'exclude',
@@ -47,7 +48,10 @@ const OPTIONAL_FIELDS = [
   'resource',
   'addressTable',
   'houseNumberField',
+  'fractionField',
+  'unitField',
 ] as const;
+const FIELDS_HASH = /^[0-9a-f]{64}$/;
 // The grouped count column is named n in every dialect, so no declared field may use that name.
 const RESERVED_NAMES: readonly string[] = ['n', 'N'];
 const GROUP_TIMEOUT_MIN_MS = 1000;
@@ -281,6 +285,8 @@ function checkDuplicateFields(spec: SourceSpec): void {
   if (spec.cityField !== undefined) note(spec.cityField, 'cityField');
   if (spec.zipField !== undefined) note(spec.zipField, 'zipField');
   if (spec.houseNumberField !== undefined) note(spec.houseNumberField, 'houseNumberField');
+  if (spec.fractionField !== undefined) note(spec.fractionField, 'fractionField');
+  if (spec.unitField !== undefined) note(spec.unitField, 'unitField');
   for (const declared of declaredParts(spec)) note(declared.part.field, `${declared.path}.field`);
 }
 
@@ -364,6 +370,11 @@ export function assertValidSpec(spec: unknown): asserts spec is SourceSpec {
     }
   }
 
+  if (typeof spec.fieldsHash !== 'string' || !FIELDS_HASH.test(spec.fieldsHash)) {
+    throw new SpecError('fieldsHash', 'must be 64 lowercase hex characters');
+  }
+  if (Object.hasOwn(spec, 'fractionField')) checkIdentifier(spec.fractionField, 'fractionField');
+  if (Object.hasOwn(spec, 'unitField')) checkIdentifier(spec.unitField, 'unitField');
   if (Object.hasOwn(spec, 'cityField')) checkIdentifier(spec.cityField, 'cityField');
   if (Object.hasOwn(spec, 'zipField')) checkIdentifier(spec.zipField, 'zipField');
   if (Object.hasOwn(spec, 'groupTimeoutMs')) {

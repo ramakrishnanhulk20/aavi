@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyRecord, engineKeyFor, SEVERITY_ORDER } from '../src/classify.js';
 import { declaredParts } from '../src/parts.js';
 import { SpecError } from '../src/spec.js';
-import { groupCap, queryCount, queryPartGroups } from '../src/feed.js';
+import { fieldFingerprint, fingerprintFields, groupCap, queryCount, queryFieldList, queryPartGroups } from '../src/feed.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/types.js';
 import type { Deps } from '../src/types.js';
 import type { Summary } from './crosscheck.js';
@@ -23,7 +23,8 @@ export type GateKind =
   | 'bad-count'
   | 'too-many-groups'
   | 'count-mismatch'
-  | 'less-severe';
+  | 'less-severe'
+  | 'fields-changed';
 
 export interface ValueLine {
   field: string;
@@ -231,6 +232,14 @@ export async function main(
 
   try {
     printShape(spec, io);
+
+    const listed = await queryFieldList(spec, deps);
+    if (listed.kind !== 'fields') return fail(feedKind(listed));
+    const covered = new Set(fingerprintFields(spec));
+    const live = fieldFingerprint(listed.fields.filter((f) => covered.has(f.name)));
+    io.out(`fields sha256 live: ${live}`);
+    io.out(`fields sha256 spec: ${spec.fieldsHash}`);
+    if (live !== spec.fieldsHash) return fail('fields-changed');
 
     const counted = await queryCount(spec, undefined, deps);
     if (counted.kind !== 'count') return fail(feedKind(counted));

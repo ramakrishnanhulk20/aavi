@@ -296,7 +296,7 @@ describe('sample of a CKAN spec with a second table', () => {
       `SELECT min(l."_id") AS lo, max(l."_id") AS hi FROM "${LEAD}" l`,
     ]);
     expect(server.sqls.filter((s, i) => server.kinds[i] === 'sample-row')).toEqual([
-      `SELECT a."PROPERTYADDRESS", a."PROPERTYHOUSENUM", a."PROPERTYZIP" FROM "${ADDRESSES}" a JOIN "${LEAD}" l ON l."parcel_id" = a."PARID" WHERE l."_id" = 7 LIMIT 1`,
+      `SELECT a."PROPERTYADDRESS", a."PROPERTYHOUSENUM", a."PROPERTYFRACTION", a."PROPERTYUNIT", a."PROPERTYZIP" FROM "${ADDRESSES}" a JOIN "${LEAD}" l ON l."parcel_id" = a."PARID" WHERE l."_id" = 7 LIMIT 1`,
     ]);
   });
 

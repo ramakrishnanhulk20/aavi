@@ -1,6 +1,7 @@
 {
   "key": "philadelphia",
   "order": 3,
+  "fieldsHash": "1f58e5ede6a214da634ab41f8c811d977b21b5cc698a923e6778b3e50f096be2",
   "testBuilding": {
     "number": "1400",
     "typedStreet": "John F Kennedy Blvd",

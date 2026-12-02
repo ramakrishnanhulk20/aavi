@@ -7,6 +7,7 @@ import { main, type Registry } from '../scripts/gate.js';
 import { SpecError, assertValidSpec } from '../src/spec.js';
 import type { SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
+import { liveSpec, withFieldList } from './helpers/fieldListStub.js';
 
 // A hand-built source cannot produce a less-severe row: the classifier never ranks the overall class
 // below the whole-line class. The summary is wrapped so one test can force that count and reach the verdict.
@@ -29,11 +30,12 @@ const TOKEN = 'tok-9f3a7c21-secret';
 
 const LEAD_MAP = { PB: 'lead', COP: 'non-lead' };
 
-const spec = {
+const rawSpec = {
   key: KEY,
   name: 'Fixture Water Department',
   order: 1,
   testBuilding: { number: '1', typedStreet: 'Main St', word: 'MAIN', tail: 'Testville, TS 00001' },
+  fieldsHash: '0'.repeat(64),
   publisherPage: `https://${HOST}/lead`,
   dialect: 'arcgis',
   endpoint: `https://${HOST}/arcgis/rest/services/Lines/FeatureServer/0`,
@@ -48,6 +50,7 @@ const spec = {
   utilitySide: { raiseOnly: [{ field: 'U', classMap: LEAD_MAP }] },
   homeSide: { raiseOnly: [{ field: 'H', classMap: LEAD_MAP }] },
 } as unknown as SourceSpec;
+const spec = liveSpec(rawSpec);
 assertValidSpec(spec);
 
 const registry: Registry = { specFor: (key) => (key === KEY ? spec : undefined) };
@@ -59,11 +62,11 @@ const CLEAN = [
 ];
 
 function feed(over: { count?: Scripted; groups?: Scripted } = {}) {
-  return createFakeFetch((url) =>
+  return createFakeFetch(withFieldList(spec, (url) =>
     url.searchParams.has('returnCountOnly')
       ? (over.count ?? { json: { count: 7 } })
       : (over.groups ?? { json: { features: CLEAN } }),
-  );
+  ));
 }
 
 async function run(
@@ -116,7 +119,7 @@ describe('gate: clean source', () => {
     expect(out).toContain('rows more-severe 0');
     expect(out).toContain('rows equal 7');
     expect(out).toContain('rows less-severe 0');
-    expect(fake.calls()).toBe(2);
+    expect(fake.calls()).toBe(3);
   });
 });
 
@@ -181,7 +184,7 @@ describe('gate: Feed failures', () => {
     const fake = feed({ count: reply });
     const result = await run([KEY], fake);
     expectFailureOnly(result, kind);
-    expect(fake.calls()).toBe(1);
+    expect(fake.calls()).toBe(2);
   });
 
   it('count request: a bad count', async () => {
@@ -193,7 +196,7 @@ describe('gate: Feed failures', () => {
     const fake = feed({ groups: reply });
     const result = await run([KEY], fake);
     expectFailureOnly(result, kind);
-    expect(fake.calls()).toBe(2);
+    expect(fake.calls()).toBe(3);
   });
 
   it('group request: a bad row count', async () => {

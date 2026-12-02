@@ -254,8 +254,9 @@ describe('side display classes and undeclared sides', () => {
           }
           expect(result).not.toBe('not-published');
           if (declared.official === undefined && typeof result === 'object') {
-            const own = (declared.raiseOnly ?? []).map((p) => classify(changed[p.field], p.classMap));
-            expect(result.class).toBe(mostSevere(own));
+            // A side with no official part has no class of its own. Its raise-only values stay in parts.
+            expect(result.class).toBeNull();
+            expect(result.parts.map((p) => p.field)).toEqual((declared.raiseOnly ?? []).map((p) => p.field));
           }
         }
 

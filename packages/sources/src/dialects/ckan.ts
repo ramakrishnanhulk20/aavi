@@ -38,6 +38,8 @@ function column(spec: SourceSpec, field: string): string {
     field === spec.addressField ||
     field === spec.houseNumberField ||
     field === spec.zipField ||
+    field === spec.fractionField ||
+    field === spec.unitField ||
     field === spec.cityField;
   return inAddressTable ? addressColumn(field) : leadColumn(field);
 }
@@ -169,6 +171,8 @@ export function readRange(body: unknown): RangeOutcome {
 export function addressAtUrl(spec: SourceSpec, id: number, where: string): string {
   const names = [spec.addressField];
   if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
+  if (spec.fractionField !== undefined) names.push(spec.fractionField);
+  if (spec.unitField !== undefined) names.push(spec.unitField);
   if (spec.zipField !== undefined) names.push(spec.zipField);
   const list = names.map((f) => column(spec, f)).join(', ');
   const filter = where === MATCH_ALL ? '' : ` AND ${where}`;

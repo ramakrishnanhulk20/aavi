@@ -1,6 +1,7 @@
 {
   "key": "dallas",
   "order": 4,
+  "fieldsHash": "72bd3728feb66533da4f299683596ce690fa685e06e620a0c176dc5b26acf862",
   "testBuilding": {
     "number": "1500",
     "typedStreet": "Marilla St",

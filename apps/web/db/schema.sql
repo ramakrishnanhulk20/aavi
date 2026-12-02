@@ -83,6 +83,27 @@ create table if not exists field_days (
   )
 );
 
+-- All time rules live in this one function. It takes the current time as an argument so a test
+-- can hand it a time just before midnight. It refuses a stamp before the first census, a stamp
+-- more than 10 minutes ahead, and a stamp on a UTC day after today, even inside the 10 minutes.
+create or replace function check_row_time(taken_at timestamptz, current_time_at timestamptz) returns void
+language plpgsql
+immutable
+set search_path = pg_catalog
+as $$
+begin
+  if taken_at < timestamptz '2026-11-17 00:00:00+00' then
+    raise exception 'taken_at is before the first possible census' using errcode = '23514';
+  end if;
+  if taken_at > current_time_at + interval '10 minutes' then
+    raise exception 'taken_at is more than 10 minutes ahead' using errcode = '23514';
+  end if;
+  if (taken_at at time zone 'UTC')::date > (current_time_at at time zone 'UTC')::date then
+    raise exception 'taken_at is on a day after today in UTC' using errcode = '23514';
+  end if;
+end;
+$$;
+
 -- A table constraint cannot see the clock in a way that stays true after insert, so the window
 -- is a trigger. It runs on insert only: an old row stays valid as time passes.
 create or replace function check_taken_at_window() returns trigger
@@ -90,12 +111,7 @@ language plpgsql
 set search_path = pg_catalog
 as $$
 begin
-  if new.taken_at < timestamptz '2026-11-17 00:00:00+00' then
-    raise exception 'taken_at is before the first possible census' using errcode = '23514';
-  end if;
-  if new.taken_at > pg_catalog.now() + interval '10 minutes' then
-    raise exception 'taken_at is more than 10 minutes ahead' using errcode = '23514';
-  end if;
+  perform public.check_row_time(new.taken_at, pg_catalog.now());
   return new;
 end;
 $$;

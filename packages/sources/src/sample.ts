@@ -4,6 +4,7 @@ import { asOfFromValue, sourceAsOf } from './asof.js';
 import { classifyRecord, recordDateValue } from './classify.js';
 import { classifierFields, filterStyleFor, queryAddressAt, queryRowAt, querySampleSpace, rowIdOf } from './feed.js';
 import { lookup } from './lookup.js';
+import { checkFields } from './route.js';
 import type { AsOf, Class, Deps, PartResult, SideResult, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
 
@@ -159,7 +160,8 @@ const RAW_LIMIT = 120;
 
 export interface CheckPart {
   raw: string;
-  class: Class;
+  // null for a side with no official part (Requirement 4.1)
+  class: Class | null;
 }
 
 export interface CheckRow {
@@ -176,7 +178,7 @@ export interface CheckResult {
 
 // A failed read carries a state and nothing else, so no class can leak into it (C3).
 export interface CheckFailure {
-  state: 'source-unavailable';
+  state: 'source-unavailable' | 'source-changed';
 }
 
 // Plain text, control characters replaced, cut at 120 characters (C25).
@@ -211,6 +213,9 @@ function checkAsOf(spec: SourceSpec, rows: readonly unknown[], deps: Deps): AsOf
 export async function checkSample(spec: SourceSpec, deps: Deps = {}): Promise<CheckResult | CheckFailure> {
   const failed: CheckFailure = { state: 'source-unavailable' };
   try {
+    const fieldCheck = await checkFields(spec, deps);
+    if (fieldCheck !== 'ok') return { state: fieldCheck };
+
     const space = await querySampleSpace(spec, deps);
     if (space.kind !== 'space') return failed;
 
