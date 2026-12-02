@@ -31,18 +31,36 @@ function countBody(): Json {
   };
 }
 
-const NORFOLK_CHOICE = '810 UNION ST, NORFOLK, VA, 23510';
+// The line the Census geocoder returns for a building: upper case, with a comma before the ZIP.
+function censusLine(b: { number: string; typedStreet: string; tail: string }): string {
+  return `${b.number} ${b.typedStreet}, ${b.tail.replace(/ (\d{5})$/, ', $1')}`.toUpperCase();
+}
 
-function lookupBody(address: string, confirm?: string): Json {
-  if (address === buildingAddress(BUILDINGS.norfolk!)) {
-    if (confirm === undefined) return { state: 'confirm-address', choices: [NORFOLK_CHOICE] };
-    return { state: 'answer', source: 'norfolk', class: 'non-lead', matchedAddress: confirm };
+interface Pinned {
+  key: string;
+  label: string;
+  building: { number: string; typedStreet: string; word: string; tail: string };
+  cls: string;
+}
+
+const PINNED: readonly Pinned[] = [
+  { key: 'detroit', label: 'detroit demo', building: DEMO.find((d) => d.expectedClass === 'lead')!, cls: 'lead' },
+  { key: 'stlouis', label: 'st louis city hall', building: BUILDINGS.stlouis!, cls: 'lead' },
+  { key: 'nys', label: 'buffalo city hall', building: BUILDINGS.nys!, cls: 'unknown' },
+  { key: 'norfolk', label: 'norfolk city hall', building: BUILDINGS.norfolk!, cls: 'non-lead' },
+];
+
+// A source key listed in confirmFor answers with a one-line choice list first. Every other source
+// answers directly, because Census matches the line exactly (C11).
+function lookupBody(address: string, confirm?: string, confirmFor: readonly string[] = []): Json {
+  const hit = PINNED.find((p) => address === buildingAddress(p.building));
+  if (hit === undefined) return { state: 'not-covered' };
+  const line = censusLine(hit.building);
+  if (confirmFor.includes(hit.key)) {
+    if (confirm === undefined) return { state: 'confirm-address', choices: [line] };
+    return { state: 'answer', source: hit.key, class: hit.cls, matchedAddress: confirm };
   }
-  const detroit = buildingAddress(DEMO.find((d) => d.expectedClass === 'lead')!);
-  if (address === detroit) return { state: 'answer', source: 'detroit', class: 'lead' };
-  if (address === buildingAddress(BUILDINGS.stlouis!)) return { state: 'answer', source: 'stlouis', class: 'lead' };
-  if (address === buildingAddress(BUILDINGS.nys!)) return { state: 'answer', source: 'nys', class: 'unknown' };
-  return { state: 'not-covered' };
+  return { state: 'answer', source: hit.key, class: hit.cls, matchedAddress: line };
 }
 
 function citiesBody(): Json {
@@ -63,11 +81,11 @@ function citiesBody(): Json {
   };
 }
 
-function checkBody(): Json {
+function checkBody(partClass: unknown = 'unknown', rowClass: unknown = 'unknown'): Json {
   const row = (n: number): Json => ({
     rowId: `row-${n}`,
-    class: 'unknown',
-    parts: { wholeLine: { raw: 'Unknown', class: 'unknown' } },
+    class: rowClass,
+    parts: { wholeLine: { raw: 'Unknown', class: partClass } },
   });
   return { source: 'detroit', asOf: 'date not published', rows: [1, 2, 3, 4, 5].map(row) };
 }
@@ -313,15 +331,6 @@ describe('main fails unless the shape is exact', () => {
 });
 
 describe('main checks the content of an answer', () => {
-  const norfolkLookup = (make: (confirm: string) => Json): Handler => (_u, b) => {
-    const address = String(b?.address);
-    const confirm = typeof b?.confirm === 'string' ? b.confirm : undefined;
-    if (address !== buildingAddress(BUILDINGS.norfolk!) || confirm === undefined) {
-      return jsonResponse(lookupBody(address, confirm));
-    }
-    return jsonResponse(make(confirm));
-  };
-
   async function expectStepFail(overrides: Record<string, Handler>, label: string) {
     const r = await run(BASE_ARGS, overrides);
     expect(r.code).toBe(1);
@@ -329,47 +338,145 @@ describe('main checks the content of an answer', () => {
     expect(r.out.at(-1)).toBe('m7: fail');
   }
 
-  it('looks up Norfolk City Hall, sends the confirm step and passes on non-lead from norfolk', async () => {
+  // The failure must name the tweaked building. For Norfolk City Hall it must also not be the old
+  // rule that forced a choice list, which would hide the content check.
+  async function expectBuildingFail(key: string, handler: Handler) {
+    const r = await run(BASE_ARGS, { '/api/lookup': handler });
+    const line = r.out.find((l) => l.startsWith('step 2')) ?? '';
+    expect(r.code).toBe(1);
+    expect(line).toContain(': fail');
+    expect(line).toContain(`${PINNED.find((p) => p.key === key)!.label}:`);
+    if (key === 'norfolk') expect(line).not.toContain('expected a choice list');
+    expect(r.out.at(-1)).toBe('m7: fail');
+  }
+
+  // A lookup handler where the sources in confirmFor ask for a confirm step and the rest answer
+  // directly. tweak edits the answer body of one source, on either path.
+  const lookupWith =
+    (confirmFor: readonly string[], tweak?: (body: Json, key: string) => Json): Handler =>
+    (_u, b) => {
+      const address = String(b?.address);
+      const confirm = typeof b?.confirm === 'string' ? b.confirm : undefined;
+      const body = lookupBody(address, confirm, confirmFor);
+      const hit = PINNED.find((p) => address === buildingAddress(p.building));
+      if (tweak === undefined || hit === undefined || body.state !== 'answer') return jsonResponse(body);
+      return jsonResponse(tweak(body, hit.key));
+    };
+
+  const PATHS: readonly { name: string; confirmFor: readonly string[] }[] = [
+    { name: 'direct', confirmFor: [] },
+    { name: 'confirm', confirmFor: PINNED.map((p) => p.key) },
+  ];
+
+  async function lookupPosts(handler: Handler) {
     const posts: Json[] = [];
-    const inner = stub().fetch;
+    const inner = stub({ '/api/lookup': handler }).fetch;
     const spy = (async (input: RequestInfo | URL, init?: RequestInit) => {
       if (typeof init?.body === 'string') posts.push(JSON.parse(init.body) as Json);
       return inner(input, init);
     }) as typeof fetch;
     const out: string[] = [];
     const code = await main(BASE_ARGS, { out: (l) => out.push(l), err: () => undefined }, { fetch: spy });
-    const norfolk = posts.filter((p) => p.address === '810 Union St, Norfolk, VA 23510');
+    return { posts, out, code };
+  }
+
+  it('accepts a direct answer for every building, Norfolk City Hall included, with one request each', async () => {
+    const r = await lookupPosts(lookupWith([]));
+    const norfolk = r.posts.filter((p) => p.address === buildingAddress(BUILDINGS.norfolk!));
+    expect(norfolk).toHaveLength(1);
+    expect(norfolk[0]!.confirm).toBeUndefined();
+    expect(r.out.find((l) => l.startsWith('step 2'))).toContain(': pass');
+    expect(r.code).toBe(0);
+  });
+
+  it('accepts a one-choice confirm step followed by the confirmed answer for every building', async () => {
+    const r = await lookupPosts(lookupWith(PINNED.map((p) => p.key)));
+    const norfolk = r.posts.filter((p) => p.address === buildingAddress(BUILDINGS.norfolk!));
     expect(norfolk).toHaveLength(2);
-    expect(norfolk[1]!.confirm).toBe(NORFOLK_CHOICE);
-    expect(code).toBe(0);
+    expect(norfolk[1]!.confirm).toBe(censusLine(BUILDINGS.norfolk!));
+    expect(r.out.find((l) => l.startsWith('step 2'))).toContain(': pass');
+    expect(r.code).toBe(0);
   });
 
-  it('fails when Norfolk City Hall answers from another source', async () => {
-    await expectStepFail(
-      { '/api/lookup': norfolkLookup((c) => ({ state: 'answer', source: 'detroit', class: 'non-lead', matchedAddress: c })) },
-      'step 2',
-    );
+  describe.each(PATHS)('on the $name path', ({ confirmFor }) => {
+    it.each(PINNED.map((p) => p.key))('fails when %s answers from another source', async (key) => {
+      await expectBuildingFail(
+        key,
+        lookupWith(confirmFor, (body, k) => (k === key ? { ...body, source: 'akron' } : body)),
+      );
+    });
+
+    it('fails on a wrong pinned class for any building', () =>
+      fc.assert(
+        fc.asyncProperty(
+          fc.constantFrom(...PINNED.map((p) => p.key)),
+          fc.constantFrom('lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'),
+          async (key, wrong) => {
+            const pin = PINNED.find((p) => p.key === key)!.cls;
+            fc.pre(wrong !== pin);
+            await expectBuildingFail(
+              key,
+              lookupWith(confirmFor, (body, k) => (k === key ? { ...body, class: wrong } : body)),
+            );
+          },
+        ),
+        { numRuns: 12 },
+      ));
+
+    it.each(PINNED.map((p) => p.key))('fails when %s has a matchedAddress other than the matched line', async (key) => {
+      await expectBuildingFail(
+        key,
+        lookupWith(confirmFor, (body, k) =>
+          k === key ? { ...body, matchedAddress: '1 OTHER ST, NORFOLK, VA, 23510' } : body,
+        ),
+      );
+    });
+
+    it.each(PINNED.map((p) => p.key))('fails when %s has no matchedAddress', async (key) => {
+      await expectBuildingFail(
+        key,
+        lookupWith(confirmFor, (body, k) => {
+          if (k !== key) return body;
+          const { matchedAddress: _m, ...rest } = body;
+          return rest;
+        }),
+      );
+    });
   });
 
-  it('fails when Norfolk City Hall does not read non-lead', async () => {
-    await expectStepFail(
-      { '/api/lookup': norfolkLookup((c) => ({ state: 'answer', source: 'norfolk', class: 'unknown', matchedAddress: c })) },
-      'step 2',
-    );
-  });
-
-  it('fails when matchedAddress differs from the confirmed choice', async () => {
+  it('fails when the confirm choice does not hold the check word', async () => {
     await expectStepFail(
       {
-        '/api/lookup': norfolkLookup(() => ({
-          state: 'answer',
-          source: 'norfolk',
-          class: 'non-lead',
-          matchedAddress: '1 OTHER ST, NORFOLK, VA, 23510',
-        })),
+        '/api/lookup': (_u, b) =>
+          jsonResponse(
+            b?.address === buildingAddress(BUILDINGS.norfolk!) && b?.confirm === undefined
+              ? { state: 'confirm-address', choices: ['1 OTHER ST, NORFOLK, VA, 23510'] }
+              : lookupBody(String(b?.address), typeof b?.confirm === 'string' ? b.confirm : undefined),
+          ),
       },
       'step 2',
     );
+  });
+
+  it('accepts a null class on a part in Check our work', async () => {
+    const r = await run(BASE_ARGS, { '/api/check': () => jsonResponse(checkBody(null)) });
+    expect(r.out.find((l) => l.startsWith('step 4'))).toContain(': pass');
+    expect(r.code).toBe(0);
+  });
+
+  it('fails when a part class is a string that is not a class word', async () => {
+    await expectStepFail({ '/api/check': () => jsonResponse(checkBody('safe')) }, 'step 4');
+  });
+
+  it.each([null, undefined, 'safe', 'Lead', 7, ''])('fails when the row class is %s', async (bad) => {
+    // checkBody turns an undefined argument into 'unknown', so a missing class is built by dropping the key.
+    const body = (): Json => {
+      if (bad !== undefined) return checkBody(null, bad);
+      const base = checkBody(null);
+      const rows = (base.rows as Json[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'class')));
+      return { ...base, rows };
+    };
+    await expectStepFail({ '/api/check': () => jsonResponse(body()) }, 'step 4');
   });
 
   it('fails when a count key is missing', async () => {

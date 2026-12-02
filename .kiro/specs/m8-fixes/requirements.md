@@ -210,6 +210,7 @@ This phase writes requirements only. No implementation starts here.
 6. THE Prove_Live command SHALL check the types of the values in step 1.
 7. THE tests in `proveLive.test.ts` SHALL include a wrong class, an extra key, a missing key, a `matchedAddress` that differs from the choice and a wrong type, each failing the run.
 8. THE Prove_Live command SHALL look up Norfolk City Hall by its street address in the Building list, WHEN the lookup returns a choice list, THE Prove_Live command SHALL send the confirm step, THE Prove_Live command SHALL check that `matchedAddress` equals the confirmed choice and that `source` is `norfolk`, and THE Prove_Live command SHALL check that `class` is `non-lead`.
+9. WHEN Prove_Live looks up a building, THE Prove_Live command SHALL accept a direct answer or a confirm-address with a single choice, SHALL check the exact answer keys, the source, the pinned class and that `matchedAddress` equals the line Census matched, and, in the Check our work step, SHALL accept a null class for a part while requiring the class of the row to be one of the four class words.
 
 ### Requirement 13: Nothing in the future reaches the Store (C48)
 

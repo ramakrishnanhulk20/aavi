@@ -380,6 +380,27 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     - Files: none (the Owner runs the command)
     - _Requirements: 12.3, 12.4, 16.4_
 
+- [x] 24. Prove_Live corrections found on the deployed site (fix 12, C11, C2)
+  - [x] 24.1 Write tests and confirm they fail
+    - Cases, run against the current `prove-live.ts` so the failures are seen and noted:
+    - (a) For every building, a direct answer (no choice list, no confirm step) is accepted when it has the exact answer keys, the right source, the pinned class, and a `matchedAddress` equal to the line Census matched.
+    - (b) A confirm-address whose single choice holds the building's check word, followed by the confirmed answer, is also accepted, with `matchedAddress` equal to the confirmed choice.
+    - (c) A wrong pinned class still fails, on both paths.
+    - (d) A wrong `matchedAddress` still fails, on both paths.
+    - (e) A part whose class is null is accepted in the Check our work step. The row's class must still be one of the four class words. A missing or non-word row class fails.
+    - Put the cases in `proveLive.test.ts`. Add `proveLive.directAnswer.test.ts` only if the first file becomes too large to read.
+    - Use public buildings only. Norfolk City Hall is named by its name, never by street address.
+    - Files: `apps/web/test/proveLive.test.ts`, `apps/web/test/proveLive.directAnswer.test.ts` (only if needed)
+    - _Requirements: 12.2, 12.3, 12.7, 12.8, 12.9_
+
+  - [x] 24.2 Fix `prove-live.ts` and make the tests pass
+    - Accept a direct answer, or a confirm-address with a single choice (check word, then confirmed answer), for every building including Norfolk City Hall. Keep requiring the exact answer keys, the source, the pinned class, and a `matchedAddress` equal to the line Census matched.
+    - In the Check our work step, accept null for a part's class and keep requiring one of the four class words for the row's class.
+    - Reason: Census matches the Norfolk City Hall line exactly, so the site correctly answers directly (C11). Raise-only parts carry null by design (C2).
+    - Change only `prove-live.ts` and its tests.
+    - Files: `apps/web/scripts/prove-live.ts`
+    - _Requirements: 12.2, 12.3, 12.8, 12.9_
+
 ## Notes
 
 - Each fix's first sub-task writes tests that must be seen failing on the unfixed code. The second makes them pass (Requirement 16.5).
@@ -406,11 +427,13 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     { "id": 10, "tasks": ["22"] },
     { "id": 11, "tasks": ["23.1"] },
     { "id": 12, "tasks": ["23.2"] },
-    { "id": 13, "tasks": ["23.3"] },
-    { "id": 14, "tasks": ["23.4"] },
-    { "id": 15, "tasks": ["23.5"] },
-    { "id": 16, "tasks": ["23.6"] },
-    { "id": 17, "tasks": ["23.7"] }
+    { "id": 13, "tasks": ["24.1"] },
+    { "id": 14, "tasks": ["24.2"] },
+    { "id": 15, "tasks": ["23.3"] },
+    { "id": 16, "tasks": ["23.4"] },
+    { "id": 17, "tasks": ["23.5"] },
+    { "id": 18, "tasks": ["23.6"] },
+    { "id": 19, "tasks": ["23.7"] }
   ]
 }
 ```

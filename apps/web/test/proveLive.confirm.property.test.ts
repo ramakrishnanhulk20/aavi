@@ -45,6 +45,11 @@ function otherBody(path: string): Json {
   return { source: 'detroit', asOf: 'date not published', rows: [1, 2, 3, 4, 5].map(row) };
 }
 
+// The line the Census geocoder returns for a building: upper case, with a comma before the ZIP.
+function censusLine(b: { number: string; typedStreet: string; tail: string }): string {
+  return `${b.number} ${b.typedStreet}, ${b.tail.replace(/ (\d{5})$/, ', $1')}`.toUpperCase();
+}
+
 async function stepTwo(choice: string, matched: string): Promise<string> {
   const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -57,10 +62,14 @@ async function stepTwo(choice: string, matched: string): Promise<string> {
         : json({ state: 'confirm-address', choices: [choice] });
     }
     if (address === buildingAddress(DEMO.find((d) => d.expectedClass === 'lead')!)) {
-      return json({ state: 'answer', source: 'detroit', class: 'lead' });
+      return json({ state: 'answer', source: 'detroit', class: 'lead', matchedAddress: censusLine(DEMO.find((d) => d.expectedClass === 'lead')!) });
     }
-    if (address === buildingAddress(BUILDINGS.stlouis!)) return json({ state: 'answer', source: 'stlouis', class: 'lead' });
-    if (address === buildingAddress(BUILDINGS.nys!)) return json({ state: 'answer', source: 'nys', class: 'unknown' });
+    if (address === buildingAddress(BUILDINGS.stlouis!)) {
+      return json({ state: 'answer', source: 'stlouis', class: 'lead', matchedAddress: censusLine(BUILDINGS.stlouis!) });
+    }
+    if (address === buildingAddress(BUILDINGS.nys!)) {
+      return json({ state: 'answer', source: 'nys', class: 'unknown', matchedAddress: censusLine(BUILDINGS.nys!) });
+    }
     return json({ state: 'not-covered' });
   }) as typeof fetch;
   const out: string[] = [];

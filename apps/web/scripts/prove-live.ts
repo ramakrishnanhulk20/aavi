@@ -217,8 +217,6 @@ interface LookupCase {
   // The class each city's record said for this public building when read live. Changing a pin is a
   // decision for the Owner, never a quiet edit.
   expectClass?: Class;
-  // A pinned answer that must come after the confirm step.
-  mustConfirm?: boolean;
 }
 
 // Read live once from each city's own server through the engine's lookup, public buildings only:
@@ -253,7 +251,7 @@ function lookupCases(): LookupCase[] {
   if (stlouis !== undefined) cases.push({ label: 'st louis city hall', building: stlouis, expectSource: 'stlouis', ...pinned('stlouis') });
   if (nys !== undefined) cases.push({ label: 'buffalo city hall', building: nys, expectSource: 'nys', ...pinned('nys') });
   if (norfolk !== undefined) {
-    cases.push({ label: 'norfolk city hall', building: norfolk, expectSource: 'norfolk', mustConfirm: true, ...pinned('norfolk') });
+    cases.push({ label: 'norfolk city hall', building: norfolk, expectSource: 'norfolk', ...pinned('norfolk') });
   }
   cases.push({ label: 'san francisco city hall', building: SAN_FRANCISCO_CITY_HALL, expectSource: null });
   return cases;
@@ -273,6 +271,11 @@ function choiceWithWord(choices: unknown, word: string): string | null {
   return null;
 }
 
+// The line Census matches for a building: <number> <typedStreet>, <city>, <ST>, <ZIP> in upper case.
+function censusLine(b: Building): string {
+  return asciiUpper(`${b.number} ${b.typedStreet}, ${b.tail.replace(/ (\d{5})$/, ', $1')}`);
+}
+
 async function lookupOnce(caller: Caller, address: string, confirm?: string): Promise<{ body: Json } | string> {
   const payload: Json = confirm === undefined ? { address } : { address, confirm };
   const got = ok200(await caller.post('/api/lookup', 'lookup', payload));
@@ -286,7 +289,8 @@ async function runLookupCase(caller: Caller, c: LookupCase): Promise<string | nu
   if (typeof first === 'string') return first;
   let body = first.body;
   let confirmed: string | null = null;
-  if (body.state === 'confirm-address' || body.state === 'more-than-one-address') {
+  if (body.state === 'confirm-address') {
+    if (!Array.isArray(body.choices) || body.choices.length !== 1) return 'expected exactly one choice';
     const choice = choiceWithWord(body.choices, c.building.word);
     if (choice === null) return 'no choice holds the check word';
     first = await lookupOnce(caller, address, choice);
@@ -294,7 +298,6 @@ async function runLookupCase(caller: Caller, c: LookupCase): Promise<string | nu
     body = first.body;
     confirmed = choice;
   }
-  if (c.mustConfirm === true && confirmed === null) return 'expected a choice list and a confirm step';
   if (c.expectSource === null) {
     if (body.state !== 'not-covered') return `state ${printable(body.state)}, expected not-covered`;
     const extra = Object.keys(body).filter((k) => k !== 'state' && k !== 'waterSystems');
@@ -302,12 +305,12 @@ async function runLookupCase(caller: Caller, c: LookupCase): Promise<string | nu
     return null;
   }
   if (body.state !== 'answer') return `state ${printable(body.state)}, expected answer`;
-  const keyBad = answerKeyProblem(body, confirmed !== null);
+  const keyBad = answerKeyProblem(body);
   if (keyBad !== null) return keyBad;
   if (body.source !== c.expectSource) return `source ${printable(body.source)}, expected ${c.expectSource}`;
   if (!isClassName(body.class)) return `class ${printable(body.class)} is not a class`;
-  if (confirmed !== null && body.matchedAddress !== confirmed) {
-    return `matchedAddress ${printable(body.matchedAddress)} differs from the confirmed choice`;
+  if (body.matchedAddress !== (confirmed ?? censusLine(c.building))) {
+    return `matchedAddress ${printable(body.matchedAddress)} differs from the line Census matched`;
   }
   if (c.expectClass === undefined) {
     return `no class is pinned for ${c.expectSource}; the Owner must read it live and pin it in PINNED_CLASS`;
@@ -322,11 +325,11 @@ const ANSWER_KEYS: readonly string[] = [
 ];
 
 // The site's answer carries the keys above and no others. A missing key that the proof relies on, or any
-// key outside the list, fails the run. The matched address is required after a confirm step.
-function answerKeyProblem(body: Json, needsMatched: boolean): string | null {
+// key outside the list, fails the run.
+function answerKeyProblem(body: Json): string | null {
   const extra = Object.keys(body).filter((k) => !ANSWER_KEYS.includes(k));
   if (extra.length > 0) return `answer carries an undocumented key ${printable(extra[0])}`;
-  const required = needsMatched ? ['state', 'source', 'class', 'matchedAddress'] : ['state', 'source', 'class'];
+  const required = ['state', 'source', 'class', 'matchedAddress'];
   const missing = required.find((k) => !Object.hasOwn(body, k));
   return missing === undefined ? null : `answer is missing the key ${missing}`;
 }
@@ -396,7 +399,7 @@ function lookupsLikeAddress(value: unknown): boolean {
 function checkPart(part: unknown): string | null {
   if (!isObject(part) || !hasExactKeys(part, ['raw', 'class'])) return 'part keys';
   if (typeof part.raw !== 'string' || lookupsLikeAddress(part.raw)) return 'part raw value';
-  if (!isClassName(part.class)) return 'part class';
+  if (part.class !== null && !isClassName(part.class)) return 'part class';
   return null;
 }
 
