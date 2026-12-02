@@ -417,6 +417,23 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     - Files: `packages/sources/src/index.ts`, `packages/sources/package.json`, `package-lock.json`, `apps/web/package.json`, `packages/sources/test/package.test.ts`, `packages/sources/test/bundle.test.ts`, `packages/sources/test/census.test.ts`, `packages/sources/test/census.property.test.ts`, `packages/sources/test/package.version.test.ts`
     - _Requirements: 1.14_
 
+- [x] 26. Accept coded values in fields lines and bump to 0.11.2 (fix 1, C14, C48)
+  - [x] 26.1 Write the tests and confirm they fail
+    - Read the existing caps in `censusRow.ts` first and use the same count and length caps for `codes` as for names.
+    - Cases for `parseFieldsLine`: a field entry `{ name, type, codes? }` with `codes` a sorted array of strings is accepted. A `codes` value that is not an array of strings is refused: null, a number, an array holding a non-string, an object. A `codes` array over the count cap is refused. A code string over the length cap is refused. The stored row is unchanged, with `field_count` and `fields_hash` only and no codes stored. A field entry with any other unknown key is still refused.
+    - The property file checks that a fields line is accepted exactly when each entry has the keys `name` and `type`, plus optionally `codes` as an array of strings within the caps, and that the stored row never holds a code. It has no number in the design's property list.
+    - Run both files on the current code and note that they fail.
+    - Files: `packages/sources/test/censusRow.fieldsCodes.test.ts` (new), `packages/sources/test/censusRow.fieldsCodes.property.test.ts` (new)
+    - _Requirements: 1.16, 1.17_
+
+  - [x] 26.2 Accept codes and bump the version
+    - Reason: the Crew App 0.5.0 writes `codes` on each field entry (ArcGIS coded values, which the fingerprint covers), and the census push refused four real lines on 2 December.
+    - In `censusRow.ts`, `parseFieldsLine` accepts `codes` as an optional array of strings on each field entry, with the same caps as names, and refuses anything else. The stored row is unchanged.
+    - Grep for `0.11.1` first, excluding `node_modules` and `.kiro`. Set `@aavi/sources` to `0.11.2` in the engine `package.json`, in both lockfile entries (the `packages/sources` entry and the `apps/web` dependency line) and in the `apps/web/package.json` pin. Update every existing test that pins `0.11.1`, including test names and messages. Expect `packages/sources/test/package.test.ts`, `bundle.test.ts`, `census.test.ts`, `census.property.test.ts` and `package.version.test.ts`, and add any other file the grep finds.
+    - Build the engine, then run the engine and web test suites and `tsc` in both workspaces. Report the test counts for each. All must pass, including 26.1.
+    - Files: `packages/sources/src/censusRow.ts`, `packages/sources/package.json`, `package-lock.json`, `apps/web/package.json`, `packages/sources/test/package.test.ts`, `packages/sources/test/bundle.test.ts`, `packages/sources/test/census.test.ts`, `packages/sources/test/census.property.test.ts`, `packages/sources/test/package.version.test.ts`
+    - _Requirements: 1.14, 1.16, 1.17_
+
 ## Notes
 
 - Each fix's first sub-task writes tests that must be seen failing on the unfixed code. The second makes them pass (Requirement 16.5).
@@ -447,11 +464,13 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     { "id": 14, "tasks": ["24.2"] },
     { "id": 15, "tasks": ["25.1"] },
     { "id": 16, "tasks": ["25.2"] },
-    { "id": 17, "tasks": ["23.3"] },
-    { "id": 18, "tasks": ["23.4"] },
-    { "id": 19, "tasks": ["23.5"] },
-    { "id": 20, "tasks": ["23.6"] },
-    { "id": 21, "tasks": ["23.7"] }
+    { "id": 17, "tasks": ["26.1"] },
+    { "id": 18, "tasks": ["26.2"] },
+    { "id": 19, "tasks": ["23.3"] },
+    { "id": 20, "tasks": ["23.4"] },
+    { "id": 21, "tasks": ["23.5"] },
+    { "id": 22, "tasks": ["23.6"] },
+    { "id": 23, "tasks": ["23.7"] }
   ]
 }
 ```

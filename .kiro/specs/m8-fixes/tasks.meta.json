@@ -1089,6 +1089,37 @@
         "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
         "timestamp": 1796191013939
       }
+    ],
+    "26.1 Write the tests and confirm they fail": [
+      {
+        "executionId": "2009cbac-8b1c-40cf-a506-42a803fc64c9",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796213004325
+      },
+      {
+        "executionId": "2009cbac-8b1c-40cf-a506-42a803fc64c9",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796213170615
+      }
+    ],
+    "26.2 Accept codes and bump the version": [
+      {
+        "executionId": "2009cbac-8b1c-40cf-a506-42a803fc64c9",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796213177481
+      },
+      {
+        "executionId": "2009cbac-8b1c-40cf-a506-42a803fc64c9",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796213550547
+      }
+    ],
+    "26. Accept coded values in fields lines and bump to 0.11.2 (fix 1, C14, C48)": [
+      {
+        "executionId": "2009cbac-8b1c-40cf-a506-42a803fc64c9",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796213550646
+      }
     ]
   }
 }

@@ -26,7 +26,7 @@ const pkg = JSON.parse(readFileSync(`${PACKAGE_FOLDER}/package.json`, 'utf8')) a
 describe('package.json', () => {
   it('names the package and version', () => {
     expect(pkg.name).toBe('@aavi/sources');
-    expect(pkg.version).toBe('0.11.1');
+    expect(pkg.version).toBe('0.11.2');
   });
 
   it('has the same version in package.json and the root lockfile entry', () => {
@@ -68,7 +68,7 @@ describe('package.json', () => {
     expect(pkg.files).toEqual(['dist', 'sources', '!dist/scripts/record-fixtures.*']);
   });
 
-  it('packs as a 0.11.1 package and leaves no tarball behind', () => {
+  it('packs as a 0.11.2 package and leaves no tarball behind', () => {
     const root = `${PACKAGE_FOLDER}/../..`;
     const dest = mkdtempSync(join(tmpdir(), 'aavi-pack-'));
     try {
@@ -79,8 +79,8 @@ describe('package.json', () => {
       const packed = JSON.parse(out) as { name: string; version: string; filename: string }[];
       expect(packed).toHaveLength(1);
       expect(packed[0]?.name).toBe('@aavi/sources');
-      expect(packed[0]?.version).toBe('0.11.1');
-      expect(packed[0]?.filename).toContain('0.11.1');
+      expect(packed[0]?.version).toBe('0.11.2');
+      expect(packed[0]?.filename).toContain('0.11.2');
       expect(existsSync(join(dest, basename(packed[0]?.filename ?? '')))).toBe(true);
     } finally {
       rmSync(dest, { recursive: true, force: true });

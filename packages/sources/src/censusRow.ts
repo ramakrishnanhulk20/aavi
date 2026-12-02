@@ -256,12 +256,19 @@ export function parseCensusLine(text: string, now: number = Date.now()): CensusD
 function fieldEntriesOk(fields: unknown): fields is Bag[] {
   if (!Array.isArray(fields)) return false;
   if (fields.length < 1 || fields.length > MAX_FIELD_COUNT) return false;
-  return fields.every(
-    (f) =>
-      isBag(f) &&
-      Object.keys(f).length === 2 &&
-      typeof get(f, 'name') === 'string' &&
-      typeof get(f, 'type') === 'string',
+  return fields.every((f) => {
+    if (!isBag(f)) return false;
+    if (typeof get(f, 'name') !== 'string' || typeof get(f, 'type') !== 'string') return false;
+    const size = Object.keys(f).length;
+    if (size === 2) return true;
+    return size === 3 && codesOk(get(f, 'codes'));
+  });
+}
+
+// The Crew App writes ArcGIS coded values on a field entry. Only the whole-line cap bounds each string, as with names.
+function codesOk(codes: unknown): boolean {
+  return (
+    Array.isArray(codes) && codes.length <= MAX_FIELD_COUNT && codes.every((c) => typeof c === 'string')
   );
 }
 
