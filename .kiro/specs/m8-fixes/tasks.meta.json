@@ -1058,6 +1058,37 @@
         "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
         "timestamp": 1796188750466
       }
+    ],
+    "25.1 Write the export test and confirm it fails": [
+      {
+        "executionId": "a6c6e65b-2b63-4062-88ed-350464ff8f52",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796190767516
+      },
+      {
+        "executionId": "a6c6e65b-2b63-4062-88ed-350464ff8f52",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796190819483
+      }
+    ],
+    "25.2 Export the functions and bump the version": [
+      {
+        "executionId": "a6c6e65b-2b63-4062-88ed-350464ff8f52",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796190823838
+      },
+      {
+        "executionId": "a6c6e65b-2b63-4062-88ed-350464ff8f52",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796191013859
+      }
+    ],
+    "25. Export the fingerprint functions and bump to 0.11.1 (fix 1, C14)": [
+      {
+        "executionId": "a6c6e65b-2b63-4062-88ed-350464ff8f52",
+        "chatSessionId": "sess_1487cf50-9633-4ec5-8050-ef1ce14adf49",
+        "timestamp": 1796191013939
+      }
     ]
   }
 }

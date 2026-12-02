@@ -27,7 +27,7 @@ export type {
   FieldsDayRow,
 } from './censusRow.js';
 export { sameLine } from './address.js';
-export { rowIdOf, queryFieldList, MAX_FIELD_COUNT } from './feed.js';
+export { rowIdOf, queryFieldList, fieldFingerprint, fingerprintFields, MAX_FIELD_COUNT } from './feed.js';
 export type { FieldInfo, FieldListOutcome } from './feed.js';
 export { rowPasses } from './confirm.js';
 export type { RowVerdict } from './confirm.js';

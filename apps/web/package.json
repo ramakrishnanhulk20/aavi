@@ -12,7 +12,7 @@
     "prove:live": "node --dns-result-order=ipv4first scripts/prove-live.ts"
   },
   "dependencies": {
-    "@aavi/sources": "0.11.0",
+    "@aavi/sources": "0.11.1",
     "@upstash/ratelimit": "2.2.4",
     "@upstash/redis": "1.41.1",
     "@vercel/functions": "3.12.0",

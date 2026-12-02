@@ -68,7 +68,7 @@ This phase writes requirements only. No implementation starts here.
 11. WHEN Combine receives results in which Source_Changed is the only kind of non-definite result, THE Combine function SHALL return Source_Changed.
 12. WHEN Combine receives results in which any non-definite result is not Source_Changed, THE Combine function SHALL return Source_Unavailable.
 13. WHEN the daily census meets a mismatch, THE census job SHALL continue and SHALL leave the flagging to the Crew App.
-14. THE Engine package version SHALL be 0.11.0.
+14. THE Engine package entry SHALL export `fieldFingerprint`, `fingerprintFields` and the `FieldInfo` type, and THE Engine package version SHALL be 0.11.1, so that the Crew App computes the same Field_Fingerprint as the Site from the packed package.
 15. THE tests SHALL include a case that renames a material field, one that changes a field type and one that changes one coded value, each ending in Source_Changed, and a property test that Combine never returns a class when any result is non-definite.
 
 ### Requirement 2: Class-map hits for lead words are listed, then the work stops (C2)

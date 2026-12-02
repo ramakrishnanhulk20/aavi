@@ -78,6 +78,8 @@ describe('entry point', () => {
         'detroitSpec',
         'engineKeyFor',
         'epaSystemsAt',
+        'fieldFingerprint',
+        'fingerprintFields',
         'lookupAddress',
         'lookupAtMatch',
         'parseCensusLine',

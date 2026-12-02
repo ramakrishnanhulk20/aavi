@@ -401,6 +401,22 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     - Files: `apps/web/scripts/prove-live.ts`
     - _Requirements: 12.2, 12.3, 12.8, 12.9_
 
+- [x] 25. Export the fingerprint functions and bump to 0.11.1 (fix 1, C14)
+  - [x] 25.1 Write the export test and confirm it fails
+    - One test file with three checks. The source entry (`src/index.ts`) exports `fieldFingerprint` and `fingerprintFields` as functions. The built entry, resolved through the `exports` map in `package.json`, exports the same two functions. The `FieldInfo` type is importable from the package entry (a type-level check that `tsc` compiles).
+    - Run it on the current code and note that it fails. Do not change any version pin in this task. The pins move only in 25.2.
+    - Files: `packages/sources/test/index.fingerprintExports.test.ts` (new)
+    - _Requirements: 1.14_
+
+  - [x] 25.2 Export the functions and bump the version
+    - Reason: the Crew App must use the same fingerprint as the Site, and the packed package has neither function today.
+    - Grep for `0.11.0` first, excluding `node_modules`. Change every pin that is not a `.kiro` document.
+    - In `src/index.ts`, export `fieldFingerprint` and `fingerprintFields`, and export the `FieldInfo` type if it is not already exported.
+    - Set `@aavi/sources` to `0.11.1` in the engine `package.json`, in both lockfile entries (the `packages/sources` entry and the `apps/web` dependency line), and in the `apps/web/package.json` pin. Update the version in every existing test that pins it, including the test names and messages that say 0.11.0.
+    - Build the engine, then run the engine and web test suites and `tsc` in both workspaces. Report the test counts for each. All must pass, including 25.1.
+    - Files: `packages/sources/src/index.ts`, `packages/sources/package.json`, `package-lock.json`, `apps/web/package.json`, `packages/sources/test/package.test.ts`, `packages/sources/test/bundle.test.ts`, `packages/sources/test/census.test.ts`, `packages/sources/test/census.property.test.ts`, `packages/sources/test/package.version.test.ts`
+    - _Requirements: 1.14_
+
 ## Notes
 
 - Each fix's first sub-task writes tests that must be seen failing on the unfixed code. The second makes them pass (Requirement 16.5).
@@ -429,11 +445,13 @@ Nothing under `docs/security/` changes (Requirement 16.6). Before any web test r
     { "id": 12, "tasks": ["23.2"] },
     { "id": 13, "tasks": ["24.1"] },
     { "id": 14, "tasks": ["24.2"] },
-    { "id": 15, "tasks": ["23.3"] },
-    { "id": 16, "tasks": ["23.4"] },
-    { "id": 17, "tasks": ["23.5"] },
-    { "id": 18, "tasks": ["23.6"] },
-    { "id": 19, "tasks": ["23.7"] }
+    { "id": 15, "tasks": ["25.1"] },
+    { "id": 16, "tasks": ["25.2"] },
+    { "id": 17, "tasks": ["23.3"] },
+    { "id": 18, "tasks": ["23.4"] },
+    { "id": 19, "tasks": ["23.5"] },
+    { "id": 20, "tasks": ["23.6"] },
+    { "id": 21, "tasks": ["23.7"] }
   ]
 }
 ```
