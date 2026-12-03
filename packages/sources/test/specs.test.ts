@@ -429,14 +429,15 @@ describe('nys spec', () => {
     expect(homePart(unread).parts[0]?.class).toBe(UN);
   });
 
-  it('a value that differs from a listed key only by a straight quote reads unknown', () => {
+  it('an unlisted raise-only value that differs from a listed key by a straight quote and names galvanized lifts an unknown base', () => {
     const spec = need('nys');
     const r = classifyRecord(
       row({ sl_category: 'Unknown', current_public_side_sl: '1/2" galvanized' }),
       spec,
     );
     expect(r.utilitySide).toMatchObject({ class: null, parts: [{ class: UN }] });
-    expect(r.overall).toBe(UN);
+    expect(r.base).toBe(UN);
+    expect(r.overall).toBe(GZ);
   });
 
   it('a missing class field reads unknown with the side blank', () => {

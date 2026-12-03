@@ -263,3 +263,52 @@ describe('what the requests carry', () => {
     }
   });
 });
+
+describe('coded values keep their code and their label', () => {
+  const coded = (codedValues: unknown) =>
+    arcgisReply([{ name: 'Status', type: 'esriFieldTypeInteger', domain: { type: 'codedValue', name: 'd', codedValues } }]);
+
+  it('arcgis returns each coded value as a code and label pair, sorted by code', async () => {
+    const fake = createFakeFetch(() =>
+      coded([
+        { name: 'Lead', code: 1 },
+        { name: 'Unknown', code: 0 },
+        { name: 'Non-Lead', code: '2' },
+      ]),
+    );
+    const out = await queryFieldList(detroit, { fetch: fake.fetch });
+    expect(out).toEqual({
+      kind: 'fields',
+      fields: [
+        {
+          name: 'Status',
+          type: 'esriFieldTypeInteger',
+          codes: [
+            { code: '0', label: 'Unknown' },
+            { code: '1', label: 'Lead' },
+            { code: '2', label: 'Non-Lead' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('arcgis gives an empty label to a coded value that publishes none', async () => {
+    const fake = createFakeFetch(() => coded([{ code: 'B' }, { name: 7, code: 'A' }, { name: 'Named', code: 'C' }]));
+    const out = await queryFieldList(detroit, { fetch: fake.fetch });
+    expect(out).toEqual({
+      kind: 'fields',
+      fields: [
+        {
+          name: 'Status',
+          type: 'esriFieldTypeInteger',
+          codes: [
+            { code: 'A', label: '' },
+            { code: 'B', label: '' },
+            { code: 'C', label: 'Named' },
+          ],
+        },
+      ],
+    });
+  });
+});

@@ -60,7 +60,7 @@ describe('proof confirmation property', () => {
         const result = await lookupWithConfirm(spec('detroit'), building, { fetch: fake.fetch }, (l) => out.push(l));
 
         if (holds) {
-          expect(out).toEqual([`confirmed: ${choice}`]);
+          expect(out).toEqual([`confirmed: ${JSON.stringify(choice)}`]);
           expect(typedCount(fake)).toBe(2);
           expect(result).not.toBe('confirm-failed');
         } else {

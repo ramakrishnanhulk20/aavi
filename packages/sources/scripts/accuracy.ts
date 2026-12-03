@@ -2,7 +2,7 @@ import { randomInt as cryptoRandomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { asciiUpper, rowAddress, splitMatched } from '../src/address.js';
+import { asciiUpper, rowAddress, splitMatched, type HomeKey } from '../src/address.js';
 import { buildAnswer } from '../src/answer.js';
 import { SEVERITY_ORDER, classifyRecord } from '../src/classify.js';
 import { rowPasses } from '../src/confirm.js';
@@ -17,6 +17,7 @@ import type { Class, Deps, NonAnswerState, SourceSpec } from '../src/types.js';
 import { specs } from '../src/specs.js';
 import { buildSampleWhere } from '../src/where.js';
 import { depsFromEnv } from './appToken.js';
+import { asciiOnly } from './printable.js';
 import { resolveSource } from './resolveSource.js';
 
 export interface Io {
@@ -60,6 +61,7 @@ export const DRAWN_VERDICTS: readonly DrawnVerdict[] = [
   'keep',
   'drop-town-differs',
   'drop-zip-differs',
+  'drop-fraction-differs',
   'drop-geocodes-elsewhere',
   'unconfirmed-town-unusable',
   'unconfirmed-zip-unusable',
@@ -314,13 +316,14 @@ export function formatCityReport(counts: CityCounts): string[] {
   return [...countLines(counts.key, counts), `${counts.key} accuracy: ${verdictText(counts)}`];
 }
 
-function median(values: readonly number[]): number {
+// Whole milliseconds, for an odd count as well: a lookup time is a fraction of a millisecond.
+export function median(values: readonly number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? (sorted[mid] as number)
-    : Math.round(((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2);
+  return Math.round(
+    sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2,
+  );
 }
 
 // Counts add up across cities. Per-lookup times are not kept, so the total time is the median of the
@@ -396,16 +399,27 @@ function tableCells(label: string, counts: CityCounts, verdict: string): string[
 
 const row = (cells: readonly string[]): string => `| ${cells.join(' | ')} |`;
 
+// Read at run time so the written files never carry a stale copy of the version.
+export function engineVersion(packageJsonPath: string = fileURLToPath(new URL('../package.json', import.meta.url))): string {
+  return (JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { version: string }).version;
+}
+
 export function accuracyCommand(rowsPerCity: number): string {
   return `npm run accuracy -- --all ${rowsPerCity} --write`;
 }
 
-export function formatAccuracyMarkdown(cities: readonly CityCounts[], runAt: string, rowsPerCity: number): string {
+export function formatAccuracyMarkdown(
+  cities: readonly CityCounts[],
+  runAt: string,
+  rowsPerCity: number,
+  version: string,
+): string {
   const total = totalCounts(cities);
   const lines = [
     '# Accuracy',
     '',
     `Run: ${runAt}`,
+    `Engine version: ${version}`,
     `Command: ${accuracyCommand(rowsPerCity)}`,
     `Rows per city: ${rowsPerCity}`,
     '',
@@ -430,10 +444,16 @@ export function formatAccuracyMarkdown(cities: readonly CityCounts[], runAt: str
   return lines.join('\n');
 }
 
-export function formatAccuracyJson(cities: readonly CityCounts[], runAt: string, rowsPerCity: number): string {
+export function formatAccuracyJson(
+  cities: readonly CityCounts[],
+  runAt: string,
+  rowsPerCity: number,
+  version: string,
+): string {
   const total = totalCounts(cities);
   const body = {
     run: runAt,
+    version,
     command: accuracyCommand(rowsPerCity),
     rowsPerCity,
     cities,
@@ -498,11 +518,11 @@ function settle(
 }
 
 // One extra Geocoder call per Choice. The Choice's own match gives the town and ZIP a visitor would have.
-async function choiceLocality(choice: string, deps: Deps): Promise<{ town: string; zip: string } | null> {
+async function choiceLocality(choice: string, deps: Deps): Promise<Pick<HomeKey, 'town' | 'zip' | 'suffix'> | null> {
   const reply = await geocode(choice, deps);
   if (!reply.ok || reply.matches.length !== 1) return null;
   const home = splitMatched(reply.matches[0] as NonNullable<(typeof reply.matches)[number]>);
-  return home === null ? null : { town: home.town, zip: home.zip };
+  return home === null ? null : { town: home.town, zip: home.zip, suffix: home.suffix };
 }
 
 // A visitor who knows their own home keeps the Choices that the drawn row passes. Nothing is taken by position.
@@ -791,7 +811,8 @@ async function runCity(
   withKey = false,
 ): Promise<CityCounts | null> {
   try {
-    const counts = await runAccuracy(spec, count, deps, io.err, io.out);
+    // The wrong-record line is fixed words and counts today. The escape keeps it so if a field is ever added.
+    const counts = await runAccuracy(spec, count, deps, io.err, (line) => io.out(asciiOnly(line)));
     for (const line of formatCityReport(counts)) io.out(line);
     return counts;
   } catch (error) {
@@ -829,10 +850,11 @@ export async function main(
     for (const line of total) io.out(line);
     if (write && unfinished === 0) {
       const runAt = new Date().toISOString();
+      const version = engineVersion();
       try {
         writeReports(docsDir ?? repoDocsDir(), [
-          { name: 'accuracy.md', text: formatAccuracyMarkdown(finished, runAt, count) },
-          { name: 'accuracy.json', text: formatAccuracyJson(finished, runAt, count) },
+          { name: 'accuracy.md', text: formatAccuracyMarkdown(finished, runAt, count, version) },
+          { name: 'accuracy.json', text: formatAccuracyJson(finished, runAt, count, version) },
         ]);
       } catch {
         io.err('error: write-failed');

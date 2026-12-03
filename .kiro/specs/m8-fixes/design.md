@@ -511,9 +511,9 @@ No change touches `apps/web/db/schema.sql`'s column list or constraint shapes (R
 
 **Validates: Requirements 12.6**
 
-### Property 26: `countDrops` lists exactly the days that fell more than 10% from the nearest earlier ok day
+### Property 26: `countDrops` lists exactly the days where lead or unknown each fell more than 10% from the base day
 
-*For any* sequence of per-source daily status-and-count entries, `countDrops` returns exactly the set of `ok` days whose `lead + unknown` sum is strictly less than 90% of the same sum on the nearest earlier `ok` day, excluding any day with no earlier `ok` day and excluding any day whose nearest earlier `ok` day had a zero sum.
+*For any* sequence of per-source daily status, package version and count entries, `countDrops` returns exactly the `ok` days that have a base day and where the lead count, or the unknown count, is strictly less than 90% of the same count on the base day, each count compared on its own. Each package version has its own base: the nearest earlier `ok` day of the same package version. A day of another version between the base and the day does not remove the base, so a returning version is compared with its own latest `ok` day. The first `ok` day of a version has no base and is not compared. A count whose base value is zero is not compared. A fall of exactly 10% is not listed. A day that is not `ok` is never listed and never a base. This is the rule of Requirements 6.2 to 6.9 of m8-fixes-2, which replaces the earlier lead-plus-unknown sum.
 
 **Validates: Requirements 14.1, 14.2, 14.3, 14.4**
 

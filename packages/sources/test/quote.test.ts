@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { quoteLiteral, quoteRowId } from '../src/quote.js';
 import { buildCandidateWhere } from '../src/where.js';
 import { detroitSpec } from '../src/specs.js';
+import { wholeWordClause } from './helpers/likeOracle.js';
 
 const houseNumber = fc.integer({ min: 1, max: 99999 }).map(String);
 
@@ -43,8 +44,8 @@ describe('buildCandidateWhere exact clauses', () => {
   it('doubles the apostrophe in the street part', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: "ST JOHN'S", zip: '48226', town: '' });
-        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} ST JOHN''S%'` + exclusion);
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, suffix: null, streetPart: "ST JOHN'S", zip: '48226', town: '' });
+        expect(where).toBe(wholeWordClause('PROPERTYADDRESS', `${n} `, "JOHN''S") + exclusion);
       }),
       { numRuns: 25 },
     );
@@ -53,18 +54,18 @@ describe('buildCandidateWhere exact clauses', () => {
   it('keeps -- as plain text in the street part', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'MAIN -- ST', zip: '48226', town: '' });
-        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} MAIN -- ST%'` + exclusion);
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, suffix: null, streetPart: 'MAIN -- ST', zip: '48226', town: '' });
+        expect(where).toBe(wholeWordClause('PROPERTYADDRESS', `${n} `, 'MAIN') + exclusion);
       }),
       { numRuns: 25 },
     );
   });
 
-  it('upper-cases the key and ends the literal with one percent', () => {
+  it('upper-cases the key and asks for the core word as a whole word', () => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: 'e main st', zip: '48226', town: '' });
-        expect(where).toBe(`UPPER(PROPERTYADDRESS) LIKE '${n} E MAIN ST%'` + exclusion);
+        const where = buildCandidateWhere(detroitSpec, { houseNumber: n, suffix: null, streetPart: 'e main st', zip: '48226', town: '' });
+        expect(where).toBe(wholeWordClause('PROPERTYADDRESS', `${n} `, 'MAIN') + exclusion);
       }),
       { numRuns: 25 },
     );
@@ -80,8 +81,8 @@ describe('refused characters', () => {
   it.each(refused)('buildCandidateWhere returns null for %s', (_name, text) => {
     fc.assert(
       fc.property(houseNumber, (n) => {
-        expect(buildCandidateWhere(detroitSpec, { houseNumber: n, streetPart: `MAIN ${text} ST`, zip: '48226', town: '' })).toBeNull();
-        expect(buildCandidateWhere(detroitSpec, { houseNumber: `${n}${text}`, streetPart: 'MAIN ST', zip: '48226', town: '' })).toBeNull();
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: n, suffix: null, streetPart: `MAIN ${text} ST`, zip: '48226', town: '' })).toBeNull();
+        expect(buildCandidateWhere(detroitSpec, { houseNumber: `${n}${text}`, suffix: null, streetPart: 'MAIN ST', zip: '48226', town: '' })).toBeNull();
       }),
       { numRuns: 5 },
     );

@@ -21,6 +21,7 @@ import {
   zipCode,
 } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { wholeWordClause } from './helpers/likeOracle.js';
 import { readSql, sqlOf } from './helpers/sqlReader.js';
 
 const ALLOWED = /^[A-Za-z0-9 '.\-/]*$/;
@@ -67,17 +68,34 @@ const splitBareSpec = wideSourceSpec.filter((s) => s.dialect !== 'ckan' && s.add
 const olderBareSpec = wideSourceSpec.filter((s) => s.addressPattern !== 'split');
 
 const homeKey = (number: fc.Arbitrary<string>, street: fc.Arbitrary<string>, zip: fc.Arbitrary<string>, town: fc.Arbitrary<string>) =>
-  fc.record({ houseNumber: number, streetPart: street, zip, town });
+  fc.record({ houseNumber: number, suffix: fc.constant(null), streetPart: street, zip, town });
 
-// The 0.5.0 builder for the prefix and spaced patterns, written out again so the test does not lean on the code it checks.
-function oracle050(spec: SourceSpec, key: HomeKey): string | null {
+// A street built from parts: an optional direction word, one name word and an optional type. The name always holds a
+// punctuation mark, so it is never a direction or a type, and the test knows the core word without calling the code.
+const builtStreet = fc
+  .record({
+    direction: fc.option(fc.constantFrom('N', 'NORTH', 'SW'), { nil: undefined }),
+    name: fc.stringMatching(/^[A-Z]{2,6}[.'-][A-Z]{1,5}$/),
+    type: fc.option(fc.constantFrom('ST', 'AVE', 'COURT'), { nil: undefined }),
+  })
+  .map(({ direction, name, type }) => ({
+    street: [direction, name, type].filter((w) => w !== undefined).join(' '),
+    core: name,
+  }));
+
+const homeWithCore = (number: fc.Arbitrary<string>, zip: fc.Arbitrary<string>, town: fc.Arbitrary<string>) =>
+  fc
+    .tuple(number, builtStreet, zip, town)
+    .map(([n, s, z, t]) => ({ key: { houseNumber: n, suffix: null, streetPart: s.street, zip: z, town: t } as HomeKey, core: s.core }));
+
+// The filter for the prefix and spaced patterns, written out so the test does not lean on the code it checks.
+function oraclePrefixSpaced(spec: SourceSpec, key: HomeKey, core: string): string | null {
   const refused = refusedBy(false);
   const number = asciiUpper(key.houseNumber);
   const street = asciiUpper(key.streetPart);
-  if (refused(number) || refused(street)) return null;
+  if (refused(number) || refused(street) || refused(core)) return null;
   if (spec.exclude !== undefined && refused(spec.exclude.value)) return null;
-  const middle = spec.addressPattern === 'spaced' ? ' %' : ' ';
-  let text = `UPPER(${spec.addressField}) LIKE '${escaped(number)}${middle}${escaped(street)}%'`;
+  let text = wholeWordClause(spec.addressField, `${escaped(number)} `, escaped(core));
   if (spec.exclude !== undefined) {
     const f = spec.exclude.field;
     text += ` AND (${f} IS NULL OR ${f} <> ${quoted(spec.exclude.value)})`;
@@ -94,14 +112,14 @@ function oracle050(spec: SourceSpec, key: HomeKey): string | null {
 }
 
 // The split filter, written out from the design with the dialect's column writer.
-function oracleSplit(spec: SourceSpec, key: HomeKey, col: (f: string) => string, ckan: boolean): string | null {
+function oracleSplit(spec: SourceSpec, key: HomeKey, core: string, col: (f: string) => string, ckan: boolean): string | null {
   const refused = refusedBy(ckan);
   const number = asciiUpper(key.houseNumber);
   const street = asciiUpper(key.streetPart);
   if (spec.houseNumberField === undefined) return null;
-  if (refused(number) || refused(street)) return null;
+  if (refused(number) || refused(street) || refused(core)) return null;
   if (spec.exclude !== undefined && refused(spec.exclude.value)) return null;
-  let text = `${col(spec.houseNumberField)} = ${quoted(number)} AND UPPER(${col(spec.addressField)}) LIKE '${escaped(street)}%'`;
+  let text = `${col(spec.houseNumberField)} = ${quoted(number)} AND ${wholeWordClause(col(spec.addressField), '', escaped(core))}`;
   if (spec.exclude !== undefined) {
     const f = col(spec.exclude.field);
     text += ` AND (${f} IS NULL OR ${f} <> ${quoted(spec.exclude.value)})`;
@@ -172,9 +190,9 @@ describe('the split filter', () => {
   // **Validates: Requirements 7.1, 7.3, 7.6**
   it('Property 5: a ckan split filter is the fixed shape with aliased columns', () => {
     fc.assert(
-      fc.property(splitCkanSpec, homeKey(allowedText({ maxLength: 12 }), allowedText({ maxLength: 20 }), zipCode, plainText), (spec, key) => {
+      fc.property(splitCkanSpec, homeWithCore(allowedText({ maxLength: 12 }), zipCode, plainText), (spec, { key, core }) => {
         const style = filterStyle(spec);
-        expect(buildCandidateWhere(spec, key, style)).toBe(oracleSplit(spec, key, style.column, true));
+        expect(buildCandidateWhere(spec, key, style)).toBe(oracleSplit(spec, key, core, style.column, true));
       }),
       { numRuns: RUNS_HEAVY },
     );
@@ -182,15 +200,15 @@ describe('the split filter', () => {
 
   it('Property 5: the fixed shape on a plain accepted key has the expected text for every ckan spec', () => {
     fc.assert(
-      fc.property(splitCkanSpec, houseNumber, plainText, zipCode, plainText, (spec, number, street, zip, town) => {
-        const key: HomeKey = { houseNumber: number, streetPart: street, zip, town };
+      fc.property(splitCkanSpec, houseNumber, builtStreet, zipCode, plainText, (spec, number, { street, core }, zip, town) => {
+        const key: HomeKey = { houseNumber: number, suffix: null, streetPart: street, zip, town };
         const text = buildCandidateWhere(spec, key, filterStyle(spec));
         if (spec.exclude !== undefined && spec.exclude.value.includes('--')) {
           expect(text).toBeNull();
           return;
         }
         const col = filterStyle(spec).column;
-        const start = `${col(spec.houseNumberField as string)} = '${number}' AND UPPER(${col(spec.addressField)}) LIKE '${escaped(asciiUpper(street))}%'`;
+        const start = `${col(spec.houseNumberField as string)} = '${number}' AND ${wholeWordClause(col(spec.addressField), '', escaped(core))}`;
         expect(text).not.toBeNull();
         expect((text as string).startsWith(start)).toBe(true);
       }),
@@ -200,20 +218,20 @@ describe('the split filter', () => {
 
   it('Property 5: a split filter with the bare style has the same shape with bare columns', () => {
     fc.assert(
-      fc.property(splitBareSpec, homeKey(allowedText({ maxLength: 12 }), allowedText({ maxLength: 20 }), zipCode, plainText), (spec, key) => {
-        expect(buildCandidateWhere(spec, key)).toBe(oracleSplit(spec, key, (f) => f, false));
-        expect(buildCandidateWhere(spec, key, filterStyleFor(spec))).toBe(oracleSplit(spec, key, (f) => f, false));
+      fc.property(splitBareSpec, homeWithCore(allowedText({ maxLength: 12 }), zipCode, plainText), (spec, { key, core }) => {
+        expect(buildCandidateWhere(spec, key)).toBe(oracleSplit(spec, key, core, (f) => f, false));
+        expect(buildCandidateWhere(spec, key, filterStyleFor(spec))).toBe(oracleSplit(spec, key, core, (f) => f, false));
       }),
       { numRuns: RUNS_HEAVY },
     );
   }, 120_000);
 
-  it('Property 5: prefix and spaced filters equal the 0.5.0 builder', () => {
+  it('Property 5: prefix and spaced filters have the same written-out text', () => {
     fc.assert(
-      fc.property(olderBareSpec, homeKey(allowedText({ maxLength: 12 }), allowedText({ maxLength: 20 }), zipCode, plainText), (spec, key) => {
-        expect(buildCandidateWhere(spec, key)).toBe(oracle050(spec, key));
+      fc.property(olderBareSpec, homeWithCore(allowedText({ maxLength: 12 }), zipCode, plainText), (spec, { key, core }) => {
+        expect(buildCandidateWhere(spec, key)).toBe(oraclePrefixSpaced(spec, key, core));
         if (spec.dialect !== 'ckan') {
-          expect(buildCandidateWhere(spec, key, filterStyleFor(spec))).toBe(oracle050(spec, key));
+          expect(buildCandidateWhere(spec, key, filterStyleFor(spec))).toBe(oraclePrefixSpaced(spec, key, core));
         }
       }),
       { numRuns: RUNS_HEAVY },
@@ -222,7 +240,7 @@ describe('the split filter', () => {
 });
 
 describe('visitor text in the SQL', () => {
-  const placeholder: HomeKey = { houseNumber: '1', streetPart: 'X', zip: '1', town: 'T' };
+  const placeholder: HomeKey = { houseNumber: '1', suffix: null, streetPart: 'X', zip: '1', town: 'T' };
 
   // Feature: ckan-pittsburgh, Property 6: Visitor text reaches the SQL only as a quoted value
   // **Validates: Requirements 4.7, 4.8, 7.4, 7.5**

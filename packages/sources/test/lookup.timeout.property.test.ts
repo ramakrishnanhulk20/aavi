@@ -11,7 +11,11 @@ import { createCkanServer, type CkanFault, type CkanKind } from './helpers/ckanS
 import { wellFormedId } from './helpers/candidateReplies.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { extendedSourceSpec, geocoderMatch, sourceSpec, word, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLine, lettersOfText } from './helpers/homeRows.js';
 import { RUNS, RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+// A home whose suffix cannot be read keeps no row, so the lookup properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 const DEFAULT_MS = 10_000;
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
@@ -47,6 +51,8 @@ async function expectLimit<T>(limit: number, run: () => Promise<T>): Promise<Pro
   return settled!;
 }
 
+// Any street word, including a single letter such as "K".
+const streetName: fc.Arbitrary<string> = word;
 const specWithLimit: fc.Arbitrary<SourceSpec> = fc.oneof(
   sourceSpec,
   sourceSpec.map((s) => {
@@ -145,8 +151,8 @@ describe('timeouts', () => {
         fc.integer({ min: 1000, max: 30000 }),
         fc.boolean(),
         fc.constantFrom(...stages),
-        geocoderMatch,
-        word,
+        readableMatch,
+        streetName,
         async (ms, withLimit, stage, visitor, street) => {
           // The visitor types the Geocoder's own line, so the candidate step runs.
           const typed = visitor.matchedAddress;
@@ -155,7 +161,7 @@ describe('timeouts', () => {
           delete base.timeoutMs;
           const spec: SourceSpec = withLimit ? { ...base, timeoutMs: ms } : base;
           const limit = stage === 'confirm' ? DEFAULT_MS : limitOf(spec);
-          const address = `${street} ROW`;
+          const address = rowLine(visitor.matchedAddress, lettersOfText(street));
           const deps = stagedFetch(stage, visitor, typed, address);
 
           const settled = await expectLimit(limit, () => lookup(spec, typed, deps));
@@ -272,7 +278,7 @@ describe('timeouts', () => {
         if (url.host !== feedHost) return undefined;
         if (url.pathname.startsWith('/api/views/')) return stage === 'record-date' ? faultScript(fault) : { json: { rowsUpdatedAt: 1700000000 } };
         if (stage === 'candidates') return faultScript(fault);
-        return { json: [{ ':id': wellFormedId('socrata', 0), [nys.addressField]: `${street} ROW`, zip_code: zip }] };
+        return { json: [{ ':id': wellFormedId('socrata', 0), [nys.addressField]: rowLine(visitor.matchedAddress, lettersOfText(street)), zip_code: zip }] };
       });
     };
 
@@ -284,8 +290,8 @@ describe('timeouts', () => {
         fc.asyncProperty(
           fc.constantFrom(...socrataStages),
           fc.constantFrom<FeedFault>('timeout', 'http-400', 'bad-shape', 'array-shape'),
-          geocoderMatch,
-          word,
+          readableMatch,
+          streetName,
             async (stage, fault, visitor, street) => {
             const typed = visitor.matchedAddress;
             const deps = socrataFetch(stage, fault, visitor, typed, street);
@@ -460,7 +466,7 @@ describe('timeouts', () => {
           fc.constantFrom(...ckanStages),
           fc.constantFrom<CkanFeedFault>('timeout', 'http-409', 'http-404', 'bad-shape'),
           fc.option(fc.integer({ min: 1000, max: 30000 }), { nil: undefined }),
-          geocoderMatch,
+          readableMatch,
           async (stage, fault, ms, visitor) => {
             const spec = ckanSpecWith(ms);
             const deps = ckanFetch(stage, fault, visitor);

@@ -1,5 +1,5 @@
 import { SEVERITY_ORDER } from './classify.js';
-import { declaredParts } from './parts.js';
+import { declaredParts, specFieldNames } from './parts.js';
 import { findRepeatedKey } from './repeatedKey.js';
 import type { SourceSpec } from './types.js';
 
@@ -279,15 +279,9 @@ function checkDuplicateFields(spec: SourceSpec): void {
     }
     seen.set(name, path);
   };
-  note(spec.addressField, 'addressField');
-  if (spec.exclude) note(spec.exclude.field, 'exclude.field');
-  if (spec.asOf.kind === 'row-field') note(spec.asOf.field, 'asOf.field');
-  if (spec.cityField !== undefined) note(spec.cityField, 'cityField');
-  if (spec.zipField !== undefined) note(spec.zipField, 'zipField');
-  if (spec.houseNumberField !== undefined) note(spec.houseNumberField, 'houseNumberField');
-  if (spec.fractionField !== undefined) note(spec.fractionField, 'fractionField');
-  if (spec.unitField !== undefined) note(spec.unitField, 'unitField');
-  for (const declared of declaredParts(spec)) note(declared.part.field, `${declared.path}.field`);
+  for (const entry of specFieldNames(spec)) {
+    if (!entry.join) note(entry.name, entry.path);
+  }
 }
 
 // Used for parsed JSON and for hand-built objects, so both meet the same rules.

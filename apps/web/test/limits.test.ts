@@ -160,7 +160,7 @@ describe("Counter_Store timeout", () => {
     const pending = limits.beforeRequest("epa");
     await vi.advanceTimersByTimeAsync(1000);
     expect(await pending).toBe(true);
-    expect(fallback.label).toHaveBeenCalledWith("epa");
+    expect(fallback.label).toHaveBeenCalledWith("epa", 30);
   });
 
   it("honours a custom timeout", async () => {

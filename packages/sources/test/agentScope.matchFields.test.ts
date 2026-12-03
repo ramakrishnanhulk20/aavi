@@ -75,6 +75,29 @@ describe('agent-scope marks changes that alter which record answers', () => {
     expect(marked(lines).some((l) => l.includes('fieldsHash'))).toBe(true);
   });
 
+  it('marks a changed endpoint path on the same host', async () => {
+    const { lines } = await run(edit((s) => (s.endpoint = 'https://health.data.ny.gov/resource/zzzz-0000.json')));
+    expect(marked(lines).some((l) => l.includes('endpoint'))).toBe(true);
+  });
+
+  it('marks a changed addressField, addressPattern and asOf', async () => {
+    const { lines } = await run(
+      edit((s) => {
+        s.addressField = 'other_address';
+        s.addressPattern = 'spaced';
+        s.asOf = { kind: 'none' };
+      }),
+    );
+    for (const name of ['addressField', 'addressPattern', 'asOf']) {
+      expect(marked(lines).some((l) => l.includes(name))).toBe(true);
+    }
+  });
+
+  it('marks a key the code has never named', async () => {
+    const { lines } = await run(edit((s) => (s.someNewKey = 'x')));
+    expect(marked(lines).some((l) => l.includes('someNewKey'))).toBe(true);
+  });
+
   it('prints no mark when nothing that picks the record changed', async () => {
     const { lines, code } = await run(BASE_TEXT);
     expect(marked(lines)).toEqual([]);

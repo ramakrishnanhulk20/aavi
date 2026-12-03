@@ -254,7 +254,7 @@ function answerBlock(index: number): string[] {
     `${label}\tstate\tanswer`,
     `source\t${label}`,
     'name\tDetroit Water and Sewerage Department',
-    `matched address\t${entry.number} ${entry.typedStreet.toUpperCase()}, DETROIT, MI, ${zip}`,
+    `matched address\t${JSON.stringify(`${entry.number} ${entry.typedStreet.toUpperCase()}, DETROIT, MI, ${zip}`)}`,
     `class\t${entry.expectedClass}`,
     `base class\t${entry.expectedClass}`,
     'record count\t1',

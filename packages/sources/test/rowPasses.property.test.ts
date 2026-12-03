@@ -26,7 +26,7 @@ const baseSpec: SourceSpec = {
 
 const TARGET = ['2', 'WOODWARD', 'AVE,', 'DETROIT,', 'MI,', '48226'].join(' ');
 const OTHER = ['4', 'WOODWARD', 'AVE,', 'DETROIT,', 'MI,', '48226'].join(' ');
-const HOME: HomeKey = { houseNumber: '2', streetPart: 'WOODWARD', zip: '48226', town: 'DETROIT' };
+const HOME: HomeKey = { houseNumber: '2', suffix: null, streetPart: 'WOODWARD', zip: '48226', town: 'DETROIT' };
 
 type Reply = 'fail' | 'none' | 'same' | 'other' | 'two';
 type Value = 'same' | 'differs' | 'blank' | 'missing';

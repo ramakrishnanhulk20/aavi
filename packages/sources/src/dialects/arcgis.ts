@@ -196,10 +196,15 @@ export function readRecordDate(body: unknown): LayerDateOutcome {
 }
 
 // Local shapes, compatible with the FieldInfo and FieldListOutcome that feed.ts will define.
+interface CodedValue {
+  code: string;
+  label: string;
+}
+
 interface LayerFieldInfo {
   name: string;
   type: string;
-  codes?: readonly string[];
+  codes?: readonly CodedValue[];
 }
 
 function byCodePoint(a: string, b: string): number {
@@ -214,16 +219,18 @@ function byCodePoint(a: string, b: string): number {
 }
 
 // Only a coded-value domain gives codes. A range domain, a null domain or a malformed one gives none.
-function codesOf(domain: unknown): string[] | undefined {
+// A value with no text label reads as an empty label.
+function codesOf(domain: unknown): CodedValue[] | undefined {
   if (!isObject(domain) || domain.type !== 'codedValue' || !Array.isArray(domain.codedValues)) return undefined;
-  const codes: string[] = [];
+  const byCode = new Map<string, CodedValue>();
   for (const value of domain.codedValues) {
     if (!isObject(value)) return undefined;
     const code = value.code;
     if (typeof code !== 'string' && typeof code !== 'number') return undefined;
-    codes.push(String(code));
+    const key = String(code);
+    if (!byCode.has(key)) byCode.set(key, { code: key, label: typeof value.name === 'string' ? value.name : '' });
   }
-  return [...new Set(codes)].sort(byCodePoint);
+  return [...byCode.values()].sort((a, b) => byCodePoint(a.code, b.code) || byCodePoint(a.label, b.label));
 }
 
 type LayerFieldListOutcome =

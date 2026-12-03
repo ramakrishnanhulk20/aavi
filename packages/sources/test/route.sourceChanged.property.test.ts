@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { fieldFingerprint, fingerprintFields, queryFieldList } from '../src/feed.js';
+import { queryFieldList, specFingerprint } from '../src/feed.js';
 import { lookupAtMatch } from '../src/route.js';
 import { specFor } from '../src/specs.js';
 import type { Deps, GeocoderMatch, SourceSpec } from '../src/types.js';
@@ -75,8 +75,7 @@ function serving(body: unknown) {
 async function hashOf(spec: SourceSpec, body: unknown): Promise<string> {
   const read = await queryFieldList(spec, serving(body).deps);
   if (read.kind !== 'fields') throw new Error('baseline did not read');
-  const names = new Set<string>(fingerprintFields(spec));
-  return fieldFingerprint(read.fields.filter((f) => names.has(f.name)));
+  return specFingerprint(spec, read.fields);
 }
 
 describe('Property 6: a fingerprint mismatch gives source-changed with no class', () => {

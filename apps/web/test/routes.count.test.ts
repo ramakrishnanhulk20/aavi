@@ -1,14 +1,29 @@
 // Covers the response keys of GET /api/count, askedAt apart from asOf, the cache header on success,
-// the short s-maxage=30 window and 503 on a census failure, a non-answer with no census call when the\n// count-refresh draw is refused, and that the Store is never read.
-// It does not cover the real census, the real limiter, the guard refusals or Detroit's server:
-// census and sourceAsOf are replaced with in-memory results and the limiter always allows.
+// the short s-maxage=30 window and 503 on a census failure, a non-answer with no census call when the
+// count-refresh draw is refused, and that the Store is never read.
+// It does not cover the real census, the real limiter, the guard refusals or Detroit's server, and not
+// the field check's own outcomes (routes.count.fieldCheck.test.ts): census and sourceAsOf are replaced
+// with in-memory results, the limiter always allows, and the field list is a stub that matches.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@aavi/sources", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@aavi/sources")>()),
-  census: vi.fn(),
-  sourceAsOf: vi.fn(),
-}));
+const shared = vi.hoisted(() => ({ names: [] as string[], endpoint: "" }));
+
+vi.mock("@aavi/sources", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@aavi/sources")>();
+  const feed = await import("../../../packages/sources/src/feed.js");
+  const base = real.specs.get("detroit");
+  if (base === undefined) throw new Error("test setup: detroit is not registered");
+  const names = feed.fieldCoverage(base);
+  const fieldsHash = feed.specFingerprint(
+    base,
+    names.map((name) => ({ name, type: "text" })),
+  );
+  shared.names = names;
+  shared.endpoint = base.endpoint;
+  const specs = new Map(real.specs);
+  specs.set("detroit", { ...base, fieldsHash });
+  return { ...real, census: vi.fn(), sourceAsOf: vi.fn(), specs };
+});
 vi.mock("../src/db", () => ({ readStoreRows: vi.fn(), WINDOW_DAYS: 90 }));
 vi.mock("../src/clientKey", () => ({ clientKey: () => "client-1" }));
 
@@ -45,11 +60,25 @@ function get(): Request {
   return new Request("https://aavi.example/api/count");
 }
 
+// The count route now reads Detroit's field list first. This list matches the spec, 20 minutes
+// after the last test file's clock, so the engine's cache never carries over.
+let clock = Date.UTC(2042, 0, 1);
+
 beforeEach(() => {
+  clock += 20 * 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(clock);
+  vi.stubGlobal("fetch", async (input: unknown) => {
+    if (!String(input).startsWith(shared.endpoint)) throw new Error("unexpected outside call");
+    const fields = shared.names.map((name) => ({ name, type: "text" }));
+    return new Response(JSON.stringify({ fields }), { status: 200 });
+  });
   gate.beforeRequest.mockResolvedValue(true);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   countMock.mockReset();
   asOfMock.mockReset();
   gate.beforeRequest.mockReset();

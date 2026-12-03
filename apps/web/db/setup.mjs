@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { storeSettings } from './storeSettings.mjs'
 
 const READER = 'aavi_reader'
 const WRITER = 'aavi_writer'
@@ -72,26 +73,16 @@ async function main() {
   }
   if (refused) return
 
-  let owner
+  let settings
   try {
-    owner = new URL(ownerUrl)
-  } catch {
-    fail('DATABASE_OWNER_URL is not a valid URL')
+    settings = storeSettings(ownerUrl, 'DATABASE_OWNER_URL')
+  } catch (error) {
+    fail(error.message)
   }
-  if (owner.protocol !== 'postgres:' && owner.protocol !== 'postgresql:') {
-    fail('DATABASE_OWNER_URL must start with postgres://')
-  }
+  const owner = { hostname: settings.host.includes(':') ? `[${settings.host}]` : settings.host, port: String(settings.port) }
+  settings.statement_timeout = 60000
 
-  const client = new pg.Client({
-    host: owner.hostname,
-    port: owner.port ? Number(owner.port) : 5432,
-    user: decodeURIComponent(owner.username),
-    password: decodeURIComponent(owner.password),
-    database: decodeURIComponent(owner.pathname.slice(1)),
-    ssl: { rejectUnauthorized: true },
-    connectionTimeoutMillis: 15000,
-    statement_timeout: 60000
-  })
+  const client = new pg.Client(settings)
 
   const readerSecret = password()
   const writerSecret = password()

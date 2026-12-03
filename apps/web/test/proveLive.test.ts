@@ -50,6 +50,24 @@ const PINNED: readonly Pinned[] = [
   { key: 'norfolk', label: 'norfolk city hall', building: BUILDINGS.norfolk!, cls: 'non-lead' },
 ];
 
+// An answer with all 11 keys the lookup route sends.
+function fullAnswer(source: string, cls: string, matchedAddress: string): Json {
+  const part = { field: 'MATERIAL', role: 'official', raw: 'Unknown', class: 'unknown' };
+  return {
+    state: 'answer',
+    matchedAddress,
+    class: cls,
+    wholeLine: 'not-published',
+    utilitySide: { class: 'unknown', parts: [part] },
+    homeSide: { class: 'unknown', parts: [part] },
+    recordCount: 1,
+    sourceName: 'City water inventory',
+    sourceUrl: 'https://data.example/inventory',
+    source,
+    asOf: { date: '2027-02-28', basis: 'published by the city' },
+  };
+}
+
 // A source key listed in confirmFor answers with a one-line choice list first. Every other source
 // answers directly, because Census matches the line exactly (C11).
 function lookupBody(address: string, confirm?: string, confirmFor: readonly string[] = []): Json {
@@ -58,9 +76,9 @@ function lookupBody(address: string, confirm?: string, confirmFor: readonly stri
   const line = censusLine(hit.building);
   if (confirmFor.includes(hit.key)) {
     if (confirm === undefined) return { state: 'confirm-address', choices: [line] };
-    return { state: 'answer', source: hit.key, class: hit.cls, matchedAddress: confirm };
+    return fullAnswer(hit.key, hit.cls, confirm);
   }
-  return { state: 'answer', source: hit.key, class: hit.cls, matchedAddress: line };
+  return fullAnswer(hit.key, hit.cls, line);
 }
 
 function citiesBody(): Json {

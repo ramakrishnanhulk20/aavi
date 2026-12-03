@@ -1,3 +1,4 @@
+import { stepLimit } from './deadline.js';
 import type { Deps } from './types.js';
 
 export const TIMEOUT_MS = 10_000;
@@ -102,19 +103,23 @@ function withoutAccept(headers: Readonly<Record<string, string>> | undefined): R
 // The only function in the package that calls fetch.
 export async function guardedFetch(
   url: string,
-  deps: Pick<Deps, 'fetch'> = {},
+  deps: Pick<Deps, 'fetch' | 'deadline'> = {},
   timeoutMs: number = TIMEOUT_MS,
   headers?: Readonly<Record<string, string>>,
 ): Promise<GuardResult> {
   let current = parseHttps(url);
   if (current === null) return { ok: false, reason: 'scheme' };
 
+  // The deadline comes from the caller and is never created here, or each call would restart the clock (C21).
+  const limit = stepLimit(deps.deadline, timeoutMs);
+  if (limit <= 0) return { ok: false, reason: 'timeout' };
+
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, timeoutMs);
+  }, limit);
 
   const aborted = new Promise<never>((_resolve, reject) => {
     controller.signal.addEventListener('abort', () => reject(new Failure('timeout')), { once: true });
@@ -173,7 +178,7 @@ export async function guardedFetch(
 
 export async function guardedJson(
   url: string,
-  deps: Pick<Deps, 'fetch'> = {},
+  deps: Pick<Deps, 'fetch' | 'deadline'> = {},
   timeoutMs: number = TIMEOUT_MS,
   headers?: Readonly<Record<string, string>>,
 ): Promise<GuardJsonResult> {

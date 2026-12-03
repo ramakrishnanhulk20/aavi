@@ -1,3 +1,5 @@
+import type { Deadline } from './deadline.js';
+
 export type Class = 'lead' | 'galvanized-requiring-replacement' | 'unknown' | 'non-lead';
 
 // One published field and the map from its whole trimmed value to a class. Values not in the map read unknown (C1).
@@ -148,6 +150,8 @@ export interface Answer {
 export type LookupResult = Answer | NonAnswer;
 
 export interface Deps {
+  // One limit for a whole lookup. The caller creates it; no function here creates one.
+  deadline?: Deadline;
   fetch?: typeof fetch;
   now?: () => Date;
   randomInt?: (maxExclusive: number) => number;

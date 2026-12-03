@@ -9,6 +9,8 @@ import type {
   RowAtOutcome,
 } from '../feed.js';
 import { ROW_ID_PROPERTY } from '../feed.js';
+import { tableOfField } from '../parts.js';
+import type { FieldTable } from '../parts.js';
 import type { SourceSpec } from '../types.js';
 import { MATCH_ALL } from '../where.js';
 import type { FilterStyle } from '../where.js';
@@ -31,17 +33,19 @@ function addressColumn(field: string): string {
   return `a."${field}"`;
 }
 
-// With a second table, the address, house number, ZIP and town columns live in it.
+// The name a field has in this dialect's field list. With a second table, the address, house number,
+// ZIP, town and join key columns live in it ("a."), and every other field is the lead table's ("l.").
+// Without a second table the list holds plain names.
+// The caller names the table when it knows it, as a covered name does. Without one, the table is found from the name.
+export function fieldListPrefix(spec: SourceSpec, field: string, table?: FieldTable): string {
+  if (spec.addressTable === undefined) return field;
+  const named = table ?? (field === spec.addressTable.key ? 'address' : tableOfField(spec, field));
+  return named === 'address' ? `a.${field}` : `l.${field}`;
+}
+
+// A query column. The join key is named only in the join clause, so it is not an address column here.
 function column(spec: SourceSpec, field: string): string {
-  if (spec.addressTable === undefined) return leadColumn(field);
-  const inAddressTable =
-    field === spec.addressField ||
-    field === spec.houseNumberField ||
-    field === spec.zipField ||
-    field === spec.fractionField ||
-    field === spec.unitField ||
-    field === spec.cityField;
-  return inAddressTable ? addressColumn(field) : leadColumn(field);
+  return tableOfField(spec, field) === 'address' ? addressColumn(field) : leadColumn(field);
 }
 
 function from(spec: SourceSpec, joined: boolean): string {

@@ -61,9 +61,10 @@ describe('agent scope match field diff', () => {
     expect(diffMatchFields(BASE, next as unknown as SourceSpec)).toEqual([]);
   });
 
-  it('ignores an endpoint change that keeps the same host', () => {
+  it('reports an endpoint change that keeps the same host', () => {
     const next = clone();
     next.endpoint = `${String(next.endpoint).replace('.json', '')}.csv`;
-    expect(diffMatchFields(BASE, next as unknown as SourceSpec)).toEqual([]);
+    const lines = diffMatchFields(BASE, next as unknown as SourceSpec);
+    expect(lines.some((l) => l.field.includes('endpoint'))).toBe(true);
   });
 });

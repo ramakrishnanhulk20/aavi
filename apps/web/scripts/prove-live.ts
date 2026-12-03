@@ -307,6 +307,8 @@ async function runLookupCase(caller: Caller, c: LookupCase): Promise<string | nu
   if (body.state !== 'answer') return `state ${printable(body.state)}, expected answer`;
   const keyBad = answerKeyProblem(body);
   if (keyBad !== null) return keyBad;
+  if (!isHttps(body.sourceUrl)) return `sourceUrl ${printable(body.sourceUrl)} is not an https URL`;
+  if (!validAsOf(body.asOf)) return 'asOf is missing or malformed';
   if (body.source !== c.expectSource) return `source ${printable(body.source)}, expected ${c.expectSource}`;
   if (!isClassName(body.class)) return `class ${printable(body.class)} is not a class`;
   if (body.matchedAddress !== (confirmed ?? censusLine(c.building))) {
@@ -324,14 +326,13 @@ const ANSWER_KEYS: readonly string[] = [
   'sourceName', 'sourceUrl', 'source', 'asOf',
 ];
 
-// The site's answer carries the keys above and no others. A missing key that the proof relies on, or any
-// key outside the list, fails the run.
+// The site's answer carries exactly the keys above. One missing or one extra key fails the run.
 function answerKeyProblem(body: Json): string | null {
-  const extra = Object.keys(body).filter((k) => !ANSWER_KEYS.includes(k));
-  if (extra.length > 0) return `answer carries an undocumented key ${printable(extra[0])}`;
-  const required = ['state', 'source', 'class', 'matchedAddress'];
-  const missing = required.find((k) => !Object.hasOwn(body, k));
-  return missing === undefined ? null : `answer is missing the key ${missing}`;
+  if (hasExactKeys(body, ANSWER_KEYS)) return null;
+  const missing = ANSWER_KEYS.find((k) => !Object.hasOwn(body, k));
+  if (missing !== undefined) return `answer is missing the key ${missing}`;
+  const extra = Object.keys(body).find((k) => !ANSWER_KEYS.includes(k));
+  return `answer carries an undocumented key ${printable(extra)}`;
 }
 
 async function stepLookup(caller: Caller): Promise<StepResult> {

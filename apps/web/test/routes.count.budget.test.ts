@@ -1,13 +1,29 @@
 // Covers the count route's 20-second time budget with fake timers: a census that never answers
 // ends in source-unavailable with no counts. It does not cover the refresh limit, the cache
-// window or the real census.
+// window, the real census or the field check's outcomes (routes.count.fieldCheck.test.ts). The
+// field list is a stub that matches, and it answers at once, so only the census is slow, and the
+// census gets the whole 20 seconds. How the two steps share the limit is in
+// routes.count.deadline.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@aavi/sources", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@aavi/sources")>()),
-  census: vi.fn(),
-  sourceAsOf: vi.fn(),
-}));
+const shared = vi.hoisted(() => ({ names: [] as string[], endpoint: "" }));
+
+vi.mock("@aavi/sources", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@aavi/sources")>();
+  const feed = await import("../../../packages/sources/src/feed.js");
+  const base = real.specs.get("detroit");
+  if (base === undefined) throw new Error("test setup: detroit is not registered");
+  const names = feed.fieldCoverage(base);
+  const fieldsHash = feed.specFingerprint(
+    base,
+    names.map((name) => ({ name, type: "text" })),
+  );
+  shared.names = names;
+  shared.endpoint = base.endpoint;
+  const specs = new Map(real.specs);
+  specs.set("detroit", { ...base, fieldsHash });
+  return { ...real, census: vi.fn(), sourceAsOf: vi.fn(), specs };
+});
 vi.mock("../src/db", () => ({ readStoreRows: vi.fn(), WINDOW_DAYS: 90 }));
 vi.mock("../src/clientKey", () => ({ clientKey: () => "client-1" }));
 vi.mock("../src/limits", () => ({
@@ -24,9 +40,15 @@ const asOfMock = vi.mocked(sourceAsOf);
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal("fetch", async (input: unknown) => {
+    if (!String(input).startsWith(shared.endpoint)) throw new Error("unexpected outside call");
+    const fields = shared.names.map((name) => ({ name, type: "text" }));
+    return new Response(JSON.stringify({ fields }), { status: 200 });
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   countMock.mockReset();
   asOfMock.mockReset();
 });

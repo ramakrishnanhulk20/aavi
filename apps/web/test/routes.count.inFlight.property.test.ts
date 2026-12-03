@@ -1,6 +1,7 @@
 // Covers one burst of 100 concurrent GET /api/count requests in one instance: one census call,
 // one draw from count-refresh, and the same reply for every request.
 // It does not cover separate server instances, the real limiter or the real census.
+// The field check is stubbed to ok here. It is covered in routes.count.fieldCheck.test.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const gate = vi.hoisted(() => ({ beforeRequest: vi.fn() }));
@@ -9,6 +10,7 @@ vi.mock("@aavi/sources", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@aavi/sources")>()),
   census: vi.fn(),
   sourceAsOf: vi.fn(),
+  checkFields: vi.fn(async () => "ok"),
 }));
 vi.mock("../src/db", () => ({ readStoreRows: vi.fn(), WINDOW_DAYS: 90 }));
 vi.mock("../src/clientKey", () => ({ clientKey: () => "client-1" }));

@@ -6,6 +6,7 @@ import { detroitSpec, lookup } from '../src/index.js';
 import { matchAddress } from '../src/lookup.js';
 import { createFakeFetch, type FakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLineAt } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
@@ -72,7 +73,7 @@ function transport(s: Scenario): FakeFetch {
       const features = Array.from({ length: s.feed.rows }, (_, i) => {
         const attributes: Record<string, unknown> = {
           OBJECTID: i + 1,
-          [spec.addressField]: `${i + 1} ROWSTREET${i}`,
+          [spec.addressField]: rowLineAt(s.visitor.matchedAddress, i),
           [WHOLE_FIELD]: 'Lead Status Unknown',
         };
         for (const field of SIDE_FIELDS) attributes[field] = null;
@@ -118,7 +119,7 @@ describe('calls the matcher makes', () => {
   });
 
   it('a matched address with the layer date read in lookup shows the read is lookup-only', async () => {
-    const visitor = fc.sample(geocoderMatch, 1)[0]!;
+    const visitor = fc.sample(geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress)), 1)[0]!;
     const s: Scenario = { visitor, typed: visitor.matchedAddress, typedMode: 'one', rowMode: 'one', feed: { rows: 1 } };
     const viaMatch = transport(s);
     const matched = await matchAddress(spec, s.typed, { fetch: viaMatch.fetch });

@@ -118,6 +118,10 @@ function conjunctHolds(text: string, literals: string[], ctx: Context): boolean 
     const value = valueOf(ctx, exclude[1] as string, exclude[2] as string);
     return value === null || String(value) !== literals[Number(exclude[3])];
   }
+  // A bracketed group of alternatives, as the whole-word filter writes it: one that holds is enough.
+  if (text.startsWith('(') && text.endsWith(')')) {
+    return splitTop(text.slice(1, -1), ' OR ').some((part) => conjunctHolds(part, literals, ctx));
+  }
   const m = COMPARE.exec(text);
   if (m === null) throw new Error(`ckanServer: cannot read filter part: ${text}`);
   const raw = valueOf(ctx, m[2] as string, m[3] as string);

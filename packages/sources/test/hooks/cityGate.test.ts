@@ -204,7 +204,9 @@ describe('city-gate script run', () => {
     const result = await runGateForKey('denver', repoRoot, runner, {}, {});
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.message).toContain("hint: add the spec's import line and its entry in src/specs.ts");
+    expect(result.message).toContain(
+      "hint: add the spec's JSON file to packages/sources/sources and run npm run fingerprint -- <key>",
+    );
     expect(result.message).toContain('error: unknown-source denver');
   });
 

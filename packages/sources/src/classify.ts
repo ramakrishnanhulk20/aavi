@@ -7,6 +7,7 @@ import type {
   SideResult,
   SourceSpec,
 } from './types.js';
+import { hedgedLead, namesGalvanized, namesLead } from './leadWord.js';
 
 export const SEVERITY_ORDER: readonly Class[] = [
   'lead',
@@ -93,18 +94,33 @@ function readPart(row: object, part: Part, role: PartResult['role']): PartResult
   return { field: part.field, role, raw, class: readValue(raw, part.classMap) };
 }
 
-// Lead always wins. Galvanized lifts only an unknown base. Nothing else a raise-only part says counts.
-function applyRaise(base: Class, raise: readonly Class[]): Class {
+// A raise-only value the city's map does not list is still read by its words, so a new variant such as
+// "LEAD GOOSENECK" cannot leave the answer milder than the city's own text. Official parts never use this (C1).
+function raiseFromText(raw: unknown): Class | null {
+  const key = engineKeyFor(raw);
+  if (key === null) return null;
+  if (hedgedLead(key)) return 'unknown';
+  if (namesLead(key)) return 'lead';
+  if (namesGalvanized(key)) return 'galvanized-requiring-replacement';
+  return null;
+}
+
+// Lead always wins. Galvanized lifts only an unknown base. A hedged lead name (the word class unknown)
+// lifts a base milder than unknown to unknown. A map class of unknown never lifts anything.
+function applyRaise(base: Class, raise: readonly Class[], hedged: boolean): Class {
   if (raise.includes('lead')) return 'lead';
   if (base === 'unknown' && raise.includes('galvanized-requiring-replacement')) {
     return 'galvanized-requiring-replacement';
   }
+  if (hedged && base === 'non-lead') return 'unknown';
   return base;
 }
 
 interface ReadSide {
   official: PartResult | undefined;
   raise: PartResult[];
+  raiseClasses: Class[];
+  hedged: boolean;
 }
 
 function readSide(row: object, side: Side | undefined): ReadSide | undefined {
@@ -113,14 +129,22 @@ function readSide(row: object, side: Side | undefined): ReadSide | undefined {
   const raise = (side.raiseOnly ?? []).map((p) => readPart(row, p, 'raise-only'));
   // A side that declares nothing is not published.
   if (!official && raise.length === 0) return undefined;
-  return { official, raise };
+  const raiseClasses: Class[] = [];
+  let hedged = false;
+  raise.forEach((part) => {
+    raiseClasses.push(part.class);
+    const fromText = raiseFromText(part.raw);
+    if (fromText === 'unknown') hedged = true;
+    else if (fromText !== null) raiseClasses.push(fromText);
+  });
+  return { official, raise, raiseClasses, hedged };
 }
 
 function sideResult(side: ReadSide | undefined): SideResult {
   if (!side) return 'not-published';
-  const raiseClasses = side.raise.map((p) => p.class);
+  const raiseClasses = side.raiseClasses;
   // A side with no official part has no class. Raise-only values stay in parts, and nothing invents a class for the side.
-  const cls = side.official ? applyRaise(side.official.class, raiseClasses) : null;
+  const cls = side.official ? applyRaise(side.official.class, raiseClasses, side.hedged) : null;
   const parts = side.official ? [side.official, ...side.raise] : side.raise;
   return { class: cls, parts };
 }
@@ -150,10 +174,11 @@ export function classifyRecord(
     throw new Error('classifyRecord needs at least one official part');
   }
 
-  const raise = [...(util?.raise ?? []), ...(home?.raise ?? [])].map((p) => p.class);
+  const raise = [...(util?.raiseClasses ?? []), ...(home?.raiseClasses ?? [])];
   const base = overallClass(officials);
+  const hedged = Boolean(util?.hedged || home?.hedged);
   return {
-    overall: applyRaise(base, raise),
+    overall: applyRaise(base, raise, hedged),
     base,
     wholeLine: whole ?? 'not-published',
     utilitySide: sideResult(util),

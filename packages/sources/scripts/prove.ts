@@ -10,6 +10,7 @@ import type { Deps } from '../src/types.js';
 import { BUILDINGS, DEMO, buildingAddress } from './buildings.js';
 import type { Building } from './buildings.js';
 import { summarizeGroups } from './crosscheck.js';
+import { printable } from './printable.js';
 
 export interface Io {
   out: (line: string) => void;
@@ -46,14 +47,6 @@ export interface BlockResult {
 
 const USAGE = 'usage: npm run prove -w @aavi/sources';
 
-// Same rule as the crosscheck: a city value can hold bidirectional controls, so everything outside printable ASCII is escaped.
-function printable(raw: unknown): string {
-  return JSON.stringify(raw).replace(
-    /[^\u0020-\u007e]/g,
-    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
 function reasonKind(reason: FeedFailReason): BlockFailureKind {
   return reason === 'bad-json' || reason === 'bad-shape' ? 'bad-json' : 'transport-limit';
 }
@@ -76,7 +69,7 @@ function answerLines(key: string, answer: Answer): string[] {
   return [
     `source\t${key}`,
     `name\t${answer.sourceName}`,
-    `matched address\t${answer.matchedAddress}`,
+    `matched address\t${printable(answer.matchedAddress)}`,
     `class\t${answer.class}`,
     `base class\t${answer.base}`,
     `record count\t${answer.recordCount}`,
@@ -103,7 +96,7 @@ export async function lookupWithConfirm(
   if (typeof choice !== 'string' || !asciiUpper(choice).includes(asciiUpper(building.word))) {
     return 'confirm-failed';
   }
-  out(`confirmed: ${choice}`);
+  out(`confirmed: ${printable(choice)}`);
   return lookup(spec, choice, deps);
 }
 

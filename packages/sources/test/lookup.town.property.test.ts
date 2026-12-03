@@ -8,7 +8,11 @@ import { asciiUpper } from '../src/address.js';
 import type { Class, Part, SourceSpec } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, word, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLineAt, lettersFor } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+// A home whose suffix cannot be read keeps no row, so these properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 const TOWN_FIELD = 'TOWNNAME';
 const spec: SourceSpec = { ...detroitSpec, cityField: TOWN_FIELD };
@@ -131,7 +135,7 @@ describe('town check and lookup', () => {
 
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         word.chain((town) =>
           fc.tuple(
             fc.constant(town),
@@ -150,7 +154,7 @@ describe('town check and lookup', () => {
           // The visitor types the Geocoder's own line, so the town and candidate steps run.
           const typed = visitor.matchedAddress;
           const values = rowPairs.map(([, value]) => value);
-          const addresses = kinds.map((_, i) => `${i + 1} ROWSTREET${i}`);
+          const addresses = kinds.map((_, i) => rowLineAt(visitor.matchedAddress, i));
           const kindByInput = new Map<string, Kind>();
           addresses.forEach((address, i) => {
             kindByInput.set(

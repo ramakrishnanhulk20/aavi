@@ -203,6 +203,69 @@ describe('shapeCities', () => {
       expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
     });
 
+    function versioned(takenAt: string, version: string, counts: readonly number[]): Record<string, unknown> {
+      return { ...withCounts('detroit', takenAt, counts), version };
+    }
+
+    it('lists Detroit when lead goes from 17126 to 0 and unknown does not change', () => {
+      const rows = [
+        withCounts('detroit', at(3 * DAY_MS), [17126, 0, 200000, 40]),
+        withCounts('detroit', at(2 * DAY_MS), [0, 0, 200000, 40]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'detroit').countDrops).toEqual([day(2)]);
+    });
+
+    it('lists a day where lead rises while unknown falls 11 percent', () => {
+      const rows = [
+        withCounts('dc', at(3 * DAY_MS), [100, 0, 100, 0]),
+        withCounts('dc', at(2 * DAY_MS), [150, 0, 89, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([day(2)]);
+    });
+
+    it('lists a returning version against its own earlier day, not the version in between', () => {
+      const rows = [
+        versioned(at(4 * DAY_MS), '0.11.2', [17126, 0, 0, 0]),
+        versioned(at(3 * DAY_MS), '0.12.0', [17126, 0, 0, 0]),
+        versioned(at(2 * DAY_MS), '0.11.2', [0, 0, 0, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'detroit').countDrops).toEqual([day(2)]);
+    });
+
+    it('does not list the first day of a version, even for a fall over 10 percent', () => {
+      const rows = [
+        versioned(at(3 * DAY_MS), '0.3.0', [100, 0, 0, 0]),
+        versioned(at(2 * DAY_MS), '0.4.0', [50, 0, 0, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'detroit').countDrops).toEqual([]);
+    });
+
+    it('compares again within the new version after a change', () => {
+      const rows = [
+        versioned(at(4 * DAY_MS), '0.3.0', [100, 0, 0, 0]),
+        versioned(at(3 * DAY_MS), '0.4.0', [50, 0, 0, 0]),
+        versioned(at(2 * DAY_MS), '0.4.0', [40, 0, 0, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'detroit').countDrops).toEqual([day(2)]);
+    });
+
+    it('does not list a day that is not ok', () => {
+      const rows = [
+        withCounts('dc', at(3 * DAY_MS), [100, 0, 0, 0]),
+        failedCensusRow('dc', at(2 * DAY_MS)),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').countDrops).toEqual([]);
+    });
+
+    it('lists the day after a failed day when it fell from the nearest earlier ok day of the same version', () => {
+      const rows = [
+        versioned(at(4 * DAY_MS), '0.3.0', [100, 0, 0, 0]),
+        { ...failedCensusRow('detroit', at(3 * DAY_MS)), version: '0.3.0' },
+        versioned(at(2 * DAY_MS), '0.3.0', [80, 0, 0, 0]),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'detroit').countDrops).toEqual([day(2)]);
+    });
+
     it('is empty for a city with no rows, and only covers the capped days', () => {
       expect(entry(shapeCities([], NOW), 'dc').countDrops).toEqual([]);
       const rows = [

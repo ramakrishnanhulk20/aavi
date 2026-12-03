@@ -18,6 +18,10 @@ function line(fields: unknown): string {
   return JSON.stringify({ source: SOURCE, takenAt: '2026-12-01T10:00:00.000Z', fields, hash: HASH });
 }
 
+function pair(code: string, label = ''): { code: string; label: string } {
+  return { code, label };
+}
+
 function withCodes(codes: unknown): string {
   return line([
     { name: 'MATERIAL', type: 'esriFieldTypeString', codes },
@@ -26,8 +30,8 @@ function withCodes(codes: unknown): string {
 }
 
 describe('parseFieldsLine codes', () => {
-  it('accepts a field entry with a sorted array of string codes', () => {
-    const row = parseFieldsLine(withCodes(['COPPER', 'LEAD', 'UNKNOWN']), NOW) as FieldsDayRow;
+  it('accepts a field entry with a sorted array of code and label pairs', () => {
+    const row = parseFieldsLine(withCodes([pair('COPPER'), pair('LEAD'), pair('UNKNOWN')]), NOW) as FieldsDayRow;
     expect(row.status).toBe('ok');
     expect(row.fieldCount).toBe(2);
     expect(row.fieldsHash).toBe(HASH);
@@ -41,35 +45,42 @@ describe('parseFieldsLine codes', () => {
     ['null', null],
     ['a number', 3],
     ['a string', 'LEAD'],
-    ['an array holding a number', ['LEAD', 2]],
-    ['an array holding null', ['LEAD', null]],
-    ['an array holding an array', [['LEAD']]],
+    ['an array of plain strings, the old shape', ['LEAD', 'COPPER']],
+    ['an array holding a number', [pair('LEAD'), 2]],
+    ['an array holding null', [pair('LEAD'), null]],
+    ['an array holding an array', [[['LEAD', 'Lead']]]],
     ['an object', { 0: 'LEAD' }],
+    ['a pair with no label', [{ code: 'LEAD' }]],
+    ['a pair with no code', [{ label: 'Lead' }]],
+    ['a pair with a numeric code', [{ code: 1, label: 'Lead' }]],
+    ['a pair with a numeric label', [{ code: 'LEAD', label: 1 }]],
+    ['a pair with a null label', [{ code: 'LEAD', label: null }]],
+    ['a pair with a third key', [{ code: 'LEAD', label: 'Lead', extra: 'x' }]],
   ])('refuses codes that are %s', (_label, codes) => {
     expect(parseFieldsLine(withCodes(codes), NOW)).toBe('bad-shape');
   });
 
   it('accepts a codes array at the count cap and refuses one over it', () => {
-    const atCap = Array.from({ length: MAX_FIELD_COUNT }, (_, i) => `c${i}`);
+    const atCap = Array.from({ length: MAX_FIELD_COUNT }, (_, i) => pair(`c${i}`));
     expect((parseFieldsLine(withCodes(atCap), NOW) as FieldsDayRow).status).toBe('ok');
-    expect(typeof parseFieldsLine(withCodes([...atCap, 'extra']), NOW)).toBe('string');
+    expect(typeof parseFieldsLine(withCodes([...atCap, pair('extra')]), NOW)).toBe('string');
   });
 
   it('accepts a long code string while the whole line stays under the line cap', () => {
-    const text = withCodes(['x'.repeat(LONG_CODE)]);
+    const text = withCodes([pair('x'.repeat(LONG_CODE))]);
     expect(text.length).toBeLessThan(LINE_CAP);
     expect((parseFieldsLine(text, NOW) as FieldsDayRow).status).toBe('ok');
   });
 
   it('refuses a line over the line cap as too-long', () => {
-    const text = withCodes(['x'.repeat(LINE_CAP)]);
+    const text = withCodes([pair('x'.repeat(LINE_CAP))]);
     expect(text.length).toBeGreaterThan(LINE_CAP);
     expect(parseFieldsLine(text, NOW)).toBe('too-long');
   });
 
   it('stores the same row with or without codes', () => {
     const plain = parseFieldsLine(line([{ name: 'MATERIAL', type: 'esriFieldTypeString' }]), NOW);
-    const coded = parseFieldsLine(line([{ name: 'MATERIAL', type: 'esriFieldTypeString', codes: ['LEAD'] }]), NOW);
+    const coded = parseFieldsLine(line([{ name: 'MATERIAL', type: 'esriFieldTypeString', codes: [pair('LEAD', 'Lead')] }]), NOW);
     expect(coded).toEqual(plain);
     expect(coded).toEqual({
       kind: 'fields',
@@ -100,6 +111,6 @@ describe('parseFieldsLine codes', () => {
 
   it.each(['alias', 'domain', 'Codes', 'length'])('still refuses the unknown key %s on a field entry', (key) => {
     expect(typeof parseFieldsLine(line([{ name: 'a', type: 'string', [key]: 'x' }]), NOW)).toBe('string');
-    expect(typeof parseFieldsLine(line([{ name: 'a', type: 'string', codes: ['x'], [key]: 'x' }]), NOW)).toBe('string');
+    expect(typeof parseFieldsLine(line([{ name: 'a', type: 'string', codes: [pair('x')], [key]: 'x' }]), NOW)).toBe('string');
   });
 });

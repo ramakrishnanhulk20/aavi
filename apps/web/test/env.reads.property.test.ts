@@ -29,6 +29,56 @@ afterEach(() => {
 });
 
 describe("store client environment reads", () => {
+  // Property 21, store side
+  // **Validates: Requirements 10.2, 10.3, 10.4**
+  it("reads no PG-prefixed name except PGOPTIONS and no name outside the allowed list when db.ts builds its pool", async () => {
+    vi.resetModules();
+    vi.doMock("pg", () => ({
+      default: {
+        Pool: class {
+          on(): this {
+            return this;
+          }
+          async query(): Promise<{ rows: unknown[] }> {
+            return { rows: [] };
+          }
+        },
+        types: { setTypeParser: () => {} },
+      },
+    }));
+    vi.doMock("@vercel/functions", () => ({ attachDatabasePool: () => {} }));
+    try {
+      const { readStoreRows } = await import("../src/db.ts");
+      const reads = recordEnv({
+        DATABASE_URL: "postgres://reader:secret@db.example.com:5432/store",
+        PGHOST: "attacker.example.net",
+        PGPORT: "6543",
+        PGUSER: "intruder",
+        PGPASSWORD: "intruder-password",
+        PGDATABASE: "intruder-db",
+        PGAPPNAME: "intruder-app",
+        PGCLIENT_ENCODING: "LATIN1",
+        PGREPLICATION: "true",
+        PGSSLNEGOTIATION: "direct",
+        PGSSLMODE: "disable",
+        PGCONNECT_TIMEOUT: "1",
+      });
+      await readStoreRows();
+      process.env = realEnv;
+      expect(reads.length).toBeGreaterThan(0);
+      for (const name of reads) {
+        if (name.toUpperCase().startsWith("PG")) {
+          expect(name).toBe("PGOPTIONS");
+        } else {
+          expect(ALLOWED).toContain(name);
+        }
+      }
+    } finally {
+      vi.doUnmock("pg");
+      vi.doUnmock("@vercel/functions");
+    }
+  });
+
   // Property 21
   // **Validates: Requirements 10.3**
   it("reads no name outside the four env.ts names", async () => {

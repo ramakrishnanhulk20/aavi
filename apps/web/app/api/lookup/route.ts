@@ -1,11 +1,13 @@
 import { lookupAddress } from '@aavi/sources'
 import type { AsOf, LookupResult, PartResult, SideResult } from '@aavi/sources'
+import { remaining, startDeadline } from '../../../src/budget'
 import { socrataAppToken } from '../../../src/env'
 import { runPipeline, type HandlerContext, type HandlerOutcome } from '../../../src/pipeline'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+const LOOKUP_BUDGET_MS = 30_000
 const RAW_CAP = 120
 const NAME_CAP = 120
 const URL_CAP = 300
@@ -122,11 +124,15 @@ function unavailable(): { body: Record<string, unknown>; state: string } {
 }
 
 async function handle({ guard, beforeRequest, report }: HandlerContext): Promise<HandlerOutcome> {
+  const deadline = startDeadline(LOOKUP_BUDGET_MS)
   const input = { address: guard.body?.address, confirm: guard.body?.confirm }
 
   // Labels are census, epa or a spec key. They never hold an address (C40).
+  // A call is refused once the deadline has passed, so a slow gate cannot push a call past it (C21).
   const deps: NonNullable<Parameters<typeof lookupAddress>[1]> = {
+    deadline,
     beforeRequest: async (label) => {
+      if (remaining(deadline) <= 0) return false
       report.addSourceKeys(label)
       return beforeRequest(label)
     },

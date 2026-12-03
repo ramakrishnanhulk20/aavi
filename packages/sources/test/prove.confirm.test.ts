@@ -66,7 +66,7 @@ describe('proof confirm path', () => {
     const out: string[] = [];
     const result = await lookupWithConfirm(spec('detroit'), building, { fetch: fake.fetch }, (l) => out.push(l));
 
-    expect(out).toEqual([`confirmed: ${choice}`]);
+    expect(out).toEqual([`confirmed: ${JSON.stringify(choice)}`]);
     expect(typedLines(fake)).toEqual([normalized(buildingAddress(building)), normalized(choice)]);
     expect(result).toEqual({ state: 'address-not-found' });
   });
@@ -116,7 +116,7 @@ describe('proof confirm path', () => {
     const pass = await runDemo({ out: (l) => out.push(l), err: () => {} }, { fetch: fake.fetch });
 
     expect(pass).toBe(false);
-    expect(out.filter((l) => l.startsWith('confirmed:'))).toEqual(DEMO.map((e) => `confirmed: ${choiceWith(e, 'ZQ')}`));
+    expect(out.filter((l) => l.startsWith('confirmed:'))).toEqual(DEMO.map((e) => `confirmed: ${JSON.stringify(choiceWith(e, 'ZQ'))}`));
     expect(out.at(-1)).toBe('demo: fail');
   });
 
@@ -145,7 +145,7 @@ describe('proof confirm path', () => {
           const result = await lookupWithConfirm(spec('detroit'), building, { fetch: fake.fetch }, (l) => out.push(l));
 
           if (withWord) {
-            expect(out).toEqual([`confirmed: ${choice}`]);
+            expect(out).toEqual([`confirmed: ${JSON.stringify(choice)}`]);
             expect(typedLines(fake)).toHaveLength(2);
             expect(result).not.toBe('confirm-failed');
           } else {

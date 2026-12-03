@@ -1,8 +1,9 @@
 import { asciiUpper } from './address.js';
 import { buildAnswer } from './answer.js';
 import { layerEditAsOf } from './asof.js';
+import { stepLimit } from './deadline.js';
 import { epaSystemsAt } from './epa.js';
-import { cachedFieldList, fieldFingerprint, fingerprintFields } from './feed.js';
+import { cachedFieldList, specFingerprint } from './feed.js';
 import { geocode } from './geocode.js';
 import { matchAtGeocoded, pickMatch } from './lookup.js';
 import { specs as registry } from './specs.js';
@@ -50,8 +51,8 @@ export function candidatesFor(geo: GeoCodes | null, specs: readonly SourceSpec[]
 export async function checkFields(spec: SourceSpec, deps: Deps = {}): Promise<'ok' | 'source-unavailable' | 'source-changed'> {
   const read = await cachedFieldList(spec, deps);
   if (read.kind !== 'fields') return 'source-unavailable';
-  const names = new Set<string>(fingerprintFields(spec));
-  const live = fieldFingerprint(read.fields.filter((f) => names.has(f.name)));
+  const live = specFingerprint(spec, read.fields);
+  if (live === 'fields-missing') return 'source-changed';
   return live === spec.fieldsHash ? 'ok' : 'source-changed';
 }
 
@@ -176,7 +177,7 @@ async function runCandidates(
   );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, budgetMs);
+    timer = setTimeout(resolve, stepLimit(deps.deadline, budgetMs));
   });
   try {
     await Promise.race([work, expired]);

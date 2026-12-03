@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { storeSettings } from './storeSettings.mjs'
 
 function fail(message) {
   process.stderr.write(`${message}\n`)
@@ -16,28 +17,17 @@ async function main() {
   const ownerUrl = process.env.DATABASE_OWNER_URL
   if (!ownerUrl) fail('DATABASE_OWNER_URL is not set')
 
-  let owner
+  let settings
   try {
-    owner = new URL(ownerUrl)
-  } catch {
-    fail('DATABASE_OWNER_URL is not a valid URL')
+    settings = storeSettings(ownerUrl, 'DATABASE_OWNER_URL')
+  } catch (error) {
+    fail(error.message)
   }
-  if (owner.protocol !== 'postgres:' && owner.protocol !== 'postgresql:') {
-    fail('DATABASE_OWNER_URL must start with postgres://')
-  }
+  settings.statement_timeout = 60000
 
   const schema = readFileSync(fileURLToPath(new URL('./schema.sql', import.meta.url)), 'utf8')
 
-  const client = new pg.Client({
-    host: owner.hostname,
-    port: owner.port ? Number(owner.port) : 5432,
-    user: decodeURIComponent(owner.username),
-    password: decodeURIComponent(owner.password),
-    database: decodeURIComponent(owner.pathname.slice(1)),
-    ssl: { rejectUnauthorized: true },
-    connectionTimeoutMillis: 15000,
-    statement_timeout: 60000
-  })
+  const client = new pg.Client(settings)
 
   try {
     await client.connect()

@@ -10,11 +10,14 @@ import {
   formatAccuracyMarkdown,
   formatCityReport,
   main,
+  median,
   type CityCounts,
 } from '../scripts/accuracy.js';
 import { specs } from '../src/specs.js';
 
 const RUN_AT = '2025-01-02T03:04:05.000Z';
+// Plain test data. The tests never pin the real engine version.
+const VERSION = '9.8.7-test';
 // Joined from parts so the privacy scan finds no address literal in this file.
 const ADDRESS = ['100', 'TEST', 'ST'].join(' ');
 const KEYS = ['detroit', 'denver', 'philadelphia', 'dallas', 'stlouis', 'dc', 'akron', 'nys', 'pittsburgh'];
@@ -125,6 +128,7 @@ describe('published files', () => {
     '# Accuracy',
     '',
     `Run: ${RUN_AT}`,
+    `Engine version: ${VERSION}`,
     'Command: npm run accuracy -- --all 20 --write',
     'Rows per city: 20',
     '',
@@ -156,22 +160,24 @@ describe('published files', () => {
   ].join('\n');
 
   it('writes the golden markdown', () => {
-    expect(formatAccuracyMarkdown(NINE, RUN_AT, 20)).toBe(GOLDEN_MD);
+    expect(formatAccuracyMarkdown(NINE, RUN_AT, 20, VERSION)).toBe(GOLDEN_MD);
   });
 
   it('writes the golden json with the same numbers as the markdown', () => {
-    const text = formatAccuracyJson(NINE, RUN_AT, 20);
+    const text = formatAccuracyJson(NINE, RUN_AT, 20, VERSION);
     expect(text.endsWith('}\n')).toBe(true);
     const json = JSON.parse(text) as {
       run: string;
+      version: string;
       command: string;
       rowsPerCity: number;
       cities: CityCounts[];
       total: CityCounts;
       verdict: string;
     };
-    expect(Object.keys(json)).toEqual(['run', 'command', 'rowsPerCity', 'cities', 'total', 'verdict']);
+    expect(Object.keys(json)).toEqual(['run', 'version', 'command', 'rowsPerCity', 'cities', 'total', 'verdict']);
     expect(json.run).toBe(RUN_AT);
+    expect(json.version).toBe(VERSION);
     expect(json.command).toBe('npm run accuracy -- --all 20 --write');
     expect(json.rowsPerCity).toBe(20);
     expect(json.verdict).toBe('fail');
@@ -234,7 +240,7 @@ describe('published files', () => {
   });
 
   it('never uses the word safe and carries no address, row id property or raw value', () => {
-    const both = `${formatAccuracyMarkdown(NINE, RUN_AT, 20)}\n${formatAccuracyJson(NINE, RUN_AT, 20)}`;
+    const both = `${formatAccuracyMarkdown(NINE, RUN_AT, 20, VERSION)}\n${formatAccuracyJson(NINE, RUN_AT, 20, VERSION)}`;
     expect(both).not.toMatch(/safe/i);
     expect(both).not.toContain('__rowId');
     expect(both).not.toContain('Row_Id');
@@ -340,5 +346,18 @@ describe('--write', () => {
     expect(err).toContain('error: write-failed');
     expect(readFileSync(blocker, 'utf8')).toBe('a file where the docs folder should be');
     expect(readdirSync(dir)).toEqual(['not-a-folder']);
+  });
+});
+
+describe('the median lookup time', () => {
+  // Timings are fractions of a millisecond. The report prints whole milliseconds for every city.
+  it('is a whole number for an odd and for an even count of fractional times', () => {
+    expect(median([2782.4, 2782.6183000002056, 2790.2])).toBe(2783);
+    expect(median([10.4, 20.8])).toBe(16);
+    expect(median([7.5])).toBe(8);
+  });
+
+  it('is 0 for no times', () => {
+    expect(median([])).toBe(0);
   });
 });

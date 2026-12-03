@@ -49,22 +49,40 @@ function censusLine(b: { number: string; typedStreet: string; tail: string }): s
   return `${b.number} ${b.typedStreet}, ${b.tail.replace(/ (\d{5})$/, ', $1')}`.toUpperCase();
 }
 
+// An answer with all 11 keys the lookup route sends.
+function answer(source: string, cls: string, matchedAddress: string): Json {
+  const part = { field: 'MATERIAL', role: 'official', raw: 'Unknown', class: 'unknown' };
+  return {
+    state: 'answer',
+    matchedAddress,
+    class: cls,
+    wholeLine: 'not-published',
+    utilitySide: { class: 'unknown', parts: [part] },
+    homeSide: { class: 'unknown', parts: [part] },
+    recordCount: 1,
+    sourceName: 'City water inventory',
+    sourceUrl: 'https://data.example/inventory',
+    source,
+    asOf: { date: '2027-02-28', basis: 'published by the city' },
+  };
+}
+
 function lookup(body: Json): Response {
   const address = String(body.address);
   const confirm = body.confirm;
   if (address === buildingAddress(BUILDINGS.norfolk!)) {
     return typeof confirm === 'string'
-      ? json({ state: 'answer', source: 'norfolk', class: 'non-lead', matchedAddress: confirm })
+      ? json(answer('norfolk', 'non-lead', confirm))
       : json({ state: 'confirm-address', choices: [CHOICE] });
   }
   if (address === buildingAddress(DEMO.find((d) => d.expectedClass === 'lead')!)) {
-    return json({ state: 'answer', source: 'detroit', class: 'lead', matchedAddress: censusLine(DEMO.find((d) => d.expectedClass === 'lead')!) });
+    return json(answer('detroit', 'lead', censusLine(DEMO.find((d) => d.expectedClass === 'lead')!)));
   }
   if (address === buildingAddress(BUILDINGS.stlouis!)) {
-    return json({ state: 'answer', source: 'stlouis', class: 'lead', matchedAddress: censusLine(BUILDINGS.stlouis!) });
+    return json(answer('stlouis', 'lead', censusLine(BUILDINGS.stlouis!)));
   }
   if (address === buildingAddress(BUILDINGS.nys!)) {
-    return json({ state: 'answer', source: 'nys', class: 'unknown', matchedAddress: censusLine(BUILDINGS.nys!) });
+    return json(answer('nys', 'unknown', censusLine(BUILDINGS.nys!)));
   }
   return json({ state: 'not-covered' });
 }

@@ -28,6 +28,7 @@ const VERDICTS: readonly RowVerdict[] = [
   'drop-town-differs',
   'drop-zip-differs',
   'drop-geocodes-elsewhere',
+  'drop-fraction-differs',
   'unconfirmed-town-unusable',
   'unconfirmed-zip-unusable',
   'unconfirmed-address-unusable',

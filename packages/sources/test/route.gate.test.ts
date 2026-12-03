@@ -165,7 +165,7 @@ describe('the gate on the route', () => {
 });
 
 describe('the gate on row confirmation', () => {
-  const home = { town: 'DETROIT', zip: '48226' };
+  const home = { suffix: null, town: 'DETROIT', zip: '48226' };
   const row = { PROPERTYADDRESS: '2 WOODWARD AVENUE' } as never;
 
   it('gates the row geocode call with census, once, before it is sent', async () => {

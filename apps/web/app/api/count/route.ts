@@ -1,5 +1,5 @@
-import { census, sourceAsOf, specs } from '@aavi/sources';
-import { TIMED_OUT, withBudget } from '../../../src/budget';
+import { census, checkFields, sourceAsOf, specs } from '@aavi/sources';
+import { remaining, startDeadline, TIMED_OUT, withBudget } from '../../../src/budget';
 import { socrataAppToken } from '../../../src/env';
 import { runPipeline, type HandlerContext, type HandlerOutcome } from '../../../src/pipeline';
 
@@ -20,6 +20,10 @@ function nonAnswer(status: number): HandlerOutcome {
   };
 }
 
+function stateNonAnswer(state: 'source-changed' | 'source-unavailable'): HandlerOutcome {
+  return { state, ok: false, status: 200, body: { state }, cacheOverride: FAILED_REFRESH_CACHE };
+}
+
 // One refresh per server instance. Callers that arrive while it runs share its result and draw nothing.
 let inFlight: Promise<HandlerOutcome> | undefined;
 
@@ -27,14 +31,31 @@ async function refresh({ beforeRequest }: HandlerContext): Promise<HandlerOutcom
   const spec = specs.get(COUNT_SOURCE);
   if (spec === undefined) return nonAnswer(503);
 
+  const deadline = startDeadline(REFRESH_BUDGET_MS);
   if (!(await beforeRequest('count-refresh'))) return nonAnswer(200);
 
   const appToken = socrataAppToken();
   const deps = appToken === undefined ? { beforeRequest } : { beforeRequest, appToken };
 
+  // The field list is checked before the census, on the engine's 15 minute cache and the per-source draw.
+  // A changed or unreadable list gives that state with no number and no census call (C14, C38).
+  if (remaining(deadline) <= 0) return nonAnswer(503);
+
+  let fieldCheck;
+  try {
+    fieldCheck = await withBudget(checkFields(spec, deps), remaining(deadline));
+  } catch {
+    return nonAnswer(503);
+  }
+  if (fieldCheck === TIMED_OUT) return nonAnswer(503);
+  if (fieldCheck !== 'ok') return stateNonAnswer(fieldCheck);
+
+  const left = remaining(deadline);
+  if (left <= 0) return nonAnswer(503);
+
   let result;
   try {
-    result = await withBudget(Promise.all([census(spec, deps), sourceAsOf(spec, deps)]), REFRESH_BUDGET_MS);
+    result = await withBudget(Promise.all([census(spec, deps), sourceAsOf(spec, deps)]), left);
   } catch {
     return nonAnswer(503);
   }

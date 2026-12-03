@@ -7,6 +7,7 @@ import { detroitSpec } from '../src/specs.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/index.js';
 import { groupCap, queryPartGroups } from '../src/feed.js';
 import type { Deps } from '../src/types.js';
+import { printable } from './printable.js';
 
 export interface Io {
   out: (line: string) => void;
@@ -29,15 +30,6 @@ export interface Summary {
   less: number;
   hasWholeLine: boolean;
   byClass: Record<Class, number>;
-}
-
-// A city value can hold bidirectional controls. Escaping everything outside printable ASCII keeps one value on one terminal line.
-function asciiOnly(text: string): string {
-  return text.replace(/[^\u0020-\u007e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
-
-function printable(raw: unknown): string {
-  return asciiOnly(JSON.stringify(raw));
 }
 
 function printableParts(record: ClassifiedRecord): string[] {

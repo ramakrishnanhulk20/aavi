@@ -29,7 +29,7 @@ const spec: SourceSpec = {
 } as SourceSpec;
 
 const TARGET = '414 GRANT ST, TESTVILLE, PA, 15000';
-const HOME: HomeKey = { houseNumber: '414', streetPart: 'GRANT', zip: '15000', town: 'TESTVILLE' };
+const HOME: HomeKey = { houseNumber: '414', suffix: null, streetPart: 'GRANT', zip: '15000', town: 'TESTVILLE' };
 
 const EDGE = /^[ \t\r\n]+|[ \t\r\n]+$/g;
 

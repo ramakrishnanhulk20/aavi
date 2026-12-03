@@ -8,11 +8,17 @@ export const CLIENT_LIMITS = {
 } as const;
 export const MAX_KEYS = 10_000;
 
+// A label's own cap is a ceiling. The local limiter never admits more than
+// the store would, and never more than 20 a window per process.
+export function fallbackCap(ownCap: number): number {
+  return Math.min(LABEL_LIMIT, ownCap);
+}
+
 export type ClientRoute = keyof typeof CLIENT_LIMITS;
 
 export interface FallbackLimiter {
-  /** True when one more call to this upstream label fits in the window. */
-  allowLabel(label: string): boolean;
+  /** True when one more call to this upstream label fits in the window, never above the label's own cap. */
+  allowLabel(label: string, ownCap: number): boolean;
   /** True when one more call from this client to this route fits in the window. */
   allowClient(route: ClientRoute, client: string): boolean;
 }
@@ -59,7 +65,7 @@ export function createFallbackLimiter(options: FallbackLimiterOptions = {}): Fal
   }
 
   return {
-    allowLabel: (label) => take(`label\u0000${label}`, LABEL_LIMIT),
+    allowLabel: (label, ownCap) => take(`label\u0000${label}`, fallbackCap(ownCap)),
     allowClient: (route, client) => take(`client\u0000${route}\u0000${client}`, CLIENT_LIMITS[route]),
   };
 }

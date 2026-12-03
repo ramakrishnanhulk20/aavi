@@ -53,6 +53,27 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 
 const MAX_STORE_RESPONSE_CHARS = 100_000;
 
+// Reads the body chunk by chunk and stops at the first chunk that takes the text past
+// maxChars, so an endless or huge reply is never held in memory (C21). Exactly maxChars is accepted.
+export async function readCapped(response: Response, maxChars: number): Promise<string> {
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    if (text.length > maxChars) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error("store response too large");
+    }
+  }
+  text += decoder.decode();
+  if (text.length > maxChars) throw new Error("store response too large");
+  return text;
+}
+
 interface Requester {
   request<TResult = unknown>(req: UpstashRequest): Promise<UpstashResponse<TResult>>;
 }
@@ -77,8 +98,7 @@ function storeRequester(url: string, token: string, timeoutMs: number): Requeste
         redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const text = await response.text();
-      if (text.length > MAX_STORE_RESPONSE_CHARS) throw new Error("store response too large");
+      const text = await readCapped(response, MAX_STORE_RESPONSE_CHARS);
       const parsed = JSON.parse(text) as UpstashResponse<TResult>;
       if (!response.ok) throw new Error(`store error: ${String(parsed.error ?? response.status)}`);
       return parsed;
@@ -144,7 +164,7 @@ export function createLimits(options: LimitsOptions = {}): Limits {
         const result = await withTimeout(labelLimiter(labelCap(label)).limit(label), timeoutMs);
         return result.success;
       } catch {
-        return fallback.allowLabel(label);
+        return fallback.allowLabel(label, labelCap(label));
       }
     },
   };

@@ -4,10 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { classifyRecord, engineKeyFor, SEVERITY_ORDER } from '../src/classify.js';
 import { declaredParts } from '../src/parts.js';
 import { SpecError } from '../src/spec.js';
-import { fieldFingerprint, fingerprintFields, groupCap, queryCount, queryFieldList, queryPartGroups } from '../src/feed.js';
+import { groupCap, missingFieldNames, queryCount, queryFieldList, queryPartGroups, specFingerprint } from '../src/feed.js';
 import type { Class, ClassifiedRecord, SourceSpec } from '../src/types.js';
 import type { Deps } from '../src/types.js';
 import type { Summary } from './crosscheck.js';
+import { printable } from './printable.js';
 
 export interface Io {
   out: (line: string) => void;
@@ -51,15 +52,6 @@ export interface Registry {
 }
 
 const USAGE = 'usage: npm run gate -w @aavi/sources -- <source>';
-
-// Same rule as scripts/crosscheck.ts. That file is loaded only after the registry, so the rule is repeated here and kept to two lines.
-function asciiOnly(text: string): string {
-  return text.replace(/[^\u0020-\u007e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
-}
-
-function printable(raw: unknown): string {
-  return asciiOnly(JSON.stringify(raw));
-}
 
 function isGroupValue(value: unknown): boolean {
   if (value === null || typeof value === 'string') return true;
@@ -235,8 +227,11 @@ export async function main(
 
     const listed = await queryFieldList(spec, deps);
     if (listed.kind !== 'fields') return fail(feedKind(listed));
-    const covered = new Set(fingerprintFields(spec));
-    const live = fieldFingerprint(listed.fields.filter((f) => covered.has(f.name)));
+    const live = specFingerprint(spec, listed.fields);
+    if (live === 'fields-missing') {
+      for (const name of missingFieldNames(spec, listed.fields)) io.out(`missing field: ${name}`);
+      return fail('fields-changed');
+    }
     io.out(`fields sha256 live: ${live}`);
     io.out(`fields sha256 spec: ${spec.fieldsHash}`);
     if (live !== spec.fieldsHash) return fail('fields-changed');

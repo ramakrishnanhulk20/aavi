@@ -55,6 +55,26 @@ describe("count-refresh label", () => {
     );
   });
 
+  // Feature: m8-fixes-2, Property 10
+  // **Validates: Requirements 8.1, 8.2, 8.4, 8.5**
+  // Calls the fallback limiter directly, because that is where a store outage lands.
+  // It does not cover the route from a failing store to the fallback.
+  it("fallback admits at most min(20, cap) draws in one window, for any label cap", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1000 }), fc.integer({ min: 1, max: 2000 }), (cap, draws) => {
+        const fallback = createFallbackLimiter();
+        const allowLabel = fallback.allowLabel as (label: string, ownCap: number) => boolean;
+        let admitted = 0;
+        for (let i = 0; i < draws; i += 1) {
+          if (allowLabel("some-label", cap)) admitted += 1;
+        }
+        expect(admitted).toBeLessThanOrEqual(Math.min(20, cap));
+        expect(admitted).toBe(Math.min(20, cap, draws));
+      }),
+      { numRuns: 100 },
+    );
+  });
+
   it("refuses the seventh draw and leaves other labels alone", async () => {
     const limits = createLimits({ redis: fakeRedis(), fallback: createFallbackLimiter() });
     for (let i = 0; i < 6; i += 1) expect(await limits.beforeRequest("count-refresh")).toBe(true);

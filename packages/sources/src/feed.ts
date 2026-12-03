@@ -5,7 +5,7 @@ import * as socrata from './dialects/socrata.js';
 import { guardedJson, TIMEOUT_MS } from './net.js';
 import type { GuardJsonResult } from './net.js';
 import type { FailReason } from './net.js';
-import { declaredParts } from './parts.js';
+import { declaredParts, specFieldNames } from './parts.js';
 import type { Deps, SourceSpec } from './types.js';
 import { buildSampleWhere } from './where.js';
 import type { FilterStyle } from './where.js';
@@ -74,10 +74,16 @@ export type RequestKind = 'candidates' | 'group' | 'count' | 'address' | 'record
 // Above any real city's column count, so a reply is bounded without failing a real one (C21).
 export const MAX_FIELD_COUNT = 2000;
 
+// One published coded value. A value the city gives no label for has an empty label.
+export interface CodedValue {
+  code: string;
+  label: string;
+}
+
 export interface FieldInfo {
   name: string;
   type: string;
-  codes?: readonly string[];
+  codes?: readonly CodedValue[];
 }
 
 export type FieldListOutcome =
@@ -320,6 +326,24 @@ function compareCodePoints(a: string, b: string): number {
   return x.length - y.length;
 }
 
+// Exactly the two string keys, so a stray key never reaches the hash.
+function isCodedValue(value: unknown): value is CodedValue {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes('code') || !keys.includes('label')) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.code === 'string' && typeof v.label === 'string';
+}
+
+function copyCodedValue(value: CodedValue): CodedValue {
+  return { code: value.code, label: value.label };
+}
+
+// By code, then by label, so the order is the same when two entries share a code.
+function compareCodedValues(a: CodedValue, b: CodedValue): number {
+  return compareCodePoints(a.code, b.code) || compareCodePoints(a.label, b.label);
+}
+
 // Every URL the dialect names is read, and any failure fails the whole call, so no partial list is returned (C3).
 // Shape, size cap, duplicates and order are checked here once for all dialects.
 export async function queryFieldList(spec: SourceSpec, deps: Deps = {}): Promise<FieldListOutcome> {
@@ -347,8 +371,8 @@ export async function queryFieldList(spec: SourceSpec, deps: Deps = {}): Promise
     seen.add(name);
     if (codes === undefined) {
       fields.push({ name, type });
-    } else if (Array.isArray(codes) && codes.every((c) => typeof c === 'string')) {
-      fields.push({ name, type, codes: [...(codes as string[])].sort(compareCodePoints) });
+    } else if (Array.isArray(codes) && codes.every(isCodedValue)) {
+      fields.push({ name, type, codes: codes.map(copyCodedValue).sort(compareCodedValues) });
     } else {
       return { kind: 'failed', reason: 'bad-shape' };
     }
@@ -357,24 +381,46 @@ export async function queryFieldList(spec: SourceSpec, deps: Deps = {}): Promise
   return { kind: 'fields', fields };
 }
 
+// Names the inputs of fieldFingerprint. Change it in the same version as any change to those inputs.
+// fields-v1 hashed coded values by code alone. fields-v2 hashes each code with its label.
+export const FINGERPRINT_SCHEME = 'fields-v2';
+
 // A pure function of the list. Entries and codes are put in order here, so input order never matters.
 export function fieldFingerprint(fields: readonly FieldInfo[]): string {
   const entries = [...fields]
     .sort((a, b) => compareCodePoints(a.name, b.name))
-    .map((f) => [f.name, f.type, f.codes === undefined ? null : [...f.codes].sort(compareCodePoints)]);
+    .map((f) => [f.name, f.type, f.codes === undefined ? null : [...f.codes].sort(compareCodedValues).map((c) => [c.code, c.label])]);
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
 }
 
-// The names the fingerprint covers. Driven by the spec alone, so an unrelated new column never changes the hash.
-export function fingerprintFields(spec: SourceSpec): string[] {
-  const names = [spec.addressField, ...partFields(spec)];
-  if (spec.houseNumberField !== undefined) names.push(spec.houseNumberField);
-  if (spec.fractionField !== undefined) names.push(spec.fractionField);
-  if (spec.unitField !== undefined) names.push(spec.unitField);
-  if (spec.cityField !== undefined) names.push(spec.cityField);
-  if (spec.zipField !== undefined) names.push(spec.zipField);
-  if (spec.asOf.kind === 'row-field') names.push(spec.asOf.field);
-  return [...new Set(names)];
+// The names the fingerprint covers, from the same lister the duplicate-name check uses. Driven by the
+// spec alone, so an unrelated new column never changes the hash.
+// Each name is written as the live list writes it, with its table prefix added before duplicates are removed,
+// so a name read from both tables is covered under both (C14).
+export function fieldCoverage(spec: SourceSpec): string[] {
+  const named = specFieldNames(spec).map((entry) =>
+    spec.dialect === 'ckan' ? ckan.fieldListPrefix(spec, entry.name, entry.table) : entry.name,
+  );
+  return [...new Set(named)];
+}
+
+function liveCoveredNames(spec: SourceSpec): string[] {
+  return fieldCoverage(spec);
+}
+
+// The covered names the live list lacks, as the live list writes them. These are our own spec's names.
+export function missingFieldNames(spec: SourceSpec, liveFields: readonly FieldInfo[]): string[] {
+  const live = new Set(liveFields.map((f) => f.name));
+  return liveCoveredNames(spec).filter((name) => !live.has(name));
+}
+
+// The one place covered names are matched against a live list and hashed. A covered name the live list
+// lacks gives 'fields-missing', never a hash, so a short list cannot pass as a fingerprint (C3, C14).
+export function specFingerprint(spec: SourceSpec, liveFields: readonly FieldInfo[]): string {
+  const wanted = new Set(liveCoveredNames(spec));
+  const covered = liveFields.filter((f) => wanted.has(f.name));
+  if (new Set(covered.map((f) => f.name)).size !== wanted.size) return 'fields-missing';
+  return fieldFingerprint(covered);
 }
 
 const FIELD_LIST_WINDOW_MS = 15 * 60 * 1000;

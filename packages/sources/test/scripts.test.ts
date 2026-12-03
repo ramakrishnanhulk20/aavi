@@ -80,7 +80,8 @@ describe('census script', () => {
 
     expect(code).toBe(0);
     expect(err).toEqual([]);
-    expect(JSON.parse(out[0]!).total).toBe(253950);
+    // The census JSON prints one escaped line per row, then the verdict line.
+    expect(JSON.parse(out.slice(0, -1).join('\n')).total).toBe(253950);
     expect(out.at(-1)).toBe('returnCountOnly total equals census total: yes');
   });
 
@@ -443,11 +444,11 @@ describe('pittsburgh key and the CKAN source', () => {
 
     expect(err).toEqual([]);
     expect(code).toBe(0);
-    const result = JSON.parse(out[0]!);
+    const result = JSON.parse(out.slice(0, -1).join('\n'));
     expect(result.total).toBe(3);
     expect(result.basis).toBe('combined sides');
     expect(out.at(-1)).toBe('returnCountOnly total equals census total: yes');
-    expectClean(out.slice(1));
+    expectClean(out.slice(-1));
   });
 
   it('crosscheck accepts the key and prints totals without SQL', async () => {

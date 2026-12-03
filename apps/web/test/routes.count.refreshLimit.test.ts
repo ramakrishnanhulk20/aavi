@@ -1,6 +1,7 @@
 // Covers the count-refresh draw (a seventh draw in 60 seconds is refused with no census call),
 // the short cache window on a failed or refused refresh, and the Retry-After header on a 429.
 // It does not cover the real limiter's window, the Detroit cap or the time budget.
+// The field check is stubbed to ok here. It is covered in routes.count.fieldCheck.test.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const gate = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ vi.mock("@aavi/sources", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@aavi/sources")>()),
   census: vi.fn(),
   sourceAsOf: vi.fn(),
+  checkFields: vi.fn(async () => "ok"),
 }));
 vi.mock("../src/db", () => ({ readStoreRows: vi.fn(), WINDOW_DAYS: 90 }));
 vi.mock("../src/clientKey", () => ({ clientKey: () => "client-1" }));

@@ -1,5 +1,5 @@
 // Does not cover: the census lines, field order, or the hash itself, which the parser only checks for shape.
-// Feature: m8-fixes, a fields line is accepted exactly when each entry has name and type, plus optionally codes within the caps
+// Feature: m8-fixes, a fields line is accepted exactly when each entry has name and type, plus optionally code and label pairs within the caps
 // Validates: Requirements 1.16, 1.17
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -19,10 +19,24 @@ const LINE_CAP = 500_000;
 
 const text = fc.stringMatching(/^[A-Za-z0-9 _-]{1,20}$/);
 
+const pairOf = (code: string, label = '') => ({ code, label });
+
 const goodCodes = fc.oneof(
-  fc.array(text, { maxLength: 30 }),
-  fc.constant(Array.from({ length: MAX_FIELD_COUNT }, (_, i) => `c${i}`)),
-  fc.constant(['x'.repeat(LONG_CODE)]),
+  fc.array(fc.record({ code: text, label: fc.oneof(text, fc.constant('')) }), { maxLength: 30 }),
+  fc.constant(Array.from({ length: MAX_FIELD_COUNT }, (_, i) => pairOf(`c${i}`))),
+  fc.constant([pairOf('x'.repeat(LONG_CODE))]),
+);
+
+const badPair = fc.oneof(
+  text,
+  fc.integer(),
+  fc.constant(null),
+  fc.record({ code: text }),
+  fc.record({ label: text }),
+  fc.record({ code: fc.integer(), label: text }),
+  fc.record({ code: text, label: fc.integer() }),
+  fc.record({ code: text, label: fc.constant(null) }),
+  fc.record({ code: text, label: text, extra: text }),
 );
 
 const badCodes = fc.oneof(
@@ -30,10 +44,10 @@ const badCodes = fc.oneof(
   fc.integer(),
   text,
   fc.constant({}),
-  fc.array(text, { maxLength: 5 }).map((a) => [...a, 7]),
-  fc.array(text, { maxLength: 5 }).map((a) => [...a, null]),
-  fc.constant(Array.from({ length: MAX_FIELD_COUNT + 1 }, (_, i) => `c${i}`)),
-  fc.constant(['x'.repeat(LINE_CAP)]),
+  fc.array(text, { minLength: 1, maxLength: 5 }),
+  fc.tuple(fc.array(fc.record({ code: text, label: text }), { maxLength: 5 }), badPair).map(([a, bad]) => [...a, bad]),
+  fc.constant(Array.from({ length: MAX_FIELD_COUNT + 1 }, (_, i) => pairOf(`c${i}`))),
+  fc.constant([pairOf('x'.repeat(LINE_CAP))]),
 );
 
 const extraKey = fc.constantFrom('alias', 'domain', 'Codes', 'length', 'description');
@@ -55,7 +69,7 @@ const entry: fc.Arbitrary<Entry> = fc.oneof(
 const entries = fc.array(entry, { minLength: 1, maxLength: 4 });
 
 describe('fields line entries', () => {
-  it('accepts a line exactly when every entry is name and type, plus optionally good codes', () => {
+  it('accepts a line exactly when every entry is name and type, plus optionally good code and label pairs', () => {
     fc.assert(
       fc.property(entries, (list) => {
         const line = JSON.stringify({

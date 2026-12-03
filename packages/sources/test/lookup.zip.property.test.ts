@@ -9,7 +9,11 @@ import type { Class, Part, SourceSpec } from '../src/types.js';
 import { wellFormedId } from './helpers/candidateReplies.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, word, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLine, rowLineAt } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+// A home whose suffix cannot be read keeps no row, so these properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 const nys = specFor('nys') as SourceSpec;
 const ZIP_FIELD = nys.zipField as string;
@@ -183,7 +187,7 @@ describe('ZIP check and lookup', () => {
     expect(classRow(zipOnly, 'lead')).not.toEqual(classRow(zipOnly, 'non-lead'));
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch.chain((visitor) =>
+        readableMatch.chain((visitor) =>
           fc.tuple(
             fc.constant(visitor),
             fc.array(
@@ -199,7 +203,7 @@ describe('ZIP check and lookup', () => {
           const KINDS = kinds;
           const rows = pairs.map(([kind, value], i) => ({
             kind,
-            address: `${i + 1} ROWSTREET${i}`,
+            address: rowLineAt(visitor.matchedAddress, i),
             extra: { [ZIP_FIELD]: value } as Row,
           }));
           const { result, asked } = await run(zipOnly, visitor, typed, rows);
@@ -229,13 +233,14 @@ describe('ZIP check and lookup', () => {
     // Feature: socrata-nys, Property 18: A row from another ZIP never reaches a class
     // **Validates: Requirements 10.4, 10.5, 18.5**
     await fc.assert(
-      fc.asyncProperty(geocoderMatch, fc.boolean(), padding, padding, async (visitor, firstIsHome, head, tail) => {
+      fc.asyncProperty(readableMatch, fc.boolean(), padding, padding, async (visitor, firstIsHome, head, tail) => {
         // The visitor types the Geocoder's own line, so the candidate step runs.
         const typed = visitor.matchedAddress;
         const zip = visitor.addressComponents.zip;
         const other = zip === '00000' ? '00001' : '00000';
-        const home = { kind: 'same' as Kind, address: '65 NIAGARA SQ', extra: { [ZIP_FIELD]: head + zip + tail } };
-        const away = { kind: 'differs' as Kind, address: '65 NIAGARA SQ', extra: { [ZIP_FIELD]: other } };
+        const sharedAddress = rowLine(visitor.matchedAddress, 'NIAGARA');
+        const home = { kind: 'same' as Kind, address: sharedAddress, extra: { [ZIP_FIELD]: head + zip + tail } };
+        const away = { kind: 'differs' as Kind, address: sharedAddress, extra: { [ZIP_FIELD]: other } };
         const { result, asked } = await run(zipOnly, visitor, typed, firstIsHome ? [home, away] : [away, home]);
         expect(asked).toEqual(['same']);
         expect(result.state).toBe('answer');
@@ -252,7 +257,7 @@ describe('ZIP check and lookup', () => {
     // **Validates: Requirements 10.6, 10.9, 18.4**
     await fc.assert(
       fc.asyncProperty(
-        fc.tuple(geocoderMatch, word).chain(([generated, town]) => {
+        fc.tuple(readableMatch, word).chain(([generated, town]) => {
           const visitor: GeneratedMatch = {
             ...generated,
             addressComponents: { ...generated.addressComponents, city: town },
@@ -284,7 +289,7 @@ describe('ZIP check and lookup', () => {
                 : zipKind === 'unusable' || townKind === 'unusable'
                   ? 'unusable'
                   : 'same';
-            return { kind, address: `${i + 1} ROWSTREET${i}`, extra: { [ZIP_FIELD]: zipValue, [TOWN_FIELD]: townValue } as Row };
+            return { kind, address: rowLineAt(visitor.matchedAddress, i), extra: { [ZIP_FIELD]: zipValue, [TOWN_FIELD]: townValue } as Row };
           });
           const { result, asked } = await run(zipAndTown, visitor, typed, rows);
           const same = rows.filter((r) => r.kind === 'same').length;

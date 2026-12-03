@@ -38,6 +38,7 @@ const VERDICT_WORDS = [
   'keep',
   'drop-town-differs',
   'drop-zip-differs',
+  'drop-fraction-differs',
   'drop-geocodes-elsewhere',
   'unconfirmed-town-unusable',
   'unconfirmed-zip-unusable',

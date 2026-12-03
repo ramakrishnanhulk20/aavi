@@ -1,7 +1,9 @@
 import {
+  countDrops as engineCountDrops,
   parseStoredRow,
   specs,
   type CensusDayRow,
+  type CountDayInput,
   type FieldsDayRow,
   type SourceSpec,
 } from '@aavi/sources';
@@ -13,6 +15,11 @@ export interface CityDay {
   readonly status: string;
   readonly total: number | null;
   readonly counts: Counts | null;
+}
+
+// Internal only. The version feeds countDrops and is never part of the public body.
+interface StoredDay extends CityDay {
+  readonly version: string;
 }
 
 export interface CityEntry {
@@ -55,22 +62,15 @@ function changedDays(rows: readonly FieldsDayRow[]): string[] {
   return changed;
 }
 
-// Days on which lead plus unknown fell by more than 10 percent from the nearest earlier ok day.
-// A zero base is never compared, and a day with no earlier ok day is never listed.
-export function countDrops(days: readonly CityDay[]): readonly string[] {
-  const drops: string[] = [];
-  let previous: number | null = null;
-  for (const d of days) {
-    if (d.status !== 'ok' || d.counts === null) continue;
-    const sum = d.counts.lead + d.counts.unknown;
-    if (previous !== null && previous > 0 && sum < previous * 0.9) drops.push(d.day);
-    previous = sum;
-  }
-  return drops;
-}
-
 function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readonly FieldsDayRow[], now: number): CityEntry {
   const days = [...census].sort(byDay).slice(-MAX_DAYS);
+  const storedDays: StoredDay[] = days.map((d) => ({
+    day: d.day,
+    status: d.status,
+    version: d.version ?? '',
+    total: d.total,
+    counts: d.counts,
+  }));
   const first = days[0]?.day;
   const window = first === undefined ? [] : [...fields].sort(byDay).filter((f) => f.day >= first);
   const latest = days[days.length - 1];
@@ -87,7 +87,9 @@ function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readon
     stale,
     days: days.map((d) => ({ day: d.day, status: d.status, total: d.total, counts: d.counts })),
     fieldsChangedOn: changedDays(window),
-    countDrops: countDrops(days),
+    countDrops: engineCountDrops(
+      storedDays.map((d): CountDayInput => ({ day: d.day, status: d.status, version: d.version, counts: d.counts })),
+    ).map((drop) => drop.day),
   };
 }
 

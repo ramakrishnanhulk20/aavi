@@ -285,8 +285,8 @@ describe('prove main', () => {
       const typed = buildingAddress(building);
       const matched = recorded(key).geocodes.get(normalized(typed))?.result.addressMatches[0].matchedAddress as string;
       if (sameLine(typed, matched)) continue;
-      confirmed.push(`confirmed: ${matched}`);
-      expect(out[out.indexOf(`source\t${key}`) - 1]).toBe(`confirmed: ${matched}`);
+      confirmed.push(`confirmed: ${JSON.stringify(matched)}`);
+      expect(out[out.indexOf(`source\t${key}`) - 1]).toBe(`confirmed: ${JSON.stringify(matched)}`);
     }
     expect(confirmed.length).toBeGreaterThan(0);
     expect(out.filter((l) => l.startsWith('confirmed: '))).toEqual(confirmed);

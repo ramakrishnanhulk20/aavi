@@ -1,4 +1,4 @@
-import { asciiUpper, rowAddress, trimEdges, type HomeKey } from './address.js';
+import { asciiUpper, readSuffix, rowAddress, trimEdges, UNREADABLE, type HomeKey, type SuffixReading } from './address.js';
 import { classifyRecord, SEVERITY_ORDER } from './classify.js';
 import type { FeedRow } from './feed.js';
 import { geocode } from './geocode.js';
@@ -72,6 +72,7 @@ export type RowVerdict =
   | 'keep'
   | 'drop-town-differs'
   | 'drop-zip-differs'
+  | 'drop-fraction-differs'
   | 'drop-geocodes-elsewhere'
   | 'unconfirmed-town-unusable'
   | 'unconfirmed-zip-unusable'
@@ -87,6 +88,24 @@ function hasUnit(spec: SourceSpec, row: FeedRow): boolean {
   return typeof unit !== 'string' || trimEdges(unit) !== '';
 }
 
+// The row's suffix from its address text and, where the spec has a fraction column, from that column joined to the
+// house number with no space ("123" and "A" read as "123A"), so both read through the one reader. A column that has
+// text decides alone and has no fallback: text the reader cannot read is UNREADABLE, never the row text. A column
+// that starts with a digit is joined with a space, so "1/2" reads as a fraction and not as part of the number.
+function rowSuffix(spec: SourceSpec, row: FeedRow, address: string): SuffixReading {
+  if (spec.fractionField === undefined) return readSuffix(address);
+  const raw = row[spec.fractionField];
+  if (typeof raw !== 'string' || trimEdges(raw) === '') return readSuffix(address);
+  const houseNumber = address.split(/\s+/).find((t) => t.length > 0) ?? '';
+  const column = trimEdges(raw);
+  return readSuffix(/^\d/.test(column) ? `${houseNumber} ${column}` : `${houseNumber}${column}`);
+}
+
+// None equals none and a suffix equals the same suffix. UNREADABLE equals nothing, not even itself.
+function sameSuffix(a: SuffixReading, b: SuffixReading): boolean {
+  if (a === UNREADABLE || b === UNREADABLE) return false;
+  return a === b;
+}
 export class GeocoderFailed extends Error {
   constructor() {
     super('The Geocoder call failed.');
@@ -101,7 +120,7 @@ export class GeocoderFailed extends Error {
 export async function rowPasses(
   spec: SourceSpec,
   row: FeedRow,
-  home: { town: string; zip: string },
+  home: Pick<HomeKey, 'town' | 'zip' | 'suffix'>,
   targetMatchedAddress: string,
   deps: Deps,
 ): Promise<RowVerdict> {
@@ -110,11 +129,14 @@ export async function rowPasses(
   // A proven difference wins over an unusable value: another ZIP is not the home.
   if (townCheck === 'differs') return 'drop-town-differs';
   if (zipCheck === 'differs') return 'drop-zip-differs';
+  // Compared here, never through the city's filter or the Geocoder's correction. A row with no usable address
+  // falls through to the unusable verdicts below.
+  const address = rowAddress(spec, row);
+  if (address !== null && !sameSuffix(rowSuffix(spec, row, address), home.suffix)) return 'drop-fraction-differs';
   if (townCheck === 'unusable') return 'unconfirmed-town-unusable';
   if (zipCheck === 'unusable') return 'unconfirmed-zip-unusable';
   // A unit row is another dwelling at the same street address, so it cannot answer for the plain home.
   if (hasUnit(spec, row)) return 'unconfirmed-unit-present';
-  const address = rowAddress(spec, row);
   if (address === null) return 'unconfirmed-address-unusable';
   if (deps.beforeRequest !== undefined && !(await deps.beforeRequest('census'))) throw new GeocoderFailed();
   const reply = await geocode(rowQuery(spec, address, home.zip), deps);

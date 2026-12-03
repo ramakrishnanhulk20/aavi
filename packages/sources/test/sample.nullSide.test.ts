@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { fieldFingerprint, fingerprintFields, queryFieldList } from '../src/feed.js';
+import { queryFieldList, specFingerprint } from '../src/feed.js';
 import { checkSample } from '../src/sample.js';
 import { specFor } from '../src/specs.js';
 import type { Deps, SourceSpec } from '../src/types.js';
@@ -39,8 +39,7 @@ function world() {
 async function specWithLiveHash(): Promise<SourceSpec> {
   const read = await queryFieldList(philadelphia, world());
   if (read.kind !== 'fields') throw new Error('baseline did not read');
-  const names = new Set<string>(fingerprintFields(philadelphia));
-  return { ...philadelphia, fieldsHash: fieldFingerprint(read.fields.filter((f) => names.has(f.name))) };
+  return { ...philadelphia, fieldsHash: specFingerprint(philadelphia, read.fields) };
 }
 
 describe('checkSample with raise-only sides', () => {

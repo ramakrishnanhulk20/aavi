@@ -152,7 +152,7 @@ describe('the wrong-record totals in the published file', () => {
         }
 
         const file = join(dir, 'accuracy.json');
-        writeFileSync(file, formatAccuracyJson(cities, '2000-01-01T00:00:00.000Z', 5), 'utf8');
+        writeFileSync(file, formatAccuracyJson(cities, '2000-01-01T00:00:00.000Z', 5, '9.8.7-test'), 'utf8');
         const json = JSON.parse(readFileSync(file, 'utf8')) as {
           cities: CityCounts[];
           total: CityCounts;

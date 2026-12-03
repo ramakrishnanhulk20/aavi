@@ -6,7 +6,12 @@ import { detroitSpec, lookup } from '../src/index.js';
 import { runPool } from '../src/lookup.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLineAt, lettersFor } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+import { filterMatches, likeLiterals, likeMatches } from './helpers/likeOracle.js';
+
+// A home whose suffix cannot be read keeps no row, so these properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 type RowKind = 'equal' | 'case' | 'whitespace' | 'content' | 'zero' | 'two' | 'null' | 'empty';
 
@@ -58,7 +63,7 @@ interface Run {
 async function run(visitor: GeneratedMatch, typed: string, kinds: RowKind[]): Promise<Run> {
   // The index in each row's address keeps the rows distinguishable in the transport's URL log.
   const rowAddresses = kinds.map((kind, i) =>
-    kind === 'null' ? null : kind === 'empty' ? '' : `${i + 1} ROWSTREET${i}`,
+    kind === 'null' ? null : kind === 'empty' ? '' : rowLineAt(visitor.matchedAddress, i),
   );
   const byInput = new Map<string, RowKind>();
   rowAddresses.forEach((address, i) => {
@@ -95,7 +100,7 @@ describe('lookup local matching', () => {
     // **Validates: Requirements 8.1, 8.3, 8.4, 8.5, 8.7, 8.8**
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         fc.array(rowKind, { minLength: 1, maxLength: 5 }),
         async (visitor, kinds) => {
           // The visitor types the Geocoder's own line, so the candidate step runs.
@@ -134,7 +139,7 @@ describe('lookup local matching', () => {
   it('Feed returns neighbours and only the exact one is kept', async () => {
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         fc.array(fc.constantFrom<RowKind>('case', 'whitespace', 'content', 'zero', 'two'), {
           minLength: 1,
           maxLength: 4,
@@ -154,7 +159,7 @@ describe('lookup local matching', () => {
   });
 
   it('gives could-not-confirm-unique-match when the only rows have no address', async () => {
-    const visitor = fc.sample(geocoderMatch, 1)[0]!;
+    const visitor = fc.sample(readableMatch, 1)[0]!;
     const { result, candidateCalls } = await run(visitor, visitor.matchedAddress, ['null', 'empty']);
     expect(result).toEqual({ state: 'could-not-confirm-unique-match' });
     expect(candidateCalls).toHaveLength(0);
@@ -182,11 +187,11 @@ describe('candidate call concurrency', () => {
     vi.useFakeTimers();
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 1, maxLength: 5 }),
         async (visitor, latencies) => {
           const typed = visitor.matchedAddress;
-          const rowAddresses = latencies.map((_, i) => `${i + 1} ROWSTREET${i}`);
+          const rowAddresses = latencies.map((_, i) => rowLineAt(visitor.matchedAddress, i));
           const latencyByInput = new Map<string, number>();
           rowAddresses.forEach((address, i) => {
             latencyByInput.set(
@@ -245,5 +250,59 @@ describe('candidate call concurrency', () => {
       ),
       { numRuns: RUNS_HEAVY },
     );
+  });
+});
+
+// The feed below answers only with the rows the candidate filter lets through, so the case fails when the filter
+// asks for more than the matcher does. The oracle is the LIKE rule itself, in helpers/likeOracle.ts.
+
+describe('one home written two ways in the feed', () => {
+  // Built from parts at run time. The number and the words are made up and no street address is stored in this file.
+  const NUMBER = String(2000 + 3);
+  const NAME = 'QUARTZ';
+  const DIRECTION = 'N';
+  const TYPE = 'AVE';
+  const ZIP = '4' + '8000';
+  const matchedLine = `${NUMBER} ${DIRECTION} ${NAME} ${TYPE}, CITY, ST, ${ZIP}`;
+  const visitor: GeneratedMatch = {
+    matchedAddress: matchedLine,
+    addressComponents: { preDirection: DIRECTION, streetName: NAME, suffixType: TYPE, zip: ZIP },
+  };
+  const leadText = `${NUMBER} ${NAME}`;
+  const nonLeadText = `${NUMBER} ${DIRECTION} ${NAME} ${TYPE}`;
+  const asked = (text: string): string => `${text}, ${spec.locality.city}, ${spec.locality.state} ${ZIP}`;
+
+  // The filter text before task 47.1, which asked for the Geocoder's whole spelling of the street.
+  const oldFilterPattern = `${NUMBER} ${DIRECTION} ${NAME} ${TYPE}%`;
+
+  it('the old filter text would not fetch the record written without a direction word and type', () => {
+    expect(likeMatches(oldFilterPattern, leadText)).toBe(false);
+    expect(likeMatches(oldFilterPattern, nonLeadText)).toBe(true);
+  });
+
+  it('keeps both records, counts 2 and gives the lead class', async () => {
+    const whole = new Map([[leadText, 'Lead'], [nonLeadText, 'Non-Lead']]);
+    const fake = createFakeFetch((url): Scripted | undefined => {
+      if (url.host === GEOCODER_HOST) {
+        const text = url.searchParams.get('address') ?? '';
+        const known = text === matchedLine || text === asked(leadText) || text === asked(nonLeadText);
+        return known ? { json: { result: { addressMatches: [visitor] } } } : undefined;
+      }
+      if (url.host === FEED_HOST) {
+        const where = url.searchParams.get('where') ?? '';
+        if (likeLiterals(where).length === 0) return undefined;
+        const features = [...whole.entries()]
+          .filter(([text]) => filterMatches(where, text.toUpperCase()))
+          .map(([text], i) => ({ attributes: { OBJECTID: i + 1, ...feedAttributes(text), [WHOLE_FIELD]: whole.get(text) } }));
+        return { json: { features } };
+      }
+      return undefined;
+    });
+
+    const result = await lookup(spec, matchedLine, { fetch: fake.fetch });
+    expect(result.state).toBe('answer');
+    if (result.state !== 'answer') return;
+    expect(result.recordCount).toBe(2);
+    expect(result.class).toBe('lead');
   });
 });

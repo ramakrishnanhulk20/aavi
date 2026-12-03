@@ -26,6 +26,15 @@ Add these four names. Set each one for Production only. Leave Preview and Develo
 
 `.env.example` in the repository root lists every name the code reads. A variable that holds a secret never gets a `NEXT_PUBLIC_` prefix.
 
+## Run the site locally
+
+The site has four routes and no pages. You can run them on your own machine.
+
+1. Run `npm ci` from the repository root.
+2. Copy `.env.example` to `.env` and fill in the four names the site reads: `DATABASE_URL`, `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `SOCRATA_APP_TOKEN`. Use the read-only database string, as in Vercel. The file stays out of git.
+3. Build the engine once with `npm run build` from the repository root, because the site reads `@aavi/sources` through its built output.
+4. From `apps/web`, run `npm run dev`. The routes answer at `http://localhost:3000/api/<route>`.
+
 ## Ignored Build Step
 
 Set the Ignored Build Step so that only the production branch builds. Any other branch skips the build.
@@ -47,6 +56,14 @@ The owner credential is used only from your own terminal, for the two scripts be
 `apps/web/db/setup.mjs` creates the tables, a read-only role and an insert-only role. Run it from the repository root, after `npm ci`.
 
 1. Set `DATABASE_OWNER_URL` in the terminal session to the owner connection string. Do not put it in `.env` and do not paste it into Vercel.
+   The owner URL must end with no query or with exactly `?sslmode=verify-full`. `setup.mjs` and `migrate.mjs` refuse any other query.
+
+   Neon's default string ends with a query that carries `sslmode=require` and `channel_binding=require`. Change it in two steps: remove the whole query, then add `?sslmode=verify-full` or leave the end bare. The result looks like this:
+
+   ```
+   postgresql://<user>:<password>@<host>/<database>?sslmode=verify-full
+   ```
+
 2. Run `node apps/web/db/setup.mjs <readerFile> <writerFile>`, where each file name is a new path outside the repository.
 3. The script prints `created` or `exists` and nothing else. It writes the two connection strings to those files, readable by you only.
 4. Copy the reader string into `DATABASE_URL` in Vercel. Do not copy the writer string into Vercel. Give it to the Crew App's census push only. Then delete both files.

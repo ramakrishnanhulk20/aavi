@@ -476,7 +476,7 @@ describe('the verdict and the Accuracy_Files', () => {
       { ...direct, key: 'one' },
       { ...confirmed, key: 'two' },
     ];
-    const json = JSON.parse(formatAccuracyJson(cities, '2025-01-01T00:00:00Z', 1));
+    const json = JSON.parse(formatAccuracyJson(cities, '2025-01-01T00:00:00Z', 1, '9.8.7-test'));
 
     expect(json.cities[0].wrongRecordByRoute).toEqual({ direct: 1, confirmed: 0, picked: 0 });
     expect(json.cities[0].wrongRecordByDrawnVerdict['not-a-candidate']).toBe(1);

@@ -1,34 +1,11 @@
 // Does not cover the real Specs. specs.leadWordHits.test.ts applies this predicate to them.
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { engineKeyFor } from '../src/classify.js';
 import type { Class } from '../src/types.js';
+import { namesGalvanized, namesLead } from '../src/leadWord.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const ALL_CLASSES: readonly Class[] = ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead'];
-
-// A word is a run of letters. Misspellings of "galvanized" that the nys file holds
-// ("Galavnized", "Calvanized") must hit, so the galvanized test is a pattern, not the bare text GALV.
-const GALVANIZED_WORD = /^[GC]ALA?V/;
-
-function wordsOf(key: string): string[] {
-  const text = (engineKeyFor(key) ?? '').toUpperCase();
-  return text.split(/[^A-Z]+/).filter((w) => w !== '');
-}
-
-// A key that denies or hedges ("Non-Lead", "Unknown but unlikely lead") says its own class.
-// Run on the real Specs, the bare word rule hit 93 keys, and 83 of them were such phrases mapped to the class they state.
-const HEDGE_WORDS = new Set(['NON', 'NOT', 'NO', 'UNKNOWN', 'UNKNOW', 'UNLIKELY', 'UNLILKELY', 'LIKELY', 'COULD']);
-
-export function namesLead(key: string): boolean {
-  const words = wordsOf(key);
-  if (words.some((w) => HEDGE_WORDS.has(w))) return false;
-  return words.some((w) => w === 'LEAD' || w === 'PB');
-}
-
-export function namesGalvanized(key: string): boolean {
-  return wordsOf(key).some((w) => w === 'GIP' || w === 'GSLRR' || GALVANIZED_WORD.test(w));
-}
 
 // A key hits when it names lead and maps to anything milder than lead,
 // or names galvanized and maps to unknown or non-lead.
@@ -38,19 +15,21 @@ export function leadWordHit(key: string, cls: Class): boolean {
   return false;
 }
 
-// Written a second way, with patterns on the whole text, so the two readings can disagree.
+const DENIAL = new Set(['NON', 'NOT', 'NO', 'UNLIKELY', 'UNLILKELY']);
+
+// Written a second way, with its own scan: words break at every change between a letter and a digit.
+// A denial word stops only the LEAD or PB word directly after it. Galvanized has no denial.
 function oracle(key: string, cls: Class): boolean {
-  const text = ` ${(engineKeyFor(key) ?? '').toUpperCase()} `;
-  const hedged = /[^A-Z](NON|NOT|NO|UNKNOWN|UNKNOW|UNLIKELY|UNLILKELY|LIKELY|COULD)(?![A-Z])/.test(text);
-  const lead = !hedged && /[^A-Z](LEAD|PB)(?![A-Z])/.test(text);
-  const galv = /[^A-Z]([GC]ALA?V[A-Z]*|GIP|GSLRR)(?![A-Z])/.test(text);
+  const words = key.toUpperCase().match(/[A-Z]+|[0-9]+/g) ?? [];
+  const lead = words.some((w, i) => (w === 'LEAD' || w === 'PB') && !(i > 0 && DENIAL.has(words[i - 1]!)));
+  const galv = words.some((w) => /^[GC]ALA?V[A-Z]*$/.test(w) || w === 'GIP' || w === 'GSLRR');
   return (lead && cls !== 'lead') || (galv && (cls === 'unknown' || cls === 'non-lead'));
 }
 
 const PIECES = [
   'Lead', 'lead', 'LEAD', 'PB', 'pb', 'Galv', 'Galavanized', 'Calvanized', 'GIP', 'GSLRR',
-  'Leader', 'Pbx', 'Copper', 'Non', 'Plastic', '1/2"', 'Unknown', 'Galvanized', 'lead-lined',
-  'unlikely', 'not', 'No', 'could be', 'Nonsense',
+  'Leader', 'Pbx', 'Copper', 'Non', 'Plastic', '1/2"', 'Galvanized', 'lead-lined',
+  'unlikely', 'not', 'No', 'Nonsense', 'PB1', 'LEAD2', '3/4LEAD', 'GIP1', '1GALV', 'GSLRR2', 'Replaced',
 ];
 const SEPARATORS = [' ', '/', '-', ', ', '\\', '&', ' & ', '', '.'];
 

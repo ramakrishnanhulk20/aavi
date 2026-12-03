@@ -9,6 +9,7 @@ import { buildAnswer } from '../src/answer.js';
 import { asOfFromValue } from '../src/asof.js';
 import { createFakeFetch } from './helpers/fakeFetch.js';
 import { geocoderMatch, houseNumber, word, rawValue, sourceSpec, feedRow } from './helpers/generators.js';
+import { homeIsReadable, rowLineAt, lettersFor } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
 
 const spec = detroitSpec;
@@ -38,11 +39,12 @@ describe('lookup Answer', () => {
         fc.nat(1_000_000),
         async (visitor, number, plan, salt) => {
           fc.pre(plan.some((p) => p.kept));
+          fc.pre(homeIsReadable(visitor.matchedAddress));
           // The visitor types the Geocoder's own line, so the candidate step runs.
           const typed = visitor.matchedAddress;
 
           const rows = plan.map((p, i) => ({
-            address: `${number} ROW${i}X${salt}`,
+            address: `${rowLineAt(visitor.matchedAddress, i)}${lettersFor(salt)}`,
             kept: p.kept,
             marker: `${MARKER}-${i}-${salt}`,
             triple: p.triple,

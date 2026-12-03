@@ -7,7 +7,11 @@ import type { Answer, SourceSpec } from '../src/types.js';
 import { createCkanServer, type CkanFault, type CkanRow } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowStreetAt } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+// A home whose suffix cannot be read keeps no row, so these properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 const GEOCODER_HOST = 'geocoding.geo.census.gov';
 const HOST = 'data.example.org';
@@ -108,11 +112,11 @@ const rowKind: fc.Arbitrary<RowKind> = fc.constantFrom(
   'equal', 'differs', 'zero', 'two', 'other-zip', 'blank-zip', 'number-zip', 'blank-number', 'null-street',
 );
 
-function rowFor(kind: RowKind, i: number, zip: string, publicStatus: Status): CkanRow {
+function rowFor(kind: RowKind, i: number, zip: string, publicStatus: Status, home: string): CkanRow {
   const row: CkanRow = {
     _id: i + 1,
     NUM: `${i + 1}`,
-    STREET: `ROWSTREET${i}`,
+    STREET: rowStreetAt(home, i),
     ZIP: zip,
     public_status: publicStatus,
     private_status: 'NOT LEAD',
@@ -125,7 +129,7 @@ function rowFor(kind: RowKind, i: number, zip: string, publicStatus: Status): Ck
   return row;
 }
 
-const askedFor = (i: number, zip: string): string => `${i + 1} ROWSTREET${i}, PA ${zip}`;
+const askedFor = (i: number, zip: string, home: string): string => `${i + 1} ${rowStreetAt(home, i)}, PA ${zip}`;
 
 describe('lookup on a ckan spec', () => {
   it('Property 16: a row is kept only for the visitor ZIP, one Geocoder match and its own address', async () => {
@@ -133,14 +137,14 @@ describe('lookup on a ckan spec', () => {
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
-        geocoderMatch,
+        readableMatch,
+        readableMatch,
         fc.array(fc.tuple(rowKind, status), { minLength: 1, maxLength: 5 }),
         async (visitor, stranger, entries) => {
           const zip = visitor.addressComponents.zip;
-          const rows = entries.map(([kind, s], i) => rowFor(kind, i, zip, s));
+          const rows = entries.map(([kind, s], i) => rowFor(kind, i, zip, s, visitor.matchedAddress));
           const byAsk = new Map<string, RowKind>();
-          entries.forEach(([kind], i) => byAsk.set(askedFor(i, zip), kind));
+          entries.forEach(([kind], i) => byAsk.set(askedFor(i, zip, visitor.matchedAddress), kind));
           const other: GeneratedMatch = { ...stranger, matchedAddress: `${visitor.matchedAddress} X` };
 
           const w = wire(
@@ -158,7 +162,7 @@ describe('lookup on a ckan spec', () => {
           const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
 
           // Only rows of the visitor's ZIP with a usable address reach the Geocoder.
-          const expectedAsks = entries.flatMap(([kind], i) => (ASKED.includes(kind) ? [askedFor(i, zip)] : []));
+          const expectedAsks = entries.flatMap(([kind], i) => (ASKED.includes(kind) ? [askedFor(i, zip, visitor.matchedAddress)] : []));
           expect([...w.geocoderAsks].sort()).toEqual([...expectedAsks].sort());
 
           const kept = entries.filter(([kind]) => kind === KEPT_KIND).map(([, s]) => s);
@@ -190,7 +194,7 @@ describe('lookup on a ckan spec', () => {
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         fc.array(fc.tuple(fc.constantFrom('same', 'other-zip', 'other-number'), status), { minLength: 1, maxLength: 5 }),
         async (visitor, entries) => {
           const zip = visitor.addressComponents.zip;
@@ -266,7 +270,7 @@ describe('failures on a ckan spec', () => {
     // Feature: ckan-pittsburgh, Property 20: Every failure is a named non-answer with no class
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     await fc.assert(
-      fc.asyncProperty(geocoderMatch, status, fc.constantFrom(...CANDIDATE_FAULTS), async (visitor, s, f) => {
+      fc.asyncProperty(readableMatch, status, fc.constantFrom(...CANDIDATE_FAULTS), async (visitor, s, f) => {
         const w = wire(visitor, [oneRow(visitor, s)], () => [visitor], {
           ...(f.fault === undefined ? {} : { faults: { candidates: f.fault } }),
           ...(f.raw === undefined ? {} : { raw: { ...f.raw, on: 'candidates' as const } }),
@@ -286,7 +290,7 @@ describe('failures on a ckan spec', () => {
     // Feature: ckan-pittsburgh, Property 20: Every failure is a named non-answer with no class
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     await fc.assert(
-      fc.asyncProperty(geocoderMatch, status, fc.constantFrom(...DATE_FAULTS), async (visitor, s, f) => {
+      fc.asyncProperty(readableMatch, status, fc.constantFrom(...DATE_FAULTS), async (visitor, s, f) => {
         const w = wire(visitor, [oneRow(visitor, s)], () => [visitor], {
           ...(f.fault === undefined ? {} : { faults: { 'record-date': f.fault } }),
           ...(f.raw === undefined ? {} : { raw: { ...f.raw, on: 'record-date' as const } }),
@@ -302,7 +306,7 @@ describe('failures on a ckan spec', () => {
   });
 
   it('keeps the record date when the date read works', async () => {
-    const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
+    const visitor = fc.sample(readableMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'UNKNOWN')], () => [visitor]);
     const result = await lookup(ckanSpec(), visitor.matchedAddress, { fetch: w.fetch });
     expect(result.state).toBe('answer');
@@ -313,7 +317,7 @@ describe('failures on a ckan spec', () => {
     // Feature: ckan-pittsburgh, Property 20: Every failure is a named non-answer with no class
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     vi.useFakeTimers();
-    const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
+    const visitor = fc.sample(readableMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'LEAD')], () => [visitor], { raw: { fault: 'timeout', on: 'candidates' } });
     const pending = lookup(ckanSpec(1000), visitor.matchedAddress, { fetch: w.fetch });
     await vi.advanceTimersByTimeAsync(1500);
@@ -324,7 +328,7 @@ describe('failures on a ckan spec', () => {
     // Feature: ckan-pittsburgh, Property 20: Every failure is a named non-answer with no class
     // **Validates: Requirements 5.8, 6.4, 6.5, 6.7, 6.8, 7.7, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 10.6, 20.1, 20.3, 20.6**
     vi.useFakeTimers();
-    const visitor = fc.sample(geocoderMatch, 1)[0] as GeneratedMatch;
+    const visitor = fc.sample(readableMatch, 1)[0] as GeneratedMatch;
     const w = wire(visitor, [oneRow(visitor, 'LEAD')], () => [visitor], { raw: { fault: 'timeout', on: 'record-date' } });
     const pending = lookup(ckanSpec(1000), visitor.matchedAddress, { fetch: w.fetch });
     await vi.advanceTimersByTimeAsync(1500);

@@ -274,16 +274,6 @@ export interface MatchFieldDiffLine {
 
 export const MATCH_FIELD_MARK = 'changes which record answers';
 
-const TOP_LEVEL_MATCH_FIELDS = [
-  'locality',
-  'cityField',
-  'zipField',
-  'houseNumberField',
-  'fractionField',
-  'unitField',
-  'exclude',
-] as const;
-
 // A value that cannot be read counts as absent: the diff must never throw on a pull request's input.
 function stable(value: unknown): string | undefined {
   try {
@@ -293,43 +283,50 @@ function stable(value: unknown): string | undefined {
   }
 }
 
-function endpointHost(spec: SourceSpec): string | undefined {
-  const endpoint: unknown = spec.endpoint;
-  if (typeof endpoint !== 'string') return stable(endpoint);
-  try {
-    return new URL(endpoint).host;
-  } catch {
-    return endpoint;
-  }
+const MAX_WALK_DEPTH = 32;
+
+function isContainer(value: unknown): value is Record<string, unknown> | unknown[] {
+  return typeof value === 'object' && value !== null;
 }
 
-// What picks the record for an address, as name and printable value pairs. Class maps are
-// left out on purpose: diffClassMaps reports those.
-function matchValues(spec: SourceSpec | 'none'): Map<string, string> {
+// Every value outside a class map, by its full key path. The walk keeps no list of key
+// names, so a key nobody has seen yet is still compared. It goes into arrays by index.
+// A class map object is left out on purpose: diffClassMaps reports those. An empty object
+// or array counts as a value, so removing one is still seen.
+function walkMatchValues(spec: SourceSpec | 'none'): Map<string, string> {
   const values = new Map<string, string>();
   if (spec === 'none') return values;
-  try {
-    for (const declared of declaredParts(spec)) {
-      const value = stable({ field: declared.part.field, role: declared.role });
-      if (value !== undefined) values.set(declared.path, value);
+  const visit = (value: unknown, path: readonly string[], depth: number): void => {
+    if (isContainer(value) && depth < MAX_WALK_DEPTH) {
+      let keys: string[];
+      try {
+        keys = Object.keys(value);
+      } catch {
+        return;
+      }
+      if (keys.length > 0) {
+        for (const key of keys) {
+          let child: unknown;
+          try {
+            child = (value as Record<string, unknown>)[key];
+          } catch {
+            continue;
+          }
+          if (!Array.isArray(value) && key === 'classMap' && isContainer(child) && !Array.isArray(child)) continue;
+          visit(child, [...path, key], depth + 1);
+        }
+        return;
+      }
     }
-  } catch {
-    // Parts that cannot be read are treated as absent.
-  }
-  for (const name of TOP_LEVEL_MATCH_FIELDS) {
-    const value = stable((spec as unknown as Record<string, unknown>)[name]);
-    if (value !== undefined) values.set(name, value);
-  }
-  const host = endpointHost(spec);
-  if (host !== undefined) values.set('endpoint host', host);
-  const hash = stable((spec as unknown as Record<string, unknown>)['fieldsHash']);
-  if (hash !== undefined) values.set('fieldsHash', hash);
+    const text = stable(value);
+    if (text !== undefined) values.set(path.join('.'), text);
+  };
+  visit(spec, [], 0);
   return values;
 }
-
 export function diffMatchFields(oldSpec: SourceSpec | 'none', newSpec: SourceSpec): MatchFieldDiffLine[] {
-  const before = matchValues(oldSpec);
-  const after = matchValues(newSpec);
+  const before = walkMatchValues(oldSpec);
+  const after = walkMatchValues(newSpec);
   const names = [...after.keys(), ...[...before.keys()].filter((n) => !after.has(n))];
   const lines: MatchFieldDiffLine[] = [];
   for (const field of names) {

@@ -32,8 +32,41 @@ function exclusionFor(field: string, quotedValue: string): string {
   return `(${field} IS NULL OR ${field} <> ${quotedValue})`;
 }
 
-// Built only from the Geocoder's parts and the spec, never from the typed text,
-// so the filter can only narrow the candidates (the exact match is decided later).
+// The one list of street types and the one list of direction words. A city may write either of them another way
+// than the Geocoder does, so the filter never asks for them.
+const STREET_TYPE_WORDS: ReadonlySet<string> = new Set([
+  'ST', 'STREET', 'AVE', 'AV', 'AVENUE', 'RD', 'ROAD', 'DR', 'DRIVE', 'LN', 'LANE', 'BLVD', 'BOULEVARD',
+  'CT', 'COURT', 'PL', 'PLACE', 'WAY', 'TER', 'TERRACE', 'CIR', 'CIRCLE', 'PKWY', 'PARKWAY', 'HWY', 'HIGHWAY',
+  'TRL', 'TRAIL', 'SQ', 'SQUARE',
+]);
+
+const DIRECTION_WORDS: ReadonlySet<string> = new Set([
+  'N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'NORTH', 'SOUTH', 'EAST', 'WEST',
+]);
+
+// The longest word left after the direction words and street types are dropped, the first on a tie.
+// With no word left, the whole street part, so the filter never asks for less than something.
+function coreWord(streetPart: string): string {
+  const upper = asciiUpper(streetPart);
+  let core = '';
+  for (const word of upper.split(/\s+/)) {
+    if (word === '' || DIRECTION_WORDS.has(word) || STREET_TYPE_WORDS.has(word)) continue;
+    if (word.length > core.length) core = word;
+  }
+  return core === '' ? upper : core;
+}
+
+// The four places a whole word can sit in a text: alone, first, last, or in the middle. A street whose name only
+// holds the word (a one-letter street inside any name, 4TH inside 14TH) is another street. Fetching it fills the
+// candidate list, and a full list is never answered. `lead` is the text before the street, and `word` is escaped.
+function wholeWordClause(column: string, lead: string, word: string): string {
+  const patterns = [`${lead}${word}`, `${lead}${word} %`, `${lead}% ${word}`, `${lead}% ${word} %`];
+  return `(${patterns.map((pattern) => `UPPER(${column}) LIKE '${pattern}'`).join(' OR ')})`;
+}
+
+// Built only from the Geocoder's parts and the spec, never from the typed text. The filter asks for the house
+// number and one whole word of the street, so a record of the same home written another way is still fetched.
+// It only narrows the candidates: the exact match is decided later.
 // Returns null when quoting refuses a value: no clause exists, so no query runs.
 export function buildCandidateWhere(
   spec: SourceSpec,
@@ -41,8 +74,11 @@ export function buildCandidateWhere(
   style: FilterStyle = BARE_STYLE,
 ): string | null {
   const number = quote(style, asciiUpper(key.houseNumber));
+  const lineNumber = quote(style, asciiUpper(key.firstToken ?? key.houseNumber));
+  // The whole street part is still quoted, so text the quote refuses is refused as before, even when the core word is clean.
   const street = quote(style, asciiUpper(key.streetPart));
-  if (number === null || street === null) return null;
+  const core = quote(style, coreWord(key.streetPart));
+  if (number === null || lineNumber === null || street === null || core === null) return null;
 
   let quotedExclude: string | null = null;
   if (spec.exclude !== undefined) {
@@ -56,11 +92,9 @@ export function buildCandidateWhere(
     if (spec.houseNumberField === undefined) return null;
     base =
       `${style.column(spec.houseNumberField)} = ${number}` +
-      ` AND UPPER(${style.column(spec.addressField)}) LIKE '${inner(street)}%'`;
+      ` AND ${wholeWordClause(style.column(spec.addressField), '', inner(core))}`;
   } else {
-    const middle = spec.addressPattern === 'spaced' ? ' %' : ' ';
-    const pattern = `'${inner(number)}${middle}${inner(street)}%'`;
-    base = `UPPER(${style.column(spec.addressField)}) LIKE ${pattern}`;
+    base = wholeWordClause(style.column(spec.addressField), `${inner(lineNumber)} `, inner(core));
   }
 
   const withExclusion =

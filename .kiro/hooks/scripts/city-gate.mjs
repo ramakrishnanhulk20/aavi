@@ -17,7 +17,7 @@ const TAIL_LINES = 60;
 const KEY_RULE = /^[a-z][a-z0-9-]*$/;
 const SPEC_PATH = /packages[\\/]sources[\\/]sources[\\/]([^\\/\s"',;]+)\.json/g;
 const UNKNOWN_SOURCE_HINT =
-  "hint: add the spec's import line and its entry in src/specs.ts";
+  "hint: add the spec's JSON file to packages/sources/sources and run npm run fingerprint -- <key>";
 
 function collectStrings(value, out) {
   if (typeof value === "string") out.push(value);

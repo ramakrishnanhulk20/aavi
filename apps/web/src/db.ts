@@ -1,6 +1,7 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { CENSUS_TABLE, FIELDS_TABLE } from "@aavi/sources";
 import pg from "pg";
+import { storeSettings } from "../db/storeSettings.mjs";
 import { databaseUrl } from "./env";
 
 export const WINDOW_DAYS = 90;
@@ -26,14 +27,12 @@ let shared: pg.Pool | undefined;
 
 function readerPool(): pg.Pool {
   if (shared) return shared;
-  const url = new URL(databaseUrl());
-  url.searchParams.set("sslmode", "verify-full");
-  const pool = new pg.Pool({
-    connectionString: url.toString(),
-    statement_timeout: STATEMENT_TIMEOUT_MS,
-    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
-    max: 5,
-  });
+  // Every setting comes from storeSettings, so no PG variable and no URL parameter can change it (C49).
+  const settings = storeSettings(databaseUrl(), "DATABASE_URL");
+  settings.statement_timeout = STATEMENT_TIMEOUT_MS;
+  settings.connectionTimeoutMillis = CONNECT_TIMEOUT_MS;
+  settings.max = 5;
+  const pool = new pg.Pool(settings);
   // A dropped idle connection must not crash the function. The next query opens a new one.
   pool.on("error", () => {});
   attachDatabasePool(pool);

@@ -1,7 +1,7 @@
 import { depsFromEnv } from './appToken.js';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { fieldFingerprint, fingerprintFields, queryFieldList } from '../src/feed.js';
+import { missingFieldNames, queryFieldList, specFingerprint } from '../src/feed.js';
 import { resolveSource } from './resolveSource.js';
 import type { Deps } from '../src/types.js';
 
@@ -29,8 +29,13 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
       io.err(`error: ${listed.reason}`);
       return 1;
     }
-    const covered = new Set(fingerprintFields(spec));
-    io.out(fieldFingerprint(listed.fields.filter((f) => covered.has(f.name))));
+    const live = specFingerprint(spec, listed.fields);
+    if (live === 'fields-missing') {
+      io.err('error: fields-missing');
+      for (const name of missingFieldNames(spec, listed.fields)) io.err(`missing: ${name}`);
+      return 1;
+    }
+    io.out(live);
     return 0;
   } catch {
     io.err('error: unexpected');

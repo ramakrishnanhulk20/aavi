@@ -59,11 +59,18 @@ export const word: fc.Arbitrary<string> = fc.string({
 export const houseNumber: fc.Arbitrary<string> = fc.integer({ min: 1, max: 99999 }).map(String);
 export const zipCode: fc.Arbitrary<string> = fc.stringMatching(/^[0-9]{5}$/);
 
+/** Street text of one or more characters. A lone letter such as "K" is a real street and must be generated. */
+const streetWord: fc.Arbitrary<string> = fc.string({
+  unit: fc.constantFrom(...[...(LETTERS + DIGITS)]),
+  minLength: 1,
+  maxLength: 12,
+});
+
 /** A component the Geocoder may leave out, send empty, or fill. */
 const optionalWord: fc.Arbitrary<string | undefined> = fc.oneof(
   fc.constant(undefined),
   fc.constant(''),
-  word,
+  streetWord,
 );
 
 export interface AddressComponents {
@@ -82,7 +89,7 @@ export const addressComponents: fc.Arbitrary<AddressComponents & { streetName: s
     preQualifier: optionalWord,
     preDirection: optionalWord,
     preType: optionalWord,
-    streetName: word,
+    streetName: streetWord,
     suffixType: optionalWord,
     zip: zipCode,
   })

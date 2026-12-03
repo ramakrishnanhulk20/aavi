@@ -8,7 +8,11 @@ import { unconfirmedIsMoreSevere } from '../src/confirm.js';
 import type { Class, Part } from '../src/types.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { geocoderMatch, type GeneratedMatch } from './helpers/generators.js';
+import { homeIsReadable, rowLineAt, lettersFor } from './helpers/homeRows.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
+
+// A home whose suffix cannot be read keeps no row, so these properties draw readable homes only.
+const readableMatch = geocoderMatch.filter((m) => homeIsReadable(m.matchedAddress));
 
 type Kind = 'kept' | 'other' | 'null' | 'empty' | 'zero' | 'two';
 type Row = Record<string, unknown>;
@@ -80,7 +84,7 @@ const rowPlan: fc.Arbitrary<RowPlan> = fc.record({
 
 async function run(visitor: GeneratedMatch, typed: string, rows: RowPlan[]) {
   const addresses = rows.map((row, i) =>
-    row.kind === 'null' ? null : row.kind === 'empty' ? '' : `${i + 1} ROWSTREET${i}`,
+    row.kind === 'null' ? null : row.kind === 'empty' ? '' : rowLineAt(visitor.matchedAddress, i),
   );
   const kindByInput = new Map<string, Kind>();
   addresses.forEach((address, i) => {
@@ -121,7 +125,7 @@ describe('lookup with unconfirmed candidates', () => {
     // **Validates: Requirements 8.9, 8.10, 15.11**
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         fc.array(rowPlan, { minLength: 1, maxLength: 5 }),
         async (visitor, rows) => {
           // The visitor types the Geocoder's own line, so the candidate step runs.
@@ -195,7 +199,7 @@ describe('lookup with unconfirmed candidates', () => {
     const unconfirmedKind = fc.constantFrom<Kind>(...UNCONFIRMED);
     await fc.assert(
       fc.asyncProperty(
-        geocoderMatch,
+        readableMatch,
         unconfirmedKind,
         anyClass,
         anyClass,

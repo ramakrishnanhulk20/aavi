@@ -17,3 +17,5 @@ Thumbs.db
 packages/sources/src/registry.generated.ts
 *.tsbuildinfo
 .vitest/
+.vt.json
+apps/web/AGENTS.md

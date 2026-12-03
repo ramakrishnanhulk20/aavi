@@ -265,11 +265,17 @@ function fieldEntriesOk(fields: unknown): fields is Bag[] {
   });
 }
 
-// The Crew App writes ArcGIS coded values on a field entry. Only the whole-line cap bounds each string, as with names.
+// The Crew App writes ArcGIS coded values on a field entry as code and label pairs, exactly two string keys each.
+// Only the whole-line cap bounds each string, as with names.
 function codesOk(codes: unknown): boolean {
   return (
-    Array.isArray(codes) && codes.length <= MAX_FIELD_COUNT && codes.every((c) => typeof c === 'string')
+    Array.isArray(codes) && codes.length <= MAX_FIELD_COUNT && codes.every(codedValueOk)
   );
+}
+
+function codedValueOk(value: unknown): boolean {
+  if (!isBag(value) || Object.keys(value).length !== 2) return false;
+  return typeof get(value, 'code') === 'string' && typeof get(value, 'label') === 'string';
 }
 
 export function parseFieldsLine(text: string, now: number = Date.now()): FieldsDayRow | RowReason {

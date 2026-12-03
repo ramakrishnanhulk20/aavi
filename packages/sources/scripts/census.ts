@@ -6,6 +6,7 @@ import { resolveSource } from './resolveSource.js';
 import { detroitSpec } from '../src/specs.js';
 import { CensusError } from '../src/census.js';
 import { queryCount } from '../src/feed.js';
+import { printableJson } from './printable.js';
 import type { Deps } from '../src/types.js';
 
 export interface Io {
@@ -28,7 +29,7 @@ export async function main(argv: readonly string[], io: Io, deps: Deps = {}): Pr
   }
   try {
     const result = await census(spec, deps);
-    io.out(JSON.stringify(result, null, 2));
+    for (const line of printableJson(result)) io.out(line);
 
     const counted = await queryCount(spec, undefined, deps);
     if (counted.kind === 'failed') {

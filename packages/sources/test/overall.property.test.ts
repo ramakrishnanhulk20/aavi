@@ -2,7 +2,8 @@
 // Covers the base, the never-milder rule and the raise-only lead and galvanized rules in classifyRecord.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { classify, classifyRecord, SEVERITY_ORDER } from '../src/classify.js';
+import { classify, classifyRecord, engineKeyFor, SEVERITY_ORDER } from '../src/classify.js';
+import { hedgedLead, namesGalvanized, namesLead } from '../src/leadWord.js';
 import type { Class, Part, SourceSpec } from '../src/types.js';
 import { feedRow, sourceSpec } from './helpers/generators.js';
 import { RUNS_HEAVY } from './helpers/propertyConfig.js';
@@ -43,6 +44,37 @@ describe('base and never-milder rule', () => {
 
 function raiseOnlyParts(spec: SourceSpec): Part[] {
   return [...(spec.utilitySide?.raiseOnly ?? []), ...(spec.homeSide?.raiseOnly ?? [])];
+}
+
+// A raise-only value is also read by its words, whether or not its class map lists it. Official parts never are.
+// A hedged lead name reads as unknown and adds no class.
+function raiseClassesOf(row: Record<string, unknown>, parts: readonly Part[]): Class[] {
+  const out: Class[] = [];
+  for (const p of parts) {
+    const raw = row[p.field];
+    out.push(classify(raw, p.classMap));
+    const key = engineKeyFor(raw);
+    if (key === null || hedgedLead(key)) continue;
+    if (namesLead(key)) out.push('lead');
+    else if (namesGalvanized(key)) out.push('galvanized-requiring-replacement');
+  }
+  return out;
+}
+
+function isHedged(row: Record<string, unknown>, parts: readonly Part[]): boolean {
+  return parts.some((p) => {
+    const key = engineKeyFor(row[p.field]);
+    return key !== null && hedgedLead(key);
+  });
+}
+
+function raiseRule(base: Class, raise: readonly Class[], hedged: boolean): Class {
+  if (raise.includes('lead')) return 'lead';
+  if (base === 'unknown' && raise.includes('galvanized-requiring-replacement')) {
+    return 'galvanized-requiring-replacement';
+  }
+  if (hedged && base === 'non-lead') return 'unknown';
+  return base;
 }
 
 describe('raise-only lead', () => {
@@ -100,10 +132,10 @@ describe('raise-only galvanized', () => {
           expect(classify(row[p.field], p.classMap)).not.toBe('lead');
         }
         const result = classifyRecord(row, spec);
+        const parts = raiseOnlyParts(spec);
+        expect(result.overall).toBe(raiseRule(result.base, raiseClassesOf(row, parts), isHedged(row, parts)));
         if (result.base === 'unknown') {
-          expect(result.overall).toBe('galvanized-requiring-replacement');
-        } else {
-          expect(result.overall).toBe(result.base);
+          expect(rank(result.overall)).toBeLessThanOrEqual(rank('galvanized-requiring-replacement'));
         }
       }),
       { numRuns: RUNS_HEAVY },
@@ -144,16 +176,9 @@ describe('other raise-only values', () => {
       fc.property(input, ({ spec, row, target, value }) => {
         const officialClasses = officialParts(spec).map((p) => classify(row[p.field], p.classMap));
         const base = SEVERITY_ORDER.find((c) => officialClasses.includes(c))!;
-        const others = raiseOnlyParts(spec)
-          .filter((p) => p.field !== target.field)
-          .map((p) => classify(row[p.field], p.classMap));
-        let expected: Class = base;
-        if (others.includes('lead')) expected = 'lead';
-        else if (base === 'unknown' && others.includes('galvanized-requiring-replacement')) {
-          expected = 'galvanized-requiring-replacement';
-        }
-
         const changed = { ...row, [target.field]: value };
+        const parts = raiseOnlyParts(spec);
+        const expected = raiseRule(base, raiseClassesOf(changed, parts), isHedged(changed, parts));
         expect(classifyRecord(changed, spec).overall).toBe(expected);
       }),
       { numRuns: RUNS_HEAVY },
@@ -187,12 +212,15 @@ describe('specs without a whole-line class', () => {
         const officials = officialParts(spec);
         expect(officials.length).toBe(2);
         const bothNonLead = officials.every((p) => classify(row[p.field], p.classMap) === 'non-lead');
-        const raiseLead = raiseOnlyParts(spec).some((p) => classify(row[p.field], p.classMap) === 'lead');
+        // A raise-only value outside its class map is also read by its words, so "PB" counts as lead here too.
+        const raiseLead = raiseClassesOf(row, raiseOnlyParts(spec)).includes('lead');
+        const hedged = isHedged(row, raiseOnlyParts(spec));
 
         const result = classifyRecord(row, spec);
         if (result.overall === 'non-lead') expect(bothNonLead).toBe(true);
         if (!bothNonLead) expect(result.overall).not.toBe('non-lead');
-        if (bothNonLead && !raiseLead) expect(result.overall).toBe('non-lead');
+        if (bothNonLead && !raiseLead && !hedged) expect(result.overall).toBe('non-lead');
+        if (bothNonLead && !raiseLead && hedged) expect(result.overall).toBe('unknown');
         if (bothNonLead && raiseLead) expect(result.overall).toBe('lead');
       }),
       { numRuns: RUNS_HEAVY },
@@ -207,13 +235,6 @@ describe('side display classes and undeclared sides', () => {
     fc.constantFrom(null, true, -0, 'Err:508', '#REF!', ''),
   );
   const mostSevere = (cs: Class[]): Class => SEVERITY_ORDER.find((c) => cs.includes(c))!;
-  const raiseRule = (base: Class, raise: Class[]): Class => {
-    if (raise.includes('lead')) return 'lead';
-    if (base === 'unknown' && raise.includes('galvanized-requiring-replacement')) {
-      return 'galvanized-requiring-replacement';
-    }
-    return base;
-  };
 
   // Feature: source-shapes, Property 6: Side display classes never feed the base, and an undeclared side is not counted
   // **Validates: Requirements 3.8, 4.7, 4.8**
@@ -238,9 +259,9 @@ describe('side display classes and undeclared sides', () => {
         expect(after.base).toBe(before.base);
 
         const officialClasses = officialParts(spec).map((p) => classify(changed[p.field], p.classMap));
-        const raiseClasses = raiseOnlyParts(spec).map((p) => classify(changed[p.field], p.classMap));
+        const raiseClasses = raiseClassesOf(changed, raiseOnlyParts(spec));
         expect(after.base).toBe(mostSevere(officialClasses));
-        expect(after.overall).toBe(raiseRule(after.base, raiseClasses));
+        expect(after.overall).toBe(raiseRule(after.base, raiseClasses, isHedged(changed, raiseOnlyParts(spec))));
 
         const sides: [typeof spec.utilitySide, typeof after.utilitySide][] = [
           [spec.utilitySide, after.utilitySide],

@@ -6,6 +6,7 @@ import { BARE_STYLE, MATCH_ALL, buildCandidateWhere, buildExclusionClause, build
 import { filterStyle } from '../src/dialects/ckan.js';
 import { detroitSpec, specFor } from '../src/specs.js';
 import type { SourceSpec } from '../src/types.js';
+import { likeLiterals, wholeWordClause, wholeWordPatterns } from './helpers/likeOracle.js';
 
 const denver = specFor('denver') as SourceSpec;
 const akron = specFor('akron') as SourceSpec;
@@ -18,32 +19,31 @@ const withExclusion: SourceSpec = {
 
 describe('buildCandidateWhere without cityField', () => {
   it('ignores the town and builds the same text', () => {
-    const key = { houseNumber: '2', streetPart: 'WOODWARD AVE', zip: '48226' };
-    const expected =
-      "UPPER(PROPERTYADDRESS) LIKE '2 WOODWARD AVE%' AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')";
+    const key = { houseNumber: '2', suffix: null, streetPart: 'WOODWARD AVE', zip: '48226' };
+    const expected = `${wholeWordClause('PROPERTYADDRESS', '2 ', 'WOODWARD')} AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')`;
     expect(buildCandidateWhere(detroitSpec, { ...key, town: '' })).toBe(expected);
     expect(buildCandidateWhere(detroitSpec, { ...key, town: 'DETROIT' })).toBe(expected);
   });
 });
 
 describe('buildCandidateWhere with cityField', () => {
-  const key = { houseNumber: '1', streetPart: 'BROADWAY', zip: '80203', town: 'DENVER' };
-  // Joined here so the file holds no address-shaped text.
-  const like = [key.houseNumber, key.streetPart].join(' ');
+  const key = { houseNumber: '1', suffix: null, streetPart: 'BROADWAY', zip: '80203', town: 'DENVER' };
+  // Built from the parts here so the file holds no address-shaped text.
+  const like = (column: string): string => wholeWordClause(column, `${key.houseNumber} `, key.streetPart);
 
   it('adds an upper-cased equality on the city field', () => {
-    expect(buildCandidateWhere(denver, key)).toBe(`UPPER(prem_full_addr) LIKE '${like}%' AND UPPER(PREM_CITY) = 'DENVER'`);
+    expect(buildCandidateWhere(denver, key)).toBe(`${like('prem_full_addr')} AND UPPER(PREM_CITY) = 'DENVER'`);
   });
 
   it('puts the exclusion before the city clause', () => {
     expect(buildCandidateWhere(withExclusion, key)).toBe(
-      `UPPER(prem_full_addr) LIKE '${like}%' AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line') AND UPPER(PREM_CITY) = 'DENVER'`,
+      `${like('prem_full_addr')} AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line') AND UPPER(PREM_CITY) = 'DENVER'`,
     );
   });
 
   it('doubles an apostrophe in the town', () => {
     expect(buildCandidateWhere(akron, { ...key, town: "O'NEIL" })).toBe(
-      `UPPER(Address) LIKE '${like}%' AND UPPER(City) = 'O''NEIL'`,
+      `${like('Address')} AND UPPER(City) = 'O''NEIL'`,
     );
   });
 
@@ -81,12 +81,12 @@ describe('buildSampleWhere', () => {
 });
 
 describe('buildCandidateWhere with zipField', () => {
-  // Public building: Buffalo City Hall. Joined here so the file holds no address-shaped text.
-  const key = { houseNumber: '65', streetPart: 'NIAGARA', zip: '14202', town: '' };
-  const like = [key.houseNumber, key.streetPart].join(' ');
+  // Public building: Buffalo City Hall. Built from the parts here so the file holds no address-shaped text.
+  const key = { houseNumber: '65', suffix: null, streetPart: 'NIAGARA', zip: '14202', town: '' };
+  const like = wholeWordClause('street_address', `${key.houseNumber} `, key.streetPart);
 
   it('adds the ZIP as a quoted equality, last', () => {
-    expect(buildCandidateWhere(nys, key)).toBe(`UPPER(street_address) LIKE '${like}%' AND zip_code = '14202'`);
+    expect(buildCandidateWhere(nys, key)).toBe(`${like} AND zip_code = '14202'`);
   });
 
   it.each(["1' OR 1=1", '142%2', '14_02', '\u2019'])('gives null for the ZIP %j', (bad) => {
@@ -109,20 +109,20 @@ describe('buildSampleWhere without a city', () => {
 describe('Pittsburgh split filter in the CKAN style', () => {
   const pittsburgh = specFor('pittsburgh') as SourceSpec;
   // Public building: the City-County Building.
-  const key = { houseNumber: '414', streetPart: 'GRANT', zip: '15219', town: '' };
+  const key = { houseNumber: '414', suffix: null, streetPart: 'GRANT', zip: '15219', town: '' };
   const style = filterStyle(pittsburgh);
 
   it('writes the measured filter with table aliases', () => {
     expect(buildCandidateWhere(pittsburgh, key, style)).toBe(
-      `a."PROPERTYHOUSENUM" = '414' AND UPPER(a."PROPERTYADDRESS") LIKE 'GRANT%' AND a."PROPERTYZIP" = '15219'`,
+      `a."PROPERTYHOUSENUM" = '414' AND ${wholeWordClause('a."PROPERTYADDRESS"', '', 'GRANT')} AND a."PROPERTYZIP" = '15219'`,
     );
   });
 
   it('refuses a street with two hyphens in the CKAN style and accepts it in the bare style', () => {
-    const dashed = { ...key, streetPart: 'A--B' };
+    const dashed = { ...key, suffix: null, streetPart: 'A--B' };
     expect(buildCandidateWhere(pittsburgh, dashed, style)).toBeNull();
     expect(buildCandidateWhere(pittsburgh, dashed, BARE_STYLE)).toBe(
-      `PROPERTYHOUSENUM = '414' AND UPPER(PROPERTYADDRESS) LIKE 'A--B%' AND PROPERTYZIP = '15219'`,
+      `PROPERTYHOUSENUM = '414' AND ${wholeWordClause('PROPERTYADDRESS', '', 'A--B')} AND PROPERTYZIP = '15219'`,
     );
   });
 
@@ -137,25 +137,56 @@ describe('Pittsburgh split filter in the CKAN style', () => {
   });
 });
 
-describe('filter text of the existing specs', () => {
-  it('Detroit is unchanged', () => {
-    const key = { houseNumber: '2', streetPart: 'WOODWARD AVE', zip: '48226', town: '' };
+describe('filter text of the existing specs, with the core word', () => {
+  it('Detroit has the core word filter', () => {
+    const key = { houseNumber: '2', suffix: null, streetPart: 'WOODWARD AVE', zip: '48226', town: '' };
     expect(buildCandidateWhere(detroitSpec, key)).toBe(
-      "UPPER(PROPERTYADDRESS) LIKE '2 WOODWARD AVE%' AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')",
+      `${wholeWordClause('PROPERTYADDRESS', '2 ', 'WOODWARD')} AND (SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')`,
     );
     expect(buildExclusionClause(detroitSpec)).toBe("(SERVICETYPE IS NULL OR SERVICETYPE <> 'Fire Line')");
   });
 
-  it('Denver is unchanged', () => {
-    const key = { houseNumber: '1', streetPart: 'BROADWAY', zip: '80203', town: 'DENVER' };
+  it('Denver has the core word filter', () => {
+    const key = { houseNumber: '1', suffix: null, streetPart: 'BROADWAY', zip: '80203', town: 'DENVER' };
     expect(buildCandidateWhere(denver, key)).toBe(
-      "UPPER(prem_full_addr) LIKE '1 BROADWAY%' AND UPPER(PREM_CITY) = 'DENVER'",
+      `${wholeWordClause('prem_full_addr', '1 ', 'BROADWAY')} AND UPPER(PREM_CITY) = 'DENVER'`,
     );
     expect(buildExclusionClause(denver)).toBe(MATCH_ALL);
   });
 
-  it('NYS is unchanged', () => {
-    const key = { houseNumber: '65', streetPart: 'NIAGARA', zip: '14202', town: '' };
-    expect(buildCandidateWhere(nys, key)).toBe("UPPER(street_address) LIKE '65 NIAGARA%' AND zip_code = '14202'");
+  it('NYS has the core word filter', () => {
+    const key = { houseNumber: '65', suffix: null, streetPart: 'NIAGARA', zip: '14202', town: '' };
+    expect(buildCandidateWhere(nys, key)).toBe(`${wholeWordClause('street_address', '65 ', 'NIAGARA')} AND zip_code = '14202'`);
+  });
+});
+
+describe('the core word in the filter', () => {
+  const base = { houseNumber: '1', suffix: null, zip: '80203', town: 'DENVER' };
+  const likesOf = (streetPart: string): string[] | null => {
+    const where = buildCandidateWhere(denver, { ...base, streetPart });
+    return where === null ? null : likeLiterals(where);
+  };
+  // The four whole-word patterns for a word after the house number.
+  const whole = (word: string): string[] => wholeWordPatterns('1 ', word);
+
+  it('drops the direction word and the street type', () => {
+    expect(likesOf(['N', 'NAME', 'AVE'].join(' '))).toEqual(whole('NAME'));
+  });
+
+  it('keeps the longest word left, and the first one on a tie', () => {
+    expect(likesOf(['AB', 'LONGER', 'ST'].join(' '))).toEqual(whole('LONGER'));
+    expect(likesOf(['ABCD', 'EFGH', 'ST'].join(' '))).toEqual(whole('ABCD'));
+  });
+
+  it('uses the whole street part when no word is left', () => {
+    expect(likesOf(['N', 'ST'].join(' '))).toEqual(whole(['N', 'ST'].join(' ')));
+  });
+
+  it('reads the words case-insensitively', () => {
+    expect(likesOf(['e', 'name', 'st'].join(' '))).toEqual(whole('NAME'));
+  });
+
+  it('asks for the word alone, first, last and in the middle, and nowhere else', () => {
+    expect(whole('NAME')).toEqual([['1', 'NAME'].join(' '), ['1', 'NAME', '%'].join(' '), ['1', '%', 'NAME'].join(' '), ['1', '%', 'NAME', '%'].join(' ')]);
   });
 });

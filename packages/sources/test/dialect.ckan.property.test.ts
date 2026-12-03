@@ -45,7 +45,7 @@ function requestsFor(spec: SourceSpec, id: number): Built[] | null {
   const style = ckan.filterStyle(spec);
   const candidateWhere = buildCandidateWhere(
     spec,
-    { houseNumber: '414', streetPart: 'GRANT', zip: '15219', town: 'TESTVILLE' },
+    { houseNumber: '414', suffix: null, streetPart: 'GRANT', zip: '15219', town: 'TESTVILLE' },
     style,
   );
   const sampleWhere = buildSampleWhere(spec, style);

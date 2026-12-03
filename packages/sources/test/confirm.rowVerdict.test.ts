@@ -20,6 +20,7 @@ const spec: SourceSpec = {
   endpoint: 'https://example.org/FeatureServer/0',
   locality: { city: 'Detroit', state: 'MI', stateFips: '26', placeGeoids: ['2622000'] },
   addressField: 'ADDR',
+  fractionField: 'FRAC',
   addressPattern: 'prefix',
   cityField: 'TOWN',
   zipField: 'ZIPCODE',
@@ -29,7 +30,7 @@ const spec: SourceSpec = {
 const line = (n: string): string => [n, 'WOODWARD', 'AVE,', 'DETROIT,', 'MI,', '48226'].join(' ');
 const TARGET = line('2');
 const OTHER = line('4');
-const HOME: HomeKey = { houseNumber: '2', streetPart: 'WOODWARD', zip: '48226', town: 'DETROIT' };
+const HOME: HomeKey = { houseNumber: '2', suffix: null, streetPart: 'WOODWARD', zip: '48226', town: 'DETROIT' };
 const street = (n: string): string => `${n} Woodward Ave`;
 
 const ALL_WORDS: readonly RowVerdict[] = [
@@ -37,6 +38,7 @@ const ALL_WORDS: readonly RowVerdict[] = [
   'drop-town-differs',
   'drop-zip-differs',
   'drop-geocodes-elsewhere',
+  'drop-fraction-differs',
   'unconfirmed-town-unusable',
   'unconfirmed-zip-unusable',
   'unconfirmed-address-unusable',
@@ -49,6 +51,8 @@ const CASES: readonly { word: RowVerdict; over: Record<string, unknown> }[] = [
   { word: 'drop-town-differs', over: { TOWN: 'Dearborn' } },
   { word: 'drop-zip-differs', over: { ZIPCODE: '48201' } },
   { word: 'drop-geocodes-elsewhere', over: { ADDR: street('4') } },
+  // The fraction check runs before the Geocoder, so this row is dropped for its fraction, not for where it geocodes.
+  { word: 'drop-fraction-differs', over: { ADDR: street('4'), FRAC: '1/2' } },
   { word: 'unconfirmed-town-unusable', over: { TOWN: '  ' } },
   { word: 'unconfirmed-zip-unusable', over: { ZIPCODE: null } },
   { word: 'unconfirmed-address-unusable', over: { ADDR: '' } },
@@ -76,8 +80,8 @@ function geocoder(fail = false): Deps {
 }
 
 describe('every Row_Verdict word', () => {
-  it('lists eight distinct words', () => {
-    expect(new Set(ALL_WORDS).size).toBe(8);
+  it('lists nine distinct words', () => {
+    expect(new Set(ALL_WORDS).size).toBe(9);
     expect(CASES.map((c) => c.word)).toEqual(ALL_WORDS);
   });
 
@@ -102,6 +106,7 @@ describe('every Row_Verdict word', () => {
       ['drop-town-differs', 'drop'],
       ['drop-zip-differs', 'drop'],
       ['drop-geocodes-elsewhere', 'drop'],
+      ['drop-fraction-differs', 'drop'],
       ['unconfirmed-town-unusable', 'unconfirmed'],
       ['unconfirmed-zip-unusable', 'unconfirmed'],
       ['unconfirmed-address-unusable', 'unconfirmed'],
@@ -111,14 +116,14 @@ describe('every Row_Verdict word', () => {
 });
 
 describe('keep, unconfirmed and drop are the same as before', () => {
-  it('confirmCandidates sorts the eight cases into the lists the 0.7.0 copy gives', async () => {
+  it('confirmCandidates sorts the nine cases into the lists the 0.7.0 copy gives', async () => {
     const rows = CASES.map((c) => row(c.over));
     const now = await confirmCandidates(spec, HOME, TARGET, rows, geocoder());
     const then = await frozenConfirmCandidates(spec, HOME, TARGET, rows, geocoder());
     if (now === 'failed' || then === 'failed') throw new Error('expected both to finish');
     expect({ kept: now.kept, unconfirmed: now.unconfirmed }).toEqual(then);
     expect(now.kept).toEqual([rows[0]]);
-    expect(now.unconfirmed).toEqual([rows[4], rows[5], rows[6], rows[7]]);
+    expect(now.unconfirmed).toEqual([rows[5], rows[6], rows[7], rows[8]]);
   });
 
   it('the Visitor_Pick test passes a row exactly when confirmCandidates keeps it', async () => {

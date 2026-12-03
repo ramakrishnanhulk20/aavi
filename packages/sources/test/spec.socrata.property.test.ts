@@ -68,6 +68,8 @@ describe('socrata spec validator properties', () => {
         expect(rejection(baseSpec({ endpoint: `https://${h}/resource/${id}.json` }))).toBeNull();
 
         const { text, httpsOnly } = mutations[which]!(id, h);
+        // Upper-casing an id made only of digits changes nothing, so that draw is not a mutation.
+        fc.pre(text !== `https://${h}/resource/${id}.json`);
         expect(rejection(baseSpec({ endpoint: text }))?.field).toBe('endpoint');
         // An ArcGIS spec is not held to the resource-path rule. Only the https rule still applies.
         const arcgis = rejection(baseSpec({ dialect: 'arcgis', endpoint: text }));

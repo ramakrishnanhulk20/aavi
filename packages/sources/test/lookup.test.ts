@@ -16,6 +16,7 @@ import { ckanCandidateReply, socrataCandidateReply } from './helpers/candidateRe
 import { createCkanServer, type CkanRow } from './helpers/ckanServer.js';
 import { createFakeFetch, type Scripted } from './helpers/fakeFetch.js';
 import { sqlOf } from './helpers/sqlReader.js';
+import { wholeWordClause } from './helpers/likeOracle.js';
 
 // Passes every call to the real classifier. A row whose whole-line value is this text makes it
 // throw. Lookup cannot otherwise reach a throw, because the Feed reader accepts objects only.
@@ -273,7 +274,7 @@ describe('lookup requests', () => {
     expect(home).not.toBeNull();
     const where = buildCandidateWhere(spec, home!);
     expect(where).toBe(
-      `UPPER(${spec.addressField}) LIKE '${home!.houseNumber} ${home!.streetPart}%'` +
+      wholeWordClause(spec.addressField, `${home!.houseNumber} `, 'WOODWARD') +
         ` AND (${spec.exclude!.field} IS NULL OR ${spec.exclude!.field} <> '${spec.exclude!.value}')`,
     );
 

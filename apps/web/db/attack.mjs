@@ -4,6 +4,7 @@
 // Not covered here: the allowed path (a valid insert), which the route tests cover. Nothing is
 // cleaned up, because no attempt may land. Every attempt is one statement, so a refusal is whole.
 import pg from 'pg'
+import { storeSettings } from './storeSettings.mjs'
 
 // A valid row with one thing changed per attempt, so a refusal can only come from that thing.
 // The taken_at window opens at 2026-11-17, so a run before that date refuses every row for the wrong reason.
@@ -85,25 +86,14 @@ function stop(message) {
 function clientFor(variable) {
   const text = process.env[variable]
   if (!text) stop(`${variable} is not set`)
-  let url
+  let settings
   try {
-    url = new URL(text)
-  } catch {
-    stop(`${variable} is not a valid URL`)
+    settings = storeSettings(text, variable)
+  } catch (error) {
+    stop(error.message)
   }
-  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
-    stop(`${variable} must start with postgres://`)
-  }
-  return new pg.Client({
-    host: url.hostname,
-    port: url.port ? Number(url.port) : 5432,
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.slice(1)),
-    ssl: { rejectUnauthorized: true },
-    connectionTimeoutMillis: 15000,
-    statement_timeout: 15000
-  })
+  settings.statement_timeout = 15000
+  return new pg.Client(settings)
 }
 
 async function run(client, attempts) {
