@@ -1,0 +1,12 @@
+{
+  "savedAt": "2026-12-03T19:12:00.202Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "1437 Bannock St, Denver, CO 80202"
+  },
+  "status": 200,
+  "body": {
+    "state": "no-exact-match"
+  }
+}

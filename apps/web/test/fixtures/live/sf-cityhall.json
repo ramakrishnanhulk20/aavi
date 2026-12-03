@@ -1,0 +1,15 @@
+{
+  "savedAt": "2026-12-03T19:12:07.823Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102"
+  },
+  "status": 200,
+  "body": {
+    "state": "confirm-address",
+    "choices": [
+      "1 DR CARLTON P GOODLETT PL, SAN FRANCISCO, CA, 94102"
+    ]
+  }
+}

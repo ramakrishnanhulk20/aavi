@@ -1,0 +1,47 @@
+{
+  "savedAt": "2026-12-03T19:12:31.276Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "5510 Woodward Ave, Detroit, MI 48202"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "5510 WOODWARD AVE, DETROIT, MI, 48202",
+    "class": "galvanized-requiring-replacement",
+    "wholeLine": {
+      "field": "FEDERALCLASSIFICATION",
+      "role": "official",
+      "raw": "Galvanized",
+      "class": "galvanized-requiring-replacement"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PUBLICMATERIAL",
+          "role": "raise-only",
+          "raw": null,
+          "class": "unknown"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PRIVATEMATERIAL",
+          "role": "raise-only",
+          "raw": null,
+          "class": "unknown"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "Detroit Water and Sewerage Department",
+    "sourceUrl": "https://detroitmi.gov/LSLR",
+    "source": "detroit",
+    "asOf": "date not published"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "savedAt": "2026-12-03T19:10:32.931Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "13651 E McNichols Rd, Detroit, MI 48205"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "13651 E MCNICHOLS RD, DETROIT, MI, 48205",
+    "class": "unknown",
+    "wholeLine": {
+      "field": "FEDERALCLASSIFICATION",
+      "role": "official",
+      "raw": "Lead Status Unknown",
+      "class": "unknown"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PUBLICMATERIAL",
+          "role": "raise-only",
+          "raw": "DI",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PRIVATEMATERIAL",
+          "role": "raise-only",
+          "raw": "DI",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "Detroit Water and Sewerage Department",
+    "sourceUrl": "https://detroitmi.gov/LSLR",
+    "source": "detroit",
+    "asOf": "date not published"
+  }
+}

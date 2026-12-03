@@ -1,0 +1,45 @@
+{
+  "savedAt": "2026-12-03T19:11:01.359Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "166 S High St, Akron, OH 44308"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "166 S HIGH ST, AKRON, OH, 44308",
+    "class": "unknown",
+    "wholeLine": "not-published",
+    "utilitySide": {
+      "class": "non-lead",
+      "parts": [
+        {
+          "field": "Material_S",
+          "role": "official",
+          "raw": "OT",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": "unknown",
+      "parts": [
+        {
+          "field": "Material_HL",
+          "role": "official",
+          "raw": "MU",
+          "class": "unknown"
+        }
+      ]
+    },
+    "recordCount": 2,
+    "sourceName": "City of Akron",
+    "sourceUrl": "https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493",
+    "source": "akron",
+    "asOf": {
+      "date": "2024-10-16",
+      "basis": "layer last edited"
+    }
+  }
+}

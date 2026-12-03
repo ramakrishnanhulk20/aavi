@@ -1,0 +1,12 @@
+{
+  "savedAt": "2026-12-03T19:12:23.086Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "99999 Nowhere Rd, Detroit, MI 48226"
+  },
+  "status": 200,
+  "body": {
+    "state": "address-not-found"
+  }
+}

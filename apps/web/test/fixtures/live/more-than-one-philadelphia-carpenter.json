@@ -1,0 +1,16 @@
+{
+  "savedAt": "2026-12-03T19:12:38.921Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "601 Carpenter, Philadelphia, PA"
+  },
+  "status": 200,
+  "body": {
+    "state": "more-than-one-address",
+    "choices": [
+      "601 CARPENTER LN, PHILADELPHIA, PA, 19119",
+      "601 CARPENTER ST, PHILADELPHIA, PA, 19147"
+    ]
+  }
+}

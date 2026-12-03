@@ -1,0 +1,50 @@
+{
+  "savedAt": "2026-12-03T19:10:53.001Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "65 Niagara Sq, Buffalo, NY 14202"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "65 NIAGARA SQ, BUFFALO, NY, 14202",
+    "class": "unknown",
+    "wholeLine": {
+      "field": "sl_category",
+      "role": "official",
+      "raw": "Unknown",
+      "class": "unknown"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "current_public_side_sl",
+          "role": "raise-only",
+          "raw": "Unknown",
+          "class": "unknown"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "customer_sl_material",
+          "role": "raise-only",
+          "raw": "Unknown",
+          "class": "unknown"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "New York State Department of Health",
+    "sourceUrl": "https://health.data.ny.gov/Health/New-York-State-Lead-Service-Line-Inventory/j63k-4n92",
+    "source": "nys",
+    "asOf": {
+      "date": "2026-10-06",
+      "basis": "dataset last updated"
+    }
+  }
+}

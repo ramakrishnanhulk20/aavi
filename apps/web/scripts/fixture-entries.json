@@ -1,0 +1,91 @@
+{
+  "entries": [
+    {
+      "name": "lead-detroit-store",
+      "address": "10062 Yosemite St, Detroit, MI 48204",
+      "building": "a city-owned store"
+    },
+    {
+      "name": "unknown-detroit-library",
+      "address": "13651 E McNichols Rd, Detroit, MI 48205",
+      "building": "a library parcel"
+    },
+    {
+      "name": "unknown-detroit-caymc",
+      "address": "2 Woodward Ave, Detroit, MI 48226",
+      "building": "the city's municipal center"
+    },
+    {
+      "name": "unknown-buffalo-cityhall",
+      "address": "65 Niagara Sq, Buffalo, NY 14202",
+      "building": "Buffalo City Hall"
+    },
+    {
+      "name": "split-akron-cityhall",
+      "address": "166 S High St, Akron, OH 44308",
+      "building": "Akron City Hall"
+    },
+    {
+      "name": "stlouis-cityhall",
+      "address": "1200 Market St, St. Louis, MO 63103",
+      "building": "St. Louis City Hall"
+    },
+    {
+      "name": "nonlead-norfolk-cityhall",
+      "address": "810 Union St, Norfolk, VA 23510",
+      "building": "Norfolk City Hall"
+    },
+    {
+      "name": "nonlead-dc-wilson",
+      "address": "1350 Pennsylvania Ave NW, Washington, DC 20004",
+      "building": "the city's government building"
+    },
+    {
+      "name": "nonlead-philadelphia-msb",
+      "address": "1400 John F Kennedy Blvd, Philadelphia, PA 19107",
+      "building": "the city's municipal services building"
+    },
+    {
+      "name": "nomatch-denver-cityhall",
+      "address": "1437 Bannock St, Denver, CO 80202",
+      "building": "the Denver City and County Building"
+    },
+    {
+      "name": "sf-cityhall",
+      "address": "1 Dr Carlton B Goodlett Pl, San Francisco, CA 94102",
+      "building": "San Francisco City Hall"
+    },
+    {
+      "name": "notfound-detroit",
+      "address": "99999 Nowhere Rd, Detroit, MI 48226",
+      "building": "an address that does not exist"
+    },
+    {
+      "name": "galvanized-detroit-alumni-house",
+      "address": "5510 Woodward Ave, Detroit, MI 48202",
+      "building": "Tierney Alumni House, Wayne State University"
+    },
+    {
+      "name": "more-than-one-philadelphia-carpenter",
+      "address": "601 Carpenter, Philadelphia, PA",
+      "building": "two School District of Philadelphia schools, one on Carpenter Ln and one on Carpenter St"
+    }
+  ],
+  "chips": [
+    {
+      "text": "10062 Yosemite St, Detroit",
+      "submits": "10062 Yosemite St, Detroit, MI 48204",
+      "ariaLabel": "Look up 10062 Yosemite St, Detroit, a city-owned building"
+    },
+    {
+      "text": "13651 E McNichols Rd, Detroit",
+      "submits": "13651 E McNichols Rd, Detroit, MI 48205",
+      "ariaLabel": "Look up 13651 E McNichols Rd, Detroit, a library building"
+    },
+    {
+      "text": "810 Union St, Norfolk",
+      "submits": "810 Union St, Norfolk, VA 23510",
+      "ariaLabel": "Look up 810 Union St, Norfolk, Norfolk City Hall"
+    }
+  ]
+}

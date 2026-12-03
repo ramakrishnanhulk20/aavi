@@ -1,0 +1,47 @@
+{
+  "savedAt": "2026-12-03T19:10:24.775Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "10062 Yosemite St, Detroit, MI 48204"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "10062 YOSEMITE ST, DETROIT, MI, 48204",
+    "class": "lead",
+    "wholeLine": {
+      "field": "FEDERALCLASSIFICATION",
+      "role": "official",
+      "raw": "Lead",
+      "class": "lead"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PUBLICMATERIAL",
+          "role": "raise-only",
+          "raw": "PB",
+          "class": "lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PRIVATEMATERIAL",
+          "role": "raise-only",
+          "raw": "PB",
+          "class": "lead"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "Detroit Water and Sewerage Department",
+    "sourceUrl": "https://detroitmi.gov/LSLR",
+    "source": "detroit",
+    "asOf": "date not published"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "savedAt": "2026-12-03T19:11:52.454Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "1400 John F Kennedy Blvd, Philadelphia, PA 19107"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "1400 JOHN F KENNEDY BLVD, PHILADELPHIA, PA, 19107",
+    "class": "non-lead",
+    "wholeLine": {
+      "field": "SLClass",
+      "role": "official",
+      "raw": "Non-Lead",
+      "class": "non-lead"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "MainToCurb_Material",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "CurbToMeter_Material",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "recordCount": 5,
+    "sourceName": "Philadelphia Water Department",
+    "sourceUrl": "https://water.phila.gov/service-line/",
+    "source": "philadelphia",
+    "asOf": {
+      "date": "2026-11-14",
+      "basis": "layer last edited"
+    }
+  }
+}

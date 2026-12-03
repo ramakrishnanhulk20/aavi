@@ -1,0 +1,48 @@
+{
+  "savedAt": "2026-12-03T19:11:34.814Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "1350 Pennsylvania Ave NW, Washington, DC 20004"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "1350 PENNSYLVANIA AVE NW, WASHINGTON, DC, 20004",
+    "class": "non-lead",
+    "wholeLine": "not-published",
+    "utilitySide": {
+      "class": "non-lead",
+      "parts": [
+        {
+          "field": "PublicServiceMaterial",
+          "role": "official",
+          "raw": "NON-LEAD",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": "non-lead",
+      "parts": [
+        {
+          "field": "PrivateServiceMaterial",
+          "role": "official",
+          "raw": "NON-LEAD",
+          "class": "non-lead"
+        },
+        {
+          "field": "POEServiceMaterialType",
+          "role": "raise-only",
+          "raw": "",
+          "class": "unknown"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "DC Water",
+    "sourceUrl": "https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out",
+    "source": "dc",
+    "asOf": "date not published"
+  }
+}

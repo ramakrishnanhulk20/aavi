@@ -1,0 +1,51 @@
+{
+  "savedAt": "2026-12-03T19:12:48.894Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "601 Carpenter, Philadelphia, PA",
+    "confirm": "601 CARPENTER LN, PHILADELPHIA, PA, 19119"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "601 CARPENTER LN, PHILADELPHIA, PA, 19119",
+    "class": "non-lead",
+    "wholeLine": {
+      "field": "SLClass",
+      "role": "official",
+      "raw": "Non-Lead",
+      "class": "non-lead"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "MainToCurb_Material",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "CurbToMeter_Material",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "Philadelphia Water Department",
+    "sourceUrl": "https://water.phila.gov/service-line/",
+    "source": "philadelphia",
+    "asOf": {
+      "date": "2026-11-14",
+      "basis": "layer last edited"
+    }
+  }
+}

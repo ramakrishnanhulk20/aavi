@@ -26,14 +26,17 @@ const ROUTES = [
   'api/lookup/route.ts',
 ];
 
+// The homepage and the development-only Lab. Each new page's own spec adds its line here.
+const PAGES = ['lab/frame/page.tsx', 'lab/page.tsx', 'layout.tsx', 'page.tsx'];
+
 describe('route list', () => {
-  it('holds exactly the four route handler files and nothing else', () => {
-    expect(files).toEqual(ROUTES);
+  it('holds exactly the four route handler files', () => {
+    expect(files.filter((f) => /(^|\/)route\.[jt]sx?$/.test(f))).toEqual(ROUTES);
   });
 
-  it('has no page or layout file', () => {
+  it('holds exactly the homepage, the root layout and the two Lab pages as serving files', () => {
     const serving = files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f));
-    expect(serving).toEqual([]);
+    expect(serving).toEqual(PAGES);
   });
 
   it('has no middleware file in any place Next.js reads one', () => {

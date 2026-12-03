@@ -1,0 +1,47 @@
+{
+  "savedAt": "2026-12-03T19:10:41.135Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "2 Woodward Ave, Detroit, MI 48226"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "2 WOODWARD AVE, DETROIT, MI, 48226",
+    "class": "unknown",
+    "wholeLine": {
+      "field": "FEDERALCLASSIFICATION",
+      "role": "official",
+      "raw": "Lead Status Unknown",
+      "class": "unknown"
+    },
+    "utilitySide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PUBLICMATERIAL",
+          "role": "raise-only",
+          "raw": null,
+          "class": "unknown"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": null,
+      "parts": [
+        {
+          "field": "PRIVATEMATERIAL",
+          "role": "raise-only",
+          "raw": null,
+          "class": "unknown"
+        }
+      ]
+    },
+    "recordCount": 3,
+    "sourceName": "Detroit Water and Sewerage Department",
+    "sourceUrl": "https://detroitmi.gov/LSLR",
+    "source": "detroit",
+    "asOf": "date not published"
+  }
+}

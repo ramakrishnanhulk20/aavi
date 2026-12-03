@@ -1,0 +1,62 @@
+{
+  "savedAt": "2026-12-03T19:11:26.735Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "810 Union St, Norfolk, VA 23510"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "810 UNION ST, NORFOLK, VA, 23510",
+    "class": "non-lead",
+    "wholeLine": {
+      "field": "bothsidesstatus",
+      "role": "official",
+      "raw": "Non-Lead",
+      "class": "non-lead"
+    },
+    "utilitySide": {
+      "class": "non-lead",
+      "parts": [
+        {
+          "field": "utilstatus",
+          "role": "official",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        },
+        {
+          "field": "utilmaterial",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": "non-lead",
+      "parts": [
+        {
+          "field": "custstatus",
+          "role": "official",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        },
+        {
+          "field": "custmaterial",
+          "role": "raise-only",
+          "raw": "Non-Lead",
+          "class": "non-lead"
+        }
+      ]
+    },
+    "recordCount": 4,
+    "sourceName": "City of Norfolk Department of Utilities",
+    "sourceUrl": "https://data.norfolk.gov/dataset/LCRI-Water-Service-Line-Inventory/62wx-9fci",
+    "source": "norfolk",
+    "asOf": {
+      "date": "2026-12-03",
+      "basis": "dataset last updated"
+    }
+  }
+}

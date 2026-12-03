@@ -5,7 +5,11 @@ import ipaddr from 'ipaddr.js'
 // IPv6 is grouped to its /64 because one subscriber usually holds a whole /64 and can rotate inside it.
 export function clientKey(request: Request): string | null {
   const raw = ipAddress(request)
-  if (typeof raw !== 'string' || raw === '') return null
+  if (typeof raw !== 'string' || raw === '') {
+    // next dev has no platform address. One shared key lets a single developer look things up locally.
+    // Production and test still refuse, so a deployed request with no address is never given a key.
+    return process.env.NODE_ENV === 'development' ? 'dev-local' : null
+  }
 
   let parsed: ipaddr.IPv4 | ipaddr.IPv6
   try {

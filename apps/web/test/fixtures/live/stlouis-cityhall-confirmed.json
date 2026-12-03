@@ -1,0 +1,58 @@
+{
+  "savedAt": "2026-12-03T19:11:18.239Z",
+  "request": {
+    "method": "POST",
+    "path": "/api/lookup",
+    "address": "1200 Market St, St. Louis, MO 63103",
+    "confirm": "1200 MARKET ST, SAINT LOUIS, MO, 63103"
+  },
+  "status": 200,
+  "body": {
+    "state": "answer",
+    "matchedAddress": "1200 MARKET ST, SAINT LOUIS, MO, 63103",
+    "class": "lead",
+    "wholeLine": "not-published",
+    "utilitySide": {
+      "class": "lead",
+      "parts": [
+        {
+          "field": "utilstatus",
+          "role": "official",
+          "raw": "1",
+          "class": "lead"
+        },
+        {
+          "field": "utilmaterial",
+          "role": "raise-only",
+          "raw": "109",
+          "class": "lead"
+        }
+      ]
+    },
+    "homeSide": {
+      "class": "lead",
+      "parts": [
+        {
+          "field": "custstatus",
+          "role": "official",
+          "raw": "1",
+          "class": "lead"
+        },
+        {
+          "field": "custmaterial",
+          "role": "raise-only",
+          "raw": "109",
+          "class": "lead"
+        }
+      ]
+    },
+    "recordCount": 1,
+    "sourceName": "St. Louis Water Division",
+    "sourceUrl": "https://www.arcgis.com/home/item.html?id=80c69343cc2d418fb1796a342a863aac",
+    "source": "stlouis",
+    "asOf": {
+      "date": "2026-12-03",
+      "basis": "layer last edited"
+    }
+  }
+}

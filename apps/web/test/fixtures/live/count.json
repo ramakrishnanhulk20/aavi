@@ -1,0 +1,23 @@
+{
+  "savedAt": "2026-12-03T19:12:48.963Z",
+  "request": {
+    "method": "GET",
+    "path": "/api/count"
+  },
+  "status": 200,
+  "body": {
+    "source": "detroit",
+    "name": "Detroit Water and Sewerage Department",
+    "askedAt": "2026-12-03T19:02:54.721Z",
+    "asOf": "date not published",
+    "total": 253960,
+    "counts": {
+      "lead": 16937,
+      "galvanized-requiring-replacement": 1773,
+      "unknown": 203289,
+      "non-lead": 31961
+    },
+    "basis": "city class",
+    "version": "0.11.2"
+  }
+}
