@@ -6,9 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AnswerBody, CitiesBody } from '../src/client/types'
 import { EPA_STEPS } from '../src/site/guide/epaSteps'
-import { parseHandoff } from '../src/site/guide/handoff'
+import { readHandoff } from '../src/site/guide/handoff'
 import { UTILITY_GUIDES } from '../src/site/guide/utilities'
-import { TonightPanel, handoffFor } from '../src/site/TonightPanel'
+import { TonightPanel, checkPipeHandoff, handoffFor } from '../src/site/TonightPanel'
 import { readLiveByName, readLiveLookups } from './helpers/liveFixtures'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined }) }))
@@ -170,17 +170,30 @@ describe('a utility with no guide yet', () => {
     expect(html).not.toContain('Free water test')
     expect(html).not.toContain('Checked on')
   })
+
+  it('treats a source key that is a built-in object name as having no guide', () => {
+    const odd = { ...lead, source: 'constructor', sourceName: 'Odd Water', sourceUrl: 'https://odd.example/lead' }
+    expect(render(odd)).toContain(escaped("Open Odd Water's lead page"))
+    checkPipeHandoff(odd, '2026-12-04T10:00:00.000Z')
+    expect(readHandoff()?.utility).toBe('Odd Water')
+  })
 })
 
 describe('the hand-off to the meter page', () => {
-  it('reads back as a valid hand-off for every saved answer of a utility that has a guide', () => {
+  it('keeps a full hand-off for every saved answer, to be read back by the meter page', () => {
     const answers = readLiveLookups()
       .map((reply) => reply.body as { state: string })
       .filter((body): body is AnswerBody => body.state === 'answer')
     expect(answers.length).toBeGreaterThan(3)
     for (const answer of answers) {
-      const handoff = handoffFor(answer, UTILITY_GUIDES[answer.source], '2026-12-04T10:00:00.000Z')
-      expect(parseHandoff(JSON.stringify(handoff)), answer.matchedAddress).toEqual(handoff)
+      const now = '2026-12-04T10:00:00.000Z'
+      checkPipeHandoff(answer, now)
+      const kept = readHandoff()
+      expect(kept, answer.matchedAddress).toEqual(handoffFor(answer, UTILITY_GUIDES[answer.source], now))
+      for (const field of ['matchedAddress', 'sourceKey', 'utility', 'recordWords', 'recordDate', 'lookedUpAt'] as const) {
+        expect(kept?.[field], `${answer.matchedAddress} ${field}`).not.toBe('')
+      }
+      expect(kept?.sourceUrl.startsWith('https://'), answer.matchedAddress).toBe(true)
     }
   })
 

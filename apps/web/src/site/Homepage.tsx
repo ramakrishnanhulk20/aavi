@@ -11,6 +11,7 @@ import type { Load } from '../ui/countModel'
 import { STATUS_DELAY_MS, homeReducer, inFlight, initialHomeState, isBusy, type Screen } from '../ui/homeState'
 import { useReducedMotion } from '../ui/ReducedMotion'
 import { HeroLookup } from './HeroLookup'
+import { clearHandoff } from './guide/handoff'
 import { HomeSections } from './HomeSections'
 import './pages.css'
 import { RecordWindow } from './RecordWindow'
@@ -45,10 +46,16 @@ function windowScreenFor(screen: Screen, view: AnswerView | null, citiesCount: n
   }
 }
 
-// The steps for tonight and the meter check help after an answer, and also when no utility covers the address.
-function tonightFor(screen: Screen): { answer: AnswerBody | null } | null {
+// The steps for tonight and the meter check help after an answer, and also when no answer can be given: no utility
+// covers the address, the utility cannot be confirmed, or its record changed shape.
+export function tonightFor(screen: Screen): { answer: AnswerBody | null } | null {
   if (screen.kind === 'answer') return { answer: screen.answer }
-  if (screen.kind === 'non-answer' && (screen.state.state === 'not-covered' || screen.state.state === 'could-not-confirm-utility')) {
+  if (
+    screen.kind === 'non-answer' &&
+    (screen.state.state === 'not-covered' ||
+      screen.state.state === 'could-not-confirm-utility' ||
+      screen.state.state === 'source-changed')
+  ) {
     return { answer: null }
   }
   return null
@@ -117,6 +124,7 @@ export function Homepage({ source = networkSource, onControls }: HomepageProps) 
     const { id, address, confirm } = request
     if (!startedIds.current.has(id)) {
       startedIds.current.add(id)
+      clearHandoff()
       const pending = confirm === undefined ? source.lookup(address) : source.lookup(address, confirm)
       void pending.then((outcome) => dispatch({ type: 'reply', id, outcome }))
     }

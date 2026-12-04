@@ -5,9 +5,10 @@ import type { CitiesBody, CountBody } from '../client/types'
 import type { Load } from '../ui/countModel'
 import { EMPTY_NOTE, buttonText, type HomeAction, type HomeState } from '../ui/homeState'
 import { Motif } from '../ui/Motif'
+import { MAX_ADDRESS_CHARS } from './addressLimit'
 import { EXAMPLES } from './examples'
 import { MaterialChip } from './MaterialChip'
-import { RecordChip, recordFacts } from './RecordChip'
+import { RecordChip, recordFacts, utcClock } from './RecordChip'
 
 const LEAD_IN =
   "Type your address. Aavi reads your water utility's own public record and shows you what it says about the pipe that carries water from the street into your home."
@@ -26,9 +27,11 @@ export function badgeText(utilityCount: number | undefined): string {
   return `Reads ${utilityCount} US water ${owner} own records`
 }
 
-export function countSentence(city: string, leadLines: number): string {
+export function countSentence(city: string, leadLines: number, readAt: string): string {
   const lines = leadLines === 1 ? 'line' : 'lines'
-  return `${city}'s own record lists ${grouped.format(leadLines)} lead service ${lines}.`
+  const clock = utcClock(readAt)
+  const read = clock === null ? '' : `, read live from the utility at ${clock}`
+  return `${city}'s own record lists ${grouped.format(leadLines)} lead service ${lines}${read}.`
 }
 
 export interface HeroLookupProps {
@@ -64,7 +67,7 @@ export function HeroLookup({ state, busy, count, cities, inputRef, dispatch }: H
         </span>
       </h1>
       {facts.kind === 'ready' && (
-        <p className="ap-sr">{countSentence(facts.city, facts.leadLines)}</p>
+        <p className="ap-sr">{countSentence(facts.city, facts.leadLines, facts.readAt)}</p>
       )}
       <p className="ap-lead">{LEAD_IN}</p>
       <form className="ap-form" onSubmit={onSubmit} noValidate>
@@ -76,12 +79,11 @@ export function HeroLookup({ state, busy, count, cities, inputRef, dispatch }: H
             id="address"
             ref={inputRef}
             className="ap-input"
-            name="address"
             type="text"
             placeholder="Street address, city, state"
             autoComplete="street-address"
             enterKeyHint="search"
-            maxLength={200}
+            maxLength={MAX_ADDRESS_CHARS}
             value={state.input}
             onChange={(event) => dispatch({ type: 'input', value: event.target.value })}
             aria-invalid={state.emptyNote || undefined}

@@ -190,13 +190,39 @@ describe('the badge and the hidden count sentence', () => {
   })
 
   it('groups the lead count and uses the singular for exactly one lead line', () => {
-    expect(countSentence('Detroit', 16937)).toBe("Detroit's own record lists 16,937 lead service lines.")
-    expect(countSentence('Detroit', 1)).toBe("Detroit's own record lists 1 lead service line.")
+    expect(countSentence('Detroit', 16937, '2026-12-04T05:47:29Z')).toBe(
+      "Detroit's own record lists 16,937 lead service lines, read live from the utility at 05:47 UTC.",
+    )
+    expect(countSentence('Detroit', 1, '2026-12-04T05:47:29Z')).toBe(
+      "Detroit's own record lists 1 lead service line, read live from the utility at 05:47 UTC.",
+    )
+  })
+
+  it('pads the hour and the minute to two digits, in UTC', () => {
+    expect(countSentence('Detroit', 2, '2026-12-04T00:07:00Z')).toBe(
+      "Detroit's own record lists 2 lead service lines, read live from the utility at 00:07 UTC.",
+    )
+    expect(countSentence('Detroit', 2, '2026-12-04T23:59:59+02:00')).toBe(
+      "Detroit's own record lists 2 lead service lines, read live from the utility at 21:59 UTC.",
+    )
+  })
+
+  it('leaves the time out when it does not read as a date', () => {
+    expect(countSentence('Detroit', 16937, 'nonsense')).toBe("Detroit's own record lists 16,937 lead service lines.")
   })
 
   it('puts the count sentence in the markup once the count has loaded', () => {
     const markup = heroWith(citiesOf(10), countOf(1))
-    expect(textOf(markup)).toContain(escaped("City 0's own record lists 1 lead service line."))
+    expect(textOf(markup)).toContain(
+      escaped("City 0's own record lists 1 lead service line, read live from the utility at 09:00 UTC."),
+    )
+  })
+
+  it('dates the chip label with the time the number was read', () => {
+    const label = elementWithClass(heroWith(citiesOf(10), countOf(1)), 'span', 'ap-rec-city')
+    expect(label.inner).toBe('CITY 0 RECORD · 09:00 UTC')
+    const undated = elementWithClass(heroWith(citiesOf(10), { ...countOf(1), askedAt: 'nonsense' }), 'span', 'ap-rec-city')
+    expect(undated.inner).toBe('CITY 0 RECORD')
   })
 })
 
@@ -227,7 +253,7 @@ describe('the address box', () => {
     expect(attr(input, 'placeholder')).toBe('Street address, city, state')
     expect(attr(input, 'autocomplete')).toBe('street-address')
     expect(attr(input, 'enterkeyhint')).toBe('search')
-    expect(attr(input, 'maxlength')).toBe('200')
+    expect(attr(input, 'maxlength')).toBe('100')
     expect(attr(input, 'type')).toBe('text')
     expect(attr(input, 'value')).toBe('')
   })

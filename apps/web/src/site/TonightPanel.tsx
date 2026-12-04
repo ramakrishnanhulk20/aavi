@@ -7,7 +7,7 @@ import type { Load } from '../ui/countModel'
 import { formatDay } from '../ui/dayText'
 import { Motif } from '../ui/Motif'
 import { EPA_STEPS } from './guide/epaSteps'
-import { writeHandoff, type MeterHandoff } from './guide/handoff'
+import { clearHandoff, writeHandoff, type MeterHandoff } from './guide/handoff'
 import type { Offer, UtilityGuide, UtilityOffer } from './guide/types'
 import { UTILITY_GUIDES } from './guide/utilities'
 import { Reveal } from './Reveal'
@@ -55,6 +55,22 @@ export function handoffFor(answer: AnswerBody, guide: UtilityGuide | undefined, 
     sourceUrl: answer.sourceUrl,
     lookedUpAt,
   }
+}
+
+// A source key comes from a server reply, so it is looked up as an own key only: a name like "constructor" must not
+// reach the guide table's inherited properties.
+function guideOf(answer: AnswerBody | null): UtilityGuide | undefined {
+  if (answer === null) return undefined
+  return Object.hasOwn(UTILITY_GUIDES, answer.source) ? UTILITY_GUIDES[answer.source] : undefined
+}
+
+// Keeps the answer for the meter page, or drops any earlier one when there is no answer to keep.
+export function checkPipeHandoff(answer: AnswerBody | null, now: string): void {
+  if (answer === null) {
+    clearHandoff()
+    return
+  }
+  writeHandoff(handoffFor(answer, guideOf(answer), now))
 }
 
 // SourceLink has no title prop, and the quote has to sit on the link itself, so this repeats its markup.
@@ -151,10 +167,10 @@ function UtilityPanel({ answer, guide }: { answer: AnswerBody; guide: UtilityGui
 // shown here, because the answer already carries its own source name.
 export function TonightPanel({ answer }: { answer: AnswerBody | null; cities: Load<CitiesBody> }) {
   const router = useRouter()
-  const guide = answer === null ? undefined : UTILITY_GUIDES[answer.source]
+  const guide = guideOf(answer)
 
   const checkPipe = () => {
-    if (answer !== null) writeHandoff(handoffFor(answer, guide, new Date().toISOString()))
+    checkPipeHandoff(answer, new Date().toISOString())
     router.push('/meter')
   }
 

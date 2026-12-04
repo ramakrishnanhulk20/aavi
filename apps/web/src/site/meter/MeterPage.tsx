@@ -7,6 +7,7 @@ import type { CitiesBody } from '../../client/types'
 import type { Load } from '../../ui/countModel'
 import { Motif } from '../../ui/Motif'
 import { useReducedMotion } from '../../ui/ReducedMotion'
+import { MAX_ADDRESS_CHARS } from '../addressLimit'
 import { CLASS_TONE } from '../classWords'
 import { clearHandoff, readHandoff, type MeterHandoff } from '../guide/handoff'
 import type { UtilityGuide } from '../guide/types'
@@ -46,7 +47,7 @@ import type { PhotoData } from './photos'
 
 const EASE = [0.16, 1, 0.3, 1] as const
 
-// The key comes from session storage or the select, so it is checked as an own key before it indexes the table.
+// The key comes from a server reply or the select, so it is checked as an own key before it indexes the table.
 function guideFor(key: string | null): UtilityGuide | null {
   if (key === null || !Object.hasOwn(UTILITY_GUIDES, key)) return null
   return UTILITY_GUIDES[key] ?? null
@@ -199,7 +200,7 @@ function StartBody({
                 className="ap-meter-input"
                 type="text"
                 autoComplete="street-address"
-                maxLength={200}
+                maxLength={MAX_ADDRESS_CHARS}
                 value={address}
                 onChange={(event) => onAddress(event.target.value)}
               />
@@ -398,7 +399,7 @@ function MeterCheck() {
   const [answers, setAnswers] = useState<Answers>({})
   // False until the first step change, so the page load does not pull focus into the card.
   const [moved, setMoved] = useState(false)
-  // undefined until session storage has been read, which only the browser can do.
+  // undefined until the hand-off has been read after mount, so the server render and the first browser render match.
   const [handoff, setHandoff] = useState<MeterHandoff | null | undefined>(undefined)
   const [address, setAddress] = useState('')
   const [pick, setPick] = useState('unknown')
