@@ -26,12 +26,20 @@ const ROUTES = [
   'api/lookup/route.ts',
 ];
 
-// The homepage, the docs pages and the development-only Lab. Each new page's own spec adds its line here.
-const PAGES = [
+// Every file under app/, not only the ones named page or route. Next.js turns a new file here into a new public
+// route, and a filtered list would let a differently named file through. A new page adds its line here on purpose.
+const APP_FILES = [
   'accuracy/page.tsx',
+  'api/check/route.ts',
+  'api/cities/route.ts',
+  'api/count/route.ts',
+  'api/lookup/route.ts',
   'cities/page.tsx',
   'docs/[[...slug]]/page.tsx',
   'docs/layout.tsx',
+  'globals.css',
+  'icon.svg',
+  'lab/SiteDriver.tsx',
   'lab/page.tsx',
   'layout.tsx',
   'meter/page.tsx',
@@ -44,9 +52,8 @@ describe('route list', () => {
     expect(files.filter((f) => /(^|\/)route\.[jt]sx?$/.test(f))).toEqual(ROUTES);
   });
 
-  it('holds exactly the homepage, the root layout, the docs pages and the Lab page as serving files', () => {
-    const serving = files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f));
-    expect(serving).toEqual(PAGES);
+  it('holds exactly the files in APP_FILES under app/, and no other', () => {
+    expect(files).toEqual(APP_FILES);
   });
 
   it('has no middleware file in any place Next.js reads one', () => {

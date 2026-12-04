@@ -83,13 +83,22 @@ describe('local run', () => {
     for (const n of envLike) expect(listed.has(n), n).toBe(true);
   });
 
-  it('adds no page or layout beyond the site pages, the docs pages and the Lab, and no middleware file', () => {
+  // The whole list is pinned, not a filtered view of it: a new file under app/ can be a new public route, and a
+  // filter would let a differently named file through.
+  it('adds no file under app/ beyond the site pages, the route handlers, the docs pages and the Lab, and no middleware file', () => {
     const files = walk(join(webRoot, 'app')).map((f) => relative(join(webRoot, 'app'), f).split(sep).join('/'));
-    expect(files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f)).sort()).toEqual([
+    expect(files.sort()).toEqual([
       'accuracy/page.tsx',
+      'api/check/route.ts',
+      'api/cities/route.ts',
+      'api/count/route.ts',
+      'api/lookup/route.ts',
       'cities/page.tsx',
       'docs/[[...slug]]/page.tsx',
       'docs/layout.tsx',
+      'globals.css',
+      'icon.svg',
+      'lab/SiteDriver.tsx',
       'lab/page.tsx',
       'layout.tsx',
       'meter/page.tsx',
