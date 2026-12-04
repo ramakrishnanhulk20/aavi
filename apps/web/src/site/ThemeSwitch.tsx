@@ -1,6 +1,21 @@
 'use client'
 
+import { useLayoutEffect } from 'react'
 import { nextTheme, readStoredTheme, SITE_ROOT_ID, THEME_STORAGE_KEY, type Theme } from './themeScript'
+
+// The inline script only runs on a full page load. Moving between pages inside the app mounts a new
+// site root without the saved choice, so it is put back here, before that page paints.
+export function RestoreTheme() {
+  useLayoutEffect(() => {
+    try {
+      const saved = readStoredTheme(localStorage.getItem(THEME_STORAGE_KEY))
+      if (saved !== null) document.getElementById(SITE_ROOT_ID)?.setAttribute('data-theme', saved)
+    } catch {
+      // A blocked store means there is no saved choice to put back.
+    }
+  }, [])
+  return null
+}
 
 const MOON = 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z'
 

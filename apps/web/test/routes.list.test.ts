@@ -26,10 +26,12 @@ const ROUTES = [
   'api/lookup/route.ts',
 ];
 
-// The homepage and the development-only Lab. Each new page's own spec adds its line here.
+// The homepage, the docs pages and the development-only Lab. Each new page's own spec adds its line here.
 const PAGES = [
   'accuracy/page.tsx',
   'cities/page.tsx',
+  'docs/[[...slug]]/page.tsx',
+  'docs/layout.tsx',
   'lab/page.tsx',
   'layout.tsx',
   'meter/page.tsx',
@@ -42,7 +44,7 @@ describe('route list', () => {
     expect(files.filter((f) => /(^|\/)route\.[jt]sx?$/.test(f))).toEqual(ROUTES);
   });
 
-  it('holds exactly the homepage, the root layout and the Lab page as serving files', () => {
+  it('holds exactly the homepage, the root layout, the docs pages and the Lab page as serving files', () => {
     const serving = files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f));
     expect(serving).toEqual(PAGES);
   });

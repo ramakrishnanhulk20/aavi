@@ -1,0 +1,50 @@
+---
+title: "The ten cities"
+description: "The ten utilities Aavi reads, the kind of data server each uses, and how the daily count and the field list flag work."
+---
+
+Aavi covers ten US utilities. Each one is a single data file in `packages/sources/sources/`, named for its key. Live counts are not repeated here: open [Cities](/cities) for the latest numbers.
+
+## The ten sources
+
+| City or area | Publisher named in the spec | Feed type | The publisher's own page |
+| --- | --- | --- | --- |
+| Detroit, MI | Detroit Water and Sewerage Department | ArcGIS | [detroitmi.gov](https://detroitmi.gov/LSLR) |
+| Denver, CO | Denver Water | ArcGIS | [denverwater.org](https://www.denverwater.org/your-water/water-quality/lead/lead-service-lines/investigative-process) |
+| Philadelphia, PA | Philadelphia Water Department | ArcGIS | [water.phila.gov](https://water.phila.gov/service-line/) |
+| Dallas, TX | Dallas Water Utilities | ArcGIS | [dallascityhall.com](https://dallascityhall.com/departments/waterutilities/Pages/Lead-and-Copper-.aspx) |
+| St. Louis, MO | St. Louis Water Division | ArcGIS | [ArcGIS item](https://www.arcgis.com/home/item.html?id=80c69343cc2d418fb1796a342a863aac) |
+| Washington, DC | DC Water | ArcGIS | [dcwater.com](https://www.dcwater.com/resources/lead/do-you-have-lead-pipes/let-us-help-you-find-out) |
+| Akron, OH | City of Akron | ArcGIS | [ArcGIS item](https://www.arcgis.com/home/item.html?id=1a24f272cd504e13a9943f1a8bd98493) |
+| New York State, whole state | New York State Department of Health | Socrata | [health.data.ny.gov](https://health.data.ny.gov/Health/New-York-State-Lead-Service-Line-Inventory/j63k-4n92) |
+| Allegheny County, PA, around Pittsburgh | Western Pennsylvania Regional Data Center, Parcel-level Lead Hazard Data | CKAN | [data.wprdc.org](https://data.wprdc.org/dataset/lead-risk) |
+| Norfolk, VA | City of Norfolk Department of Utilities | Socrata | [data.norfolk.gov](https://data.norfolk.gov/dataset/LCRI-Water-Service-Line-Inventory/62wx-9fci) |
+
+Every spec records who publishes the layer and a page on the utility's or government's own website that points to it. No source is onboarded from a copy that someone else published.
+
+How each source is matched to an address:
+
+- Eight sources cover one city, matched by the Census place code of the address. Pittsburgh's source covers the whole of Allegheny County, matched by county code, and uses the ZIP code to tell towns apart. New York State covers the whole state, and uses the ZIP code.
+- Dates differ by source. Detroit and DC Water publish none. Denver puts a date on each record. The other sources give the date their layer or dataset was last edited.
+
+## The daily census
+
+Aavi reads each utility's record live when you look up an address. It keeps no copy of any home's record. Once a day it also counts every record in every inventory, so you can see what each city knows and how that changes.
+
+- A scheduled job in the Crew App runs at 06:00 UTC. It asks each utility's feed for its total and its count in each of the four classes, using the same field map as the lookup. See [the daily watch](/docs/crew-app).
+- The counts are stored with the engine version that made them, and never with an address.
+- A source with no good count for 36 hours turns stale on [Cities](/cities).
+- The daily history keeps up to 90 days for each source.
+
+## What the "Field list changed" tag means
+
+Each day, the census also reads each source's list of fields and hashes the names, types and coded values of the fields Aavi reads. This hash is the field fingerprint. A renamed or retyped field is how a feed breaks without any error, so a change is worth a person's attention.
+
+On [Cities](/cities), a card shows a "Field list changed" tag with the day when the fingerprint differs between two good days that the same census version counted. The two conditions matter:
+
+- Days with no good count are skipped. The next good day is compared with the last good one.
+- A new engine version can change how the fingerprint is made without any field changing. When the version differs from the previous good day's, the new day becomes the new base and is not flagged.
+
+A card also shows a "Count fell sharply" tag when a city's lead count or its unknown count falls by more than 10 percent from the nearest earlier good day made with the same version. A big fall can be good news, because a city may have resolved lines. It can also mean a source was swapped for a different file. The tag only asks a person to look.
+
+On a lookup, the live field list is compared with the fingerprint in the city's spec. If a field has changed, the answer for that city is "source changed" until a reviewed update lands. See [how a lookup works](/docs/how-it-works).

@@ -1,0 +1,337 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import 'fumadocs-ui/css/lib/default-colors.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/*
+  The docs read the site's own palette. Light first, then dark by device, then dark by choice: the same
+  order as site.css. The values sit on :root, not on the site root, because dialogs and menus render
+  in <body> and still need them. Every selector below this point is tied to a docs-only id or class,
+  so the stylesheet never changes the site's own pages.
+*/
+
+:root {
+  --color-fd-background: #FFFFFF;
+  --color-fd-foreground: #15181B;
+  --color-fd-muted: #F3F5F6;
+  --color-fd-muted-foreground: #5A626B;
+  --color-fd-popover: #FFFFFF;
+  --color-fd-popover-foreground: #15181B;
+  --color-fd-card: #F3F5F6;
+  --color-fd-card-foreground: #15181B;
+  --color-fd-border: #E1E6EA;
+  --color-fd-primary: #0B6E64;
+  --color-fd-primary-foreground: #FFFFFF;
+  --color-fd-secondary: #E9EDEF;
+  --color-fd-secondary-foreground: #15181B;
+  --color-fd-accent: #E3F4F1;
+  --color-fd-accent-foreground: #0B6E64;
+  --color-fd-ring: #0F8B7E;
+  --color-fd-overlay: rgba(21, 24, 27, 0.24);
+  --color-fd-info: #0B6E64;
+  --color-fd-warning: #B4530A;
+  --color-fd-error: #C8253F;
+  --color-fd-success: #0B6E64;
+  --color-fd-idea: #6A4FD0;
+  --font-sans: var(--font-funnel-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --default-mono-font-family: var(--font-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(#aavi-site[data-theme="light"])) {
+    --color-fd-background: #0E1012;
+    --color-fd-foreground: #F1F3F4;
+    --color-fd-muted: #16191C;
+    --color-fd-muted-foreground: #9BA3AB;
+    --color-fd-popover: #16191C;
+    --color-fd-popover-foreground: #F1F3F4;
+    --color-fd-card: #16191C;
+    --color-fd-card-foreground: #F1F3F4;
+    --color-fd-border: #2A3036;
+    --color-fd-primary: #5EE6D0;
+    --color-fd-primary-foreground: #0E1012;
+    --color-fd-secondary: #1E2226;
+    --color-fd-secondary-foreground: #F1F3F4;
+    --color-fd-accent: #123430;
+    --color-fd-accent-foreground: #5EE6D0;
+    --color-fd-ring: #5EE6D0;
+    --color-fd-overlay: rgba(0, 0, 0, 0.55);
+    --color-fd-info: #5EE6D0;
+    --color-fd-warning: #FF9F43;
+    --color-fd-error: #FF5C77;
+    --color-fd-success: #5EE6D0;
+    --color-fd-idea: #B8A4FF;
+  }
+
+  :root:not(:has(#aavi-site[data-theme="light"])) .shiki:not(.not-fumadocs-codeblock *) code span,
+  :root:not(:has(#aavi-site[data-theme="light"])) code.shiki:not(.not-fumadocs-code *) span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+  }
+}
+
+:root:has(#aavi-site[data-theme="dark"]) {
+  --color-fd-background: #0E1012;
+  --color-fd-foreground: #F1F3F4;
+  --color-fd-muted: #16191C;
+  --color-fd-muted-foreground: #9BA3AB;
+  --color-fd-popover: #16191C;
+  --color-fd-popover-foreground: #F1F3F4;
+  --color-fd-card: #16191C;
+  --color-fd-card-foreground: #F1F3F4;
+  --color-fd-border: #2A3036;
+  --color-fd-primary: #5EE6D0;
+  --color-fd-primary-foreground: #0E1012;
+  --color-fd-secondary: #1E2226;
+  --color-fd-secondary-foreground: #F1F3F4;
+  --color-fd-accent: #123430;
+  --color-fd-accent-foreground: #5EE6D0;
+  --color-fd-ring: #5EE6D0;
+  --color-fd-overlay: rgba(0, 0, 0, 0.55);
+  --color-fd-info: #5EE6D0;
+  --color-fd-warning: #FF9F43;
+  --color-fd-error: #FF5C77;
+  --color-fd-success: #5EE6D0;
+  --color-fd-idea: #B8A4FF;
+}
+
+:root:has(#aavi-site[data-theme="dark"]) .shiki:not(.not-fumadocs-codeblock *) code span,
+:root:has(#aavi-site[data-theme="dark"]) code.shiki:not(.not-fumadocs-code *) span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+}
+
+/*
+  Fumadocs gives every element a default border colour, and this stylesheet stays loaded after a visit
+  to the docs. Outside the docs the colour goes back to the browser default, which is what the site's
+  pages had before. Zero specificity, so any border rule of the site's own still wins.
+*/
+:where(#aavi-site:not(:has(#nd-docs-layout))) *,
+:where(#aavi-site:not(:has(#nd-docs-layout))) *::before,
+:where(#aavi-site:not(:has(#nd-docs-layout))) *::after {
+  border-color: currentColor;
+}
+
+#aavi-site {
+  font-family: var(--ap-body);
+  --font-sans: var(--ap-body);
+  --font-mono: var(--ap-mono);
+  --default-mono-font-family: var(--ap-mono);
+}
+
+#nd-page > h1 {
+  font-family: var(--ap-display);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+#nd-page > h1 + p {
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--color-fd-muted-foreground);
+}
+
+.prose {
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.prose p,
+.prose li {
+  line-height: 26px;
+}
+
+.prose h2 {
+  font-family: var(--ap-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.prose h3 {
+  font-family: var(--ap-display);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+/* Links in the article: the underline softens at rest and fills in on hover. */
+
+.prose a:not([data-card]) {
+  text-decoration-color: color-mix(in srgb, var(--color-fd-primary) 45%, transparent);
+  transition: text-decoration-color 150ms var(--ap-ease);
+}
+
+.prose a:not([data-card]):hover {
+  text-decoration-color: var(--color-fd-primary);
+  opacity: 1;
+}
+
+.prose :not(pre) > code {
+  font-family: var(--ap-mono);
+  font-size: 0.875em;
+  background: var(--color-fd-secondary);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.prose figure.shiki {
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+}
+
+#nd-sidebar a[data-active],
+#nd-sidebar-mobile a[data-active] {
+  font-size: 14px;
+  line-height: 20px;
+  border-radius: 8px;
+  transition: background-color 150ms var(--ap-ease);
+}
+
+#nd-sidebar a[data-active="true"],
+#nd-sidebar-mobile a[data-active="true"] {
+  background-color: var(--color-fd-accent);
+  color: var(--color-fd-accent-foreground);
+  font-weight: 600;
+}
+
+#nd-sidebar p,
+#nd-sidebar-mobile p {
+  font-family: var(--ap-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-fd-muted-foreground);
+}
+
+#nd-sidebar .ap-theme {
+  margin-left: auto;
+}
+
+.docs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.docs-brand-mark {
+  display: block;
+  flex: none;
+  color: var(--ap-accent);
+}
+
+.docs-brand-word {
+  font-family: var(--ap-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--ap-ink);
+}
+
+.docs-brand-rule {
+  width: 1px;
+  height: 16px;
+  background: var(--ap-rule);
+}
+
+.docs-brand-tag {
+  font-family: var(--ap-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ap-ink-2);
+}
+
+/* Diagrams: Pele draws with these variables, so they follow the theme with no script. */
+
+.pele {
+  --pele-bg: var(--color-fd-background);
+  --pele-fg: var(--color-fd-foreground);
+  --pele-muted: var(--color-fd-muted-foreground);
+  --pele-line: var(--color-fd-muted-foreground);
+  --pele-surface: var(--color-fd-card);
+  --pele-surface-alt: var(--color-fd-secondary);
+  --pele-border: var(--color-fd-border);
+  --pele-accent: var(--color-fd-primary);
+  --pele-font: var(--ap-body);
+  --pele-font-mono: var(--ap-mono);
+}
+
+.docs-diagram {
+  margin: 24px 0;
+  padding: 24px;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+
+.docs-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* Tables scroll inside the wrapper the docs components put around them. */
+
+.prose table {
+  font-size: 14px;
+}
+
+.prose th {
+  font-family: var(--ap-body);
+  font-weight: 600;
+}
+
+.prose th,
+.prose td {
+  border-color: var(--color-fd-border);
+}
+
+@keyframes docs-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#nd-page {
+  animation: docs-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #nd-page {
+    animation: none;
+  }
+
+  .prose a:not([data-card]),
+  #nd-sidebar a[data-active],
+#nd-sidebar-mobile a[data-active] {
+    transition: none;
+  }
+}
+
+@media (max-width: 767.98px) {
+  #nd-page > h1 {
+    font-size: 32px;
+    line-height: 1.15;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .docs-diagram {
+    padding: 16px;
+  }
+}

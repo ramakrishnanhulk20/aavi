@@ -1,0 +1,73 @@
+---
+title: "Reading a utility's record"
+description: "The four classes as Aavi words them, the two sides of a service line, what unknown means for a family, and the three rules of the classifier."
+---
+
+Aavi turns each utility's own words into EPA's four classes. It shows the raw value the utility published beside the class, so you can check the reading yourself.
+
+## The four classes
+
+| Class | How the site words it | What the card says |
+| --- | --- | --- |
+| lead | Lead | The utility's record says lead. |
+| galvanized-requiring-replacement | Galvanized, needs replacing (the answer card says GALVANIZED REQUIRING REPLACEMENT) | The utility's record says galvanized, requiring replacement. |
+| unknown | Unknown | The utility's record does not say what this line is made of. |
+| non-lead | Non-lead | The utility's record says non-lead, as of the record's date. It is a record, not a water test. |
+
+Classes run from most severe to least severe in this order: lead, galvanized requiring replacement, unknown, non-lead. The overall class for a home is the most severe class among everything the record says about it.
+
+The strongest thing Aavi ever says is that the utility's record says non-lead, as of a date. It never describes a pipe or tap water in any other reassuring way.
+
+## Two sides of one line
+
+A service line has two parts. The card shows both.
+
+- **Utility side**: the part the utility owns, from the water main toward the curb stop.
+- **Home side**: the part the property owner owns, into the home.
+
+Where one ends and the other begins depends on the city. Each side shows the field the utility published, the raw value in quotes, and the class Aavi reads from it. Some utilities also publish one class for the whole line, and the card shows that as "Whole line".
+
+Each field a city's spec reads is one of two roles:
+
+- **Official class**: the utility's own classification, such as a whole-line class or a side status.
+- **Extra detail**: a descriptive field, such as the material of one side. It can make the answer more serious, never less.
+
+A side with no official class of its own shows "Not classified". The whole-line class applies to it, and an extra-detail field that reads lead still makes the answer lead.
+
+## What unknown means for a family
+
+Unknown means nobody has recorded what the pipe is made of. It could be lead. It is the most common answer, and in many cities most lines are unknown. The record has not found a problem, and it has not ruled one out.
+
+If your record says unknown, the useful next steps are on the card:
+
+1. Read the utility's own lookup page for the address.
+2. Run EPA's coin and magnet check at the water meter. See [Check your pipe](/meter).
+3. Ask the utility directly.
+
+"No exact match" is a different thing. It means the utility's list has no record for exactly this address. That says nothing about the pipe, either way.
+
+## City class maps
+
+Each city's spec holds class maps built only from that city's own wording. A map pairs a raw value with a class. Some examples from the specs:
+
+- Detroit's whole-line field `FEDERALCLASSIFICATION` has the values "Lead", "Galvanized", "Lead Status Unknown" and "Non-Lead".
+- Dallas and St. Louis publish side statuses as codes, and each spec maps the codes to classes.
+- DC Water lists "BRASS AND COPPER" as one non-lead value, word for word. A value that names lead or galvanized is never listed as milder.
+- New York State's dataset spells the same class many ways, so its map lists each spelling the data holds, including broken ones such as "un?known".
+- A class map is built only from values the city publishes and from the city's own documentation. An unclear value is left out, so it reads unknown.
+
+The city gate command prints every raw value a city holds today with the class each maps to, so a person can read the list before a spec is accepted. See [add your city with Kiro](/docs/add-a-city).
+
+## The three classifier rules
+
+The classifier is one function used everywhere: the lookup, the daily count, the check-our-work sample and the proof command. Three rules hold for every input.
+
+1. **An unlisted value is unknown, never a milder class.** A value the city's map does not list reads unknown. The comparison uses the whole value, never part of it, so "COPPER/LEAD" is never read as copper.
+2. **Lead on any part makes the whole line lead.** If the whole-line field, either side's official class, or any extra-detail field reads lead, the answer is lead.
+3. **A class map with one bad entry is never trusted.** If a map holds even one entry that is not one of the four classes, every value read through that map reads unknown.
+
+You can watch these rules hold on [the Accuracy page](/accuracy). The "Try to break it" section runs 3,000 random cases in your browser against the same classifier code the live lookup uses. See [how we check our work](/docs/accuracy).
+
+## Dates
+
+Every answer shows the source's own date, with its basis: a date on the record, the date the layer was last edited, or the date the dataset was last updated. Detroit and DC Water publish no date, and the card says "date not published". Aavi never shows its own fetch time as the record's date.

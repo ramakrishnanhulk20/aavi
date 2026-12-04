@@ -83,11 +83,13 @@ describe('local run', () => {
     for (const n of envLike) expect(listed.has(n), n).toBe(true);
   });
 
-  it('adds no page or layout beyond the site pages and the Lab, and no middleware file', () => {
+  it('adds no page or layout beyond the site pages, the docs pages and the Lab, and no middleware file', () => {
     const files = walk(join(webRoot, 'app')).map((f) => relative(join(webRoot, 'app'), f).split(sep).join('/'));
     expect(files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f)).sort()).toEqual([
       'accuracy/page.tsx',
       'cities/page.tsx',
+      'docs/[[...slug]]/page.tsx',
+      'docs/layout.tsx',
       'lab/page.tsx',
       'layout.tsx',
       'meter/page.tsx',

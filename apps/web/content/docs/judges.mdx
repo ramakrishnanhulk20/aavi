@@ -1,0 +1,64 @@
+---
+title: "For judges: the two-minute path"
+description: "The clicks that show Aavi working on the live site, one command that proves it from your terminal, and where Kiro shows in the repos."
+---
+
+This path uses only public buildings and buttons. You never need to type an address.
+
+## The clicks
+
+1. Open [aavi.vercel.app](https://aavi.vercel.app). Press the first demo button under the address box, in the row that starts "Or try a public building". It looks up a city-owned building in Detroit.
+2. Wait a few seconds. The card shows the utility's own record for that building: the matched address, the whole-line class, each side of the line with the raw value the utility published, the source link and the record date. On 2026-12-04 the record for this building says lead, and Detroit publishes no date, so the card says so. Further down are EPA's steps for tonight and what the utility itself offers.
+3. Press "Check your pipe", at the bottom of the answer or in the header. Press "Start the check". Answer each question with any option. Photos are optional: press "Skip photos". At the result, press "Download your report (PDF)". The file is named `aavi-pipe-check-` plus the date, and it is made in your browser. Aavi keeps no copy.
+4. Open [Cities](/cities). You see ten utilities, each with its latest daily count in EPA's four classes, a trend line for unknown lines, and the time it was last counted. A card can carry a "Field list changed" tag or a "Count fell sharply" tag. See [the ten cities](/docs/cities).
+5. Open [Accuracy](/accuracy). Pick a utility and press "Draw five records" to see five random records with the raw value next to Aavi's class. Street addresses are left out. Read the table of the last full test.
+6. On the same page, under "Try to break it", press "Run 3,000 random cases" to run the classifier's three rules in your browser. Then press "Send it" on any hostile address. The lookup must refuse it or find nothing. It must never answer with a record. If the lookup is rate limited, the row says "Not tested", because that reply says nothing about the input.
+7. You are on the docs now. They live inside the product, not on a separate site.
+8. In the footer, under "Open source", open "Crew App on GitHub". That repo holds the daily watch. See [the daily watch](/docs/crew-app).
+
+## The prove-it command
+
+One command checks the live site from your terminal. It needs Node 24 and a clone of the repo. See [run it yourself](/docs/run-it) for the install.
+
+```bash
+npm ci
+npm run build
+npm run prove:live -- --base https://aavi.vercel.app
+```
+
+The command makes real requests to the live site. It sends no key and no cookie, refuses redirects, and counts its own calls so it stays inside one client's per-minute limits. Wait a minute before running it a second time. It runs five steps and prints one line for each:
+
+- **count**: `/api/count` has exactly the documented keys, and the four class counts add up to the total.
+- **lookup**: five lookups of public buildings. They are one Detroit demo building and the city halls of St. Louis, Buffalo and Norfolk, each of which must answer with the pinned class, and the city hall of San Francisco, which must come back "not covered".
+- **cities**: `/api/cities` lists every city in the package with the documented keys.
+- **check**: `/api/check?source=detroit` returns exactly five rows, each with only a raw value and a class, and nothing shaped like an address.
+- **classifier**: the classifier runs on 1,000 generated values, including malformed ones. It fails if an unknown or mixed value ever reads as non-lead.
+
+The output has this shape:
+
+```text
+step 1 count: pass (total <number>)
+step 2 lookup: pass (5 lookups)
+step 3 cities: pass (10 cities)
+step 4 check: pass (5 rows)
+step 5 classifier: pass (1000 cases)
+m7: pass
+```
+
+The exit code is 0 on a pass and 1 on a fail. `m7` is the internal name of this check.
+
+<Callout type="info">
+A city's server can be down on the day. A lookup step that fails for that reason is a fact about the city, not about Aavi. Run it again later.
+</Callout>
+
+## Where Kiro shows
+
+The repos hold the specs, steering, hooks and agent Kiro worked from. Start here:
+
+- [The `.kiro` folder in `aavi`](https://github.com/ramakrishnanhulk20/aavi/tree/main/.kiro), with `specs`, `steering` and `hooks`.
+- [The `.kiro` folder in `aavi-watch`](https://github.com/ramakrishnanhulk20/aavi-watch/tree/main/.kiro), with the Crew App specs.
+- [The city gate hook](https://github.com/ramakrishnanhulk20/aavi/blob/main/.kiro/hooks/city-gate.json) and [the em-dash guard](https://github.com/ramakrishnanhulk20/aavi/blob/main/.kiro/hooks/block-em-dash.json).
+- [The onboarding agent](https://github.com/ramakrishnanhulk20/aavi-watch/blob/main/agents/onboarder.json) and [its skill](https://github.com/ramakrishnanhulk20/aavi-watch/blob/main/skills/onboard-city/SKILL.md).
+- [The Kiro power](https://github.com/ramakrishnanhulk20/aavi/tree/main/packages/power) and [its proof transcript](https://github.com/ramakrishnanhulk20/aavi/blob/main/docs/power-proof.md).
+
+The full account, including what could not be proved, is on [How Kiro was used](/docs/kiro).

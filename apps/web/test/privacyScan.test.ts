@@ -1,4 +1,4 @@
-// Does not cover: files outside src, app, scripts and test/fixtures; an address written with no house
+// Does not cover: files outside src, app, content, scripts and test/fixtures; an address written with no house
 // number; or a lowercase address with no street-type word, such as "12 elm".
 // The address shape is a copy of the one in packages/sources/test/helpers/privacyScan.ts, not an import.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -222,7 +222,8 @@ interface Violation {
 function violationsIn(file: string, text: string, allowed: readonly Form[]): Violation[] {
   const found: Violation[] = []
   for (const [index, line] of text.split('\n').entries()) {
-    for (const shape of shapesIn(line, file.endsWith('.md'))) {
+    // A docs page is prose like a .md file: "06:00 UTC" is a time, and only a street word makes an address.
+    for (const shape of shapesIn(line, /\.mdx?$/.test(file))) {
       if (allowed.some((f) => isForm(shape, f))) continue
       if (isPathData(shape)) continue
       found.push({ file, text: `line ${index + 1}: ${shape.whole}` })
@@ -231,7 +232,7 @@ function violationsIn(file: string, text: string, allowed: readonly Form[]): Vio
   return found
 }
 
-const SCANNED = new Set(['.ts', '.tsx', '.js', '.mjs', '.json', '.css', '.svg', '.md', '.txt'])
+const SCANNED = new Set(['.ts', '.tsx', '.js', '.mjs', '.json', '.css', '.svg', '.md', '.mdx', '.txt'])
 const SKIPPED = new Set(['node_modules', '.next', '.next-verify'])
 
 function listFiles(dir: string): string[] {
@@ -260,6 +261,12 @@ describe('address shapes in the site', () => {
     expect(found).toEqual([{ file: join(webRoot, 'src', 'ui', 'Example.tsx'), text: 'line 1: 31 planted st' }])
   })
 
+  it('reads a docs page as prose: a time is not an address, a street is', () => {
+    const page = join(webRoot, 'content', 'docs', 'example.mdx')
+    expect(violationsIn(page, 'The census runs at 06:00 UTC under 40 CFR 141.84.', [])).toEqual([])
+    expect(violationsIn(page, `Our office is at ${planted}.`, [])).toEqual([{ file: page, text: 'line 1: 31 planted st' }])
+  })
+
   it('does not report an allowlisted address', () => {
     const text = `const chip = '${CHIPS[0]?.submits ?? ''}'`
     expect(violationsIn(join(webRoot, 'src', 'ui', 'Example.tsx'), text, CHIP_FORMS)).toEqual([])
@@ -276,10 +283,11 @@ describe('address shapes in the site', () => {
     expect(violationsIn('Scene.tsx', 'd="M 338 800 C 430 800 450 770 540 770 L 820 770"', [])).toEqual([])
   })
 
-  it('finds no house number and street outside the allowlist in src, app, scripts and test/fixtures', () => {
+  it('finds no house number and street outside the allowlist in src, app, content, scripts and test/fixtures', () => {
     const found = scan([
       join(webRoot, 'src'),
       join(webRoot, 'app'),
+      join(webRoot, 'content'),
       join(webRoot, 'scripts'),
       join(webRoot, 'test', 'fixtures'),
     ])

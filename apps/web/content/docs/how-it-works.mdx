@@ -1,0 +1,145 @@
+---
+title: "How a lookup works"
+description: "The steps from a typed address to an answer card, the rules that make every failure a non-answer, the rate limits, and what is never saved."
+---
+
+A lookup ends in one of ten states. One is an answer. The other nine are non-answers, and none of them carries a class.
+
+## System architecture
+
+```mermaid
+flowchart LR
+    browser["Visitor's browser"]
+
+    subgraph vercel["Vercel: Next.js routes in apps/web"]
+        lookup["POST /api/lookup"]
+        check["GET /api/check"]
+        count["GET /api/count"]
+        cities["GET /api/cities"]
+        pipeline["runPipeline: guard, client key, rate limits, log"]
+        engine["@aavi/sources engine, version 0.12.0"]
+    end
+
+    subgraph pubdata["Public data"]
+        census["Census geocoder"]
+        epa["EPA water system boundaries"]
+        citysrv["Ten city and state data servers: ArcGIS, Socrata, CKAN"]
+    end
+
+    upstash["Upstash Redis: rate limits"]
+    store["Postgres store: sources, census_days, field_days"]
+
+    subgraph crew["Crew server: the aavi-watch Crew App"]
+        censusjob["daily-census job, 06:00 UTC, no model credits"]
+        data["data files: census.jsonl, fields.jsonl, flags.json"]
+        push["census push, timer, 07:30 and 12:30 UTC"]
+        fixloop["fix loop, every 10 minutes, backend/autofix.py"]
+        agent["aavi-onboarder agent with the onboard-city skill"]
+    end
+
+    subgraph github["GitHub"]
+        pr["pull request from the aavi-city-agent GitHub App"]
+        checks["checks agent-scope and tests, then owner review"]
+        repo["aavi repo, main branch"]
+    end
+
+    browser -->|"HTTPS"| lookup
+    browser -->|"HTTPS"| check
+    browser -->|"HTTPS"| count
+    browser -->|"HTTPS"| cities
+    lookup --> pipeline
+    check --> pipeline
+    count --> pipeline
+    cities --> pipeline
+    pipeline -->|"lookup, check, count"| engine
+    pipeline -->|"cities, read-only login"| store
+    pipeline -->|"limits"| upstash
+    engine --> census
+    engine --> epa
+    engine --> citysrv
+
+    censusjob -->|"counts and field lists, same engine, vendored 0.12.0"| citysrv
+    censusjob --> data
+    push -->|"reads"| data
+    push -->|"writer login"| store
+    data -->|"flags.json"| fixloop
+    fixloop -->|"starts, at most 3 a day"| agent
+    agent -->|"read-only requests"| citysrv
+    agent -->|"opens one pull request"| pr
+    pr --> checks
+    checks -->|"owner merges"| repo
+```
+
+The site answers from the engine and the city servers directly. The Crew App counts the same sources every day, stores the counts, and sends an agent to open a pull request when a city changes its fields. The answer path never reads the store.
+
+## One lookup, step by step
+
+```mermaid
+flowchart TD
+    typed["Visitor sends a typed address, plus a confirm text when asked"] --> usable{"Text usable, 1 to 100 characters?"}
+    usable -->|"no"| notfound["address-not-found"]
+    usable -->|"yes"| geocode["Census geocoder, one call"]
+    geocode -->|"call failed or over the limit"| unavailable["source-unavailable"]
+    geocode --> matches{"Census matches"}
+    matches -->|"none"| notfound
+    matches -->|"several"| many["more-than-one-address, up to 10 choices"]
+    matches -->|"one, but not the line typed"| confirm["confirm-address, one choice"]
+    matches -->|"one, same address"| codes{"State, county and place codes found?"}
+    codes -->|"no"| noutility["could-not-confirm-utility"]
+    codes -->|"yes"| route["Pick cities by Census codes, never by names"]
+    route -->|"no city covers it"| epa["EPA water boundary lookup at the point"]
+    epa --> notcovered["not-covered"]
+
+    combine{"Combine the city results"}
+
+    subgraph percity["Each chosen city, in parallel, 25 second budget"]
+        fields{"Live field list matches the stored fingerprint?"}
+        rows["Ask the city server for rows at the matched address"]
+        confirmrows["Confirm each row against the Census address line"]
+        classify["Classifier reads each kept row: lead, galvanized-requiring-replacement, unknown or non-lead. The overall class is the most severe"]
+        fields -->|"yes"| rows
+        rows --> confirmrows
+        confirmrows -->|"one or more rows confirmed"| classify
+    end
+
+    route -->|"one or more cities"| fields
+    fields -->|"changed or unreadable"| combine
+    rows -->|"server failed, list cut short, or no rows"| combine
+    confirmrows -->|"no row confirmed"| combine
+    classify -->|"answer built"| combine
+
+    combine -->|"any city unavailable"| unavailable
+    combine -->|"only a changed field list"| changed["source-changed"]
+    combine -->|"a row could not be confirmed"| unconfirmed["could-not-confirm-unique-match"]
+    combine -->|"two cities answer"| noutility
+    combine -->|"one city answers"| answer["answer: matched address, class, utility side, home side, source, source date"]
+    combine -->|"nothing matched"| noexact["no-exact-match"]
+```
+
+A lookup ends in one of ten states, and every state except `answer` is a non-answer with no class in it.
+
+## The steps in words
+
+1. **You type a US street address.** It travels in the body of a POST request, never in a URL, so no log holds it.
+2. **The Census geocoder matches it.** Nothing found: "address not found". Several matches: you pick one of the geocoder's own lines. One match that differs from what you typed: you confirm that line first. The geocoder replaces an address that does not exist with the nearest real one, so Aavi never answers for an address you did not type or confirm.
+3. **The Census codes pick the city.** Aavi compares the state, county and place codes of the matched point with each city's reviewed service area. No city covers it: "not covered". Two cities both answer: "could not confirm which utility", with each utility's own page.
+4. **The city's own server returns candidate records.** The city's filter only narrows the list. Aavi decides the match itself, comparing house number, direction, street, suffix and town or ZIP. No exact match, or a list that may be cut short: no answer. Two records for one home: the most severe class wins.
+5. **The classifier reads each part.** See [reading a utility's record](/docs/records).
+6. **The answer comes back.** It holds the matched address, the class, both sides with their raw values, the record count, the source name and link, and the source's own date. It carries nothing about neighbours.
+
+## Fail-closed rules
+
+- A value reads non-lead only when it is on that city's list of non-lead values. A blank, a typo or anything unseen reads unknown.
+- Every failure is a named non-answer. No code path supplies a default class.
+- Every query and every response is bounded by a row limit, a size cap and a time budget. Hitting a limit gives a non-answer, never a partial class.
+- Before each city answers, Aavi compares the city's live field list with the fingerprint stored in its spec. A changed or unreadable list gives "source changed" for that city until a person checks it.
+- Aavi never shows its own fetch time as a record's date. A source with no date says "date not published".
+- A response carries one matched record and nothing about its neighbours.
+
+## Rate limits
+
+Each client has a per-minute limit on each route: 10 lookups, 5 check-our-work draws, 60 counts and 60 cities reads. A request past the limit gets status 429 with a `Retry-After` header. Each city server also has a shared budget across all clients, so no crowd of visitors can turn Aavi against one city. If the shared counter is unreachable, each server instance counts requests itself and keeps a limit. See [API](/docs/api).
+
+## What is saved
+
+Nothing about you. The typed address, the matched address and any coordinates are never written to a log, a trace, the store or the counter. Logs hold states and source keys only. The store holds daily counts and field fingerprints per city, never a home's record. See [security and privacy](/docs/security).

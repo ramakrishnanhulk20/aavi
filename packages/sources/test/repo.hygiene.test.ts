@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..');
 
 // Files that belong in git at the root. Anything else at the root must be ignored.
-const tracked = new Set(['.env.example', '.gitattributes', '.gitignore', 'LICENSE', 'package.json', 'package-lock.json']);
+const tracked = new Set(['.env.example', '.gitattributes', '.gitignore', 'LICENSE', 'README.md', 'package.json', 'package-lock.json']);
 
 function ignoreLines(): string[] {
   return readFileSync(join(root, '.gitignore'), 'utf8')

@@ -28,12 +28,12 @@ Add these four names. Set each one for Production only. Leave Preview and Develo
 
 ## Run the site locally
 
-The site has four routes and no pages. You can run them on your own machine.
+You can run the site, its pages and its four routes on your own machine.
 
 1. Run `npm ci` from the repository root.
-2. Copy `.env.example` to `.env` and fill in the four names the site reads: `DATABASE_URL`, `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `SOCRATA_APP_TOKEN`. Use the read-only database string, as in Vercel. The file stays out of git.
+2. Copy `.env.example` from the repository root to `apps/web/.env.local` (Next.js reads env files only from `apps/web`) and fill in the four names the site reads: `DATABASE_URL`, `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `SOCRATA_APP_TOKEN`. Use the read-only database string, as in Vercel. The file stays out of git.
 3. Build the engine once with `npm run build` from the repository root, because the site reads `@aavi/sources` through its built output.
-4. From `apps/web`, run `npm run dev`. The routes answer at `http://localhost:3000/api/<route>`.
+4. From `apps/web`, run `npm run dev`. The site answers at `http://localhost:3000` and the routes at `http://localhost:3000/api/<route>`.
 
 ## Ignored Build Step
 

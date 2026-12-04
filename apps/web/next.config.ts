@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { createMDX } from 'fumadocs-mdx/next';
 
 const config: NextConfig = {
   poweredByHeader: false,
@@ -6,4 +7,6 @@ const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
 };
 
-export default config;
+const withMDX = createMDX();
+
+export default withMDX(config);

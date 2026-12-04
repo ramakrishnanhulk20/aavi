@@ -1,0 +1,60 @@
+---
+title: "FAQ"
+description: "Plain answers to the questions families, judges and builders ask most: drinking water, coverage, unknown records, data freshness, privacy, cost and authorship."
+---
+
+## Is my water okay to drink?
+
+Aavi cannot say. It reports what a water utility's own record says about the service line, the pipe from the water main into your home. A record is not a water test, and it does not show what comes out of your tap. Lead can also come from plumbing and fixtures inside a home.
+
+Only a water test shows whether lead is in your water. Ask your utility first, because some utilities and states offer a test at no charge. The answer card shows steps from EPA for tonight, and, for some utilities, what that utility says it offers, with a link to its own page. If you are worried about a child, a doctor can do a blood lead test.
+
+Aavi is not medical advice.
+
+## My city is not covered
+
+Aavi reads ten US utilities so far. See [the ten cities](/docs/cities). For any other address, Aavi says it does not read a record there yet. It may name the water systems that EPA's boundary layer lists for the spot, and it never picks a record from that list. Every US community water system must keep a record of its service lines, so your utility can tell you about yours.
+
+If you build for a city, [add it with Kiro](/docs/add-a-city). A city is one data file.
+
+## My record says unknown
+
+Unknown means nobody has recorded what the pipe is made of. It could be lead. In many cities it is the most common answer. You can check it yourself with EPA's coin and magnet check at your water meter. Open [Check your pipe](/meter). You get a one-page report you can send to your utility. You can also ask the utility directly, and read its own lookup page for your address. See [reading a utility's record](/docs/records).
+
+## Why does the card show both sides of the line?
+
+A service line has two parts, and the part you own and the part the utility owns can differ. The record may say one thing for each. Aavi shows the utility side, the home side and the whole line, each with the raw value the utility published, so you see exactly what the record says. Where one side ends depends on the city. If either part reads lead, the whole line reads lead.
+
+## Why did Aavi ask me to confirm my address?
+
+The Census geocoder can replace an address that does not exist with the nearest real one. Aavi shows you that line and asks you to confirm it, so it never answers for a home you did not type. If the geocoder finds several matches, Aavi asks you to pick one. See [how a lookup works](/docs/how-it-works).
+
+## Why did I get no answer?
+
+Every failure is a named state with no class in it. "No exact match" means the utility's list has no record for exactly this address, and says nothing about the pipe. "Could not narrow the record down to one home" means Aavi would rather give no answer than show a neighbour's record. "Source unavailable" means the utility's server did not answer in time. "Source changed" means the utility changed how it publishes the record, and Aavi stops answering for it until a person checks the change.
+
+## What if the utility's record is wrong?
+
+It can be. Aavi shows what the utility wrote and cannot see the pipe in the ground. That is what the check at the meter is for. See [how we check our work](/docs/accuracy) for what Aavi does and does not measure.
+
+## How fresh is the data?
+
+A lookup asks the utility's own server at the moment you press the button. The date on the card is the source's own date: a date on the record, or the date the layer or dataset was last edited. Some utilities publish none, and then the card says "date not published". Aavi never shows its own fetch time as the record's date.
+
+The counts on [Cities](/cities) come from a daily census at 06:00 UTC. A source with no good count for 36 hours is marked stale. The live count on `/api/count` is cached for about 10 minutes.
+
+## Does Aavi save my address?
+
+No. The address travels in the body of one request and is not written to a log, a store or a counter. Aavi keeps daily counts per city and no home records. The guided check and its report are made in your browser, and Aavi keeps no copy. See [security and privacy](/docs/security).
+
+## Is it free?
+
+Yes. Aavi is free for families, has no accounts, and is open source under the MIT licence.
+
+## Can I use Aavi from my own tool?
+
+Yes. The four routes are documented on [API](/docs/api). Kiro users can install [the Kiro power](/docs/power), which gives their agent two tools.
+
+## Who built it?
+
+Aavi is an open-source project, licensed MIT as "Aavi contributors". It was built during the Kiroween 2026 hackathon with Kiro and Kiro Crew. The founder set the direction and checked every result. [How Kiro was used](/docs/kiro) says what Kiro did and what we could not prove. The code is at [github.com/ramakrishnanhulk20/aavi](https://github.com/ramakrishnanhulk20/aavi) and [github.com/ramakrishnanhulk20/aavi-watch](https://github.com/ramakrishnanhulk20/aavi-watch).

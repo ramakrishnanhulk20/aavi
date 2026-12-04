@@ -19,3 +19,5 @@ packages/sources/src/registry.generated.ts
 .vitest/
 .vt.json
 apps/web/AGENTS.md
+apps/web/.source/
+apps/web/public/docs-search.json

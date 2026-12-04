@@ -1,0 +1,54 @@
+---
+title: "Overview"
+description: "What Aavi is, the problem it answers, what it reads, what it never does, and where to go next in these docs."
+---
+
+Aavi (said AH-vee) is Tamil for "ghost", and also for "steam": a ghost made of water. It tells a family what their water utility's own public record says about the pipe that runs from the street into their home. It does this even when the record says the pipe's material is unknown.
+
+## The problem
+
+A parent mixing formula with tap water gets a letter from the city. The letter says the lead status of the service line is "unknown". US water utilities must publish an address-level service line inventory (40 CFR 141.84), but each one publishes it in its own way. Aavi reads ten publishers on three kinds of data server, and each uses its own words for lead.
+
+A family needs the utility's exact record for their address, both sides of the line, with the source and its date. Aavi shows that, and nothing else.
+
+## What Aavi reads
+
+- **Each covered utility's own public record.** Aavi asks the utility's own server at the moment you look up an address. It covers ten US utilities. See [the ten cities](/docs/cities).
+- **The US Census geocoder.** It matches the address you type to one real address, and returns the Census state, county and place codes of that point.
+- **The service area match.** Aavi compares those Census codes with each city's reviewed service area. It never picks a city by name. If no city covers the address, Aavi says so and may add the water system's name from EPA's boundary layer. The name is only a name. It never decides which record is read.
+
+## What Aavi never does
+
+- It never gives a verdict about your water. It states what the record says, as of the record's date, and that a record is not a water test.
+- It never saves your address. The address travels in the body of one request and is not written to a log, a store or a counter.
+- It never guesses. A failure is a named state with no class in it.
+
+Read more in [how a lookup works](/docs/how-it-works), [reading a utility's record](/docs/records) and [security and privacy](/docs/security).
+
+## Where to next
+
+Live pages:
+
+- [Home](/): type an address, or press a public-building demo button.
+- [Cities](/cities): the ten utilities and their daily counts.
+- [Check your pipe](/meter): EPA's coin and magnet check, with a one-page report.
+- [Accuracy](/accuracy): draw five records live, see the last full test, try to break the classifier.
+- [For utilities](/utilities): how a utility can use customer checks.
+
+Docs pages:
+
+- [For judges: the two-minute path](/docs/judges)
+- [How a lookup works](/docs/how-it-works)
+- [Reading a utility's record](/docs/records)
+- [The ten cities](/docs/cities)
+- [How we check our work](/docs/accuracy)
+- [How Kiro was used](/docs/kiro)
+- [Add your city with Kiro](/docs/add-a-city)
+- [The daily watch](/docs/crew-app)
+- [The Kiro power](/docs/power)
+- [API](/docs/api)
+- [Run it yourself](/docs/run-it)
+- [Security and privacy](/docs/security)
+- [FAQ](/docs/faq)
+
+Source code: [Aavi](https://github.com/ramakrishnanhulk20/aavi) and the [Crew App](https://github.com/ramakrishnanhulk20/aavi-watch).
