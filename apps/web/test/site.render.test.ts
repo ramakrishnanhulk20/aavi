@@ -82,7 +82,7 @@ describe('the top bar', () => {
 
   it('links to the cities and to GitHub in a new tab', () => {
     const links = openTags(header.inner, 'a')
-    const cities = links.find((tag) => attr(tag, 'href') === '#cities')
+    const cities = links.find((tag) => attr(tag, 'href') === '/cities')
     const github = links.find((tag) => attr(tag, 'href') === 'https://github.com/ramakrishnanhulk20/aavi')
     expect(cities).toBeDefined()
     expect(github).toBeDefined()
@@ -308,8 +308,10 @@ describe('the page', () => {
 })
 
 describe('the words the site never uses', () => {
-  it('holds none of the banned words', () => {
-    expect(html).not.toMatch(/\b(safe|no lead|lead-free|clean|seamless|robust|leverage|unlock|empower)\b/i)
+  // A cited source's own sentence is quoted word for word, so only the site's own words are checked.
+  it('holds none of the banned words outside a quoted source', () => {
+    const ownWords = html.replace(/<blockquote[\s\S]*?<\/blockquote>/g, '')
+    expect(ownWords).not.toMatch(/\b(safe|no lead|lead-free|clean|seamless|robust|leverage|unlock|empower)\b/i)
   })
 
   it('holds no em-dash', () => {

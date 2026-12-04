@@ -1,0 +1,205 @@
+/*
+  The "tonight" panel under an answer. The page primitives (ap-panel, ap-tag, ap-h2, ap-button and the rest)
+  come from pages.css. Every rule here starts with .ap-tonight so it wins over a primitive of the same weight
+  no matter which file the bundler loads first.
+*/
+
+.ap-tonight {
+  margin-top: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 48px;
+  row-gap: 32px;
+}
+
+@media (min-width: 960px) {
+  .ap-tonight {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}
+
+.ap-tonight .ap-tonight-title {
+  margin-top: 12px;
+}
+
+.ap-tonight .ap-tonight-lede {
+  margin-top: 10px;
+}
+
+/* Steps */
+
+.ap-tonight .ap-tonight-steps {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+
+.ap-tonight .ap-tonight-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--ap-rule);
+}
+
+.ap-tonight .ap-tonight-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ap-accent-tint);
+  color: var(--ap-accent-ink);
+  font-family: var(--ap-display);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ap-tonight .ap-tonight-text {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--ap-ink);
+}
+
+.ap-tonight .ap-tonight-step .ap-cite {
+  display: inline-block;
+  margin-top: 6px;
+}
+
+/* The utility's own offers */
+
+.ap-tonight .ap-tonight-utility {
+  align-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* On a narrow screen the panel follows the steps, so it needs the full 48px the spec gives between the two. */
+@media (max-width: 959px) {
+  .ap-tonight .ap-tonight-utility {
+    margin-top: 16px;
+  }
+}
+
+.ap-tonight .ap-tonight-kicker {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ap-tonight .ap-tonight-name {
+  margin-top: 6px;
+}
+
+.ap-tonight .ap-tonight-checked {
+  margin-top: 6px;
+}
+
+.ap-tonight .ap-tonight-rows {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+
+.ap-tonight .ap-tonight-row {
+  padding: 16px 0;
+  border-top: 1px solid var(--ap-rule);
+}
+
+.ap-tonight .ap-tonight-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ap-tonight .ap-tonight-label {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ap-ink);
+}
+
+.ap-tonight .ap-tonight-quote {
+  margin: 10px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--ap-accent);
+  font-family: var(--ap-body);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ap-ink);
+}
+
+.ap-tonight .ap-tonight-quote p {
+  margin: 0;
+}
+
+/* The link sits under the quote, lined up with its text: 14px of padding plus the 2px rule. */
+.ap-tonight .ap-tonight-quote-link {
+  display: inline-block;
+  margin: 6px 0 0 16px;
+}
+
+/* The phone number is the thing a parent acts on, so it reads at body size, with the same hover as every source link. */
+.ap-tonight .ap-tonight-call {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ap-ink);
+}
+
+.ap-tonight .ap-tonight-call:hover {
+  color: var(--ap-accent-ink);
+}
+
+.ap-tonight .ap-tonight-unread {
+  margin-top: 20px;
+}
+
+/* A utility name can be a full line long, so the button may wrap instead of running past the panel. */
+.ap-tonight .ap-tonight-lead-page {
+  height: auto;
+  white-space: normal;
+  min-height: 44px;
+  max-width: 100%;
+  margin-top: 20px;
+  padding-block: 10px;
+  text-align: left;
+  text-decoration: none;
+  line-height: 1.35;
+}
+
+/* Meter call to action */
+
+.ap-tonight .ap-tonight-cta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px;
+  border-radius: 20px;
+  background: var(--ap-accent-tint);
+}
+
+@media (max-width: 639px) {
+  .ap-tonight .ap-tonight-cta {
+    padding: 20px;
+  }
+}
+
+.ap-tonight .ap-tonight-cta-text {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.ap-tonight .ap-tonight-cta-text .ap-muted {
+  margin-top: 6px;
+  max-width: 560px;
+}

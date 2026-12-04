@@ -1,0 +1,387 @@
+/*
+  The three sections under the lookup. Every class starts with ap-hs- so no other rule can reach them.
+  The shared primitives (.ap-wrap, .ap-section, .ap-h2, .ap-tile and the rest) live in pages.css.
+*/
+
+/* The problem */
+
+.ap-hs-problem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+}
+
+.ap-hs-problem .ap-h2 {
+  margin-top: 12px;
+}
+
+.ap-hs-lede {
+  margin-top: 16px;
+}
+
+.ap-hs-quote {
+  margin: 28px 0 0;
+}
+
+.ap-hs-quote blockquote {
+  margin: 0;
+  padding-left: 18px;
+  border-left: 3px solid var(--ap-lead);
+  font-family: var(--ap-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 30px;
+  color: var(--ap-ink);
+}
+
+/* The caption lines up with the quote's text, not with its rule: 18px of padding plus the 3px rule. */
+.ap-hs-quote figcaption {
+  margin-top: 12px;
+  padding-left: 21px;
+}
+
+.ap-hs-row {
+  padding: 22px 0;
+  border-top: 1px solid var(--ap-rule);
+}
+
+.ap-hs-rows > .ap-hs-row:last-child {
+  border-bottom: 1px solid var(--ap-rule);
+}
+
+.ap-hs-number {
+  margin: 0;
+  font-family: var(--ap-display);
+  font-size: clamp(2.25rem, 1.5rem + 2.2vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ap-ink);
+}
+
+.ap-hs-sentence {
+  max-width: 46ch;
+  margin: 6px 0 0;
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  color: var(--ap-ink-2);
+}
+
+.ap-hs-source {
+  margin: 8px 0 0;
+}
+
+.ap-hs-skel-number {
+  display: block;
+  width: 140px;
+  height: 44px;
+}
+
+.ap-hs-skel-line {
+  display: block;
+  width: min(100%, 320px);
+  height: 16px;
+  margin-top: 14px;
+}
+
+/* How an answer is made */
+
+.ap-hs-how-head .ap-h2 {
+  max-width: 760px;
+  margin-top: 12px;
+}
+
+.ap-hs-steps-wrap {
+  margin-top: 40px;
+}
+
+/*
+  Under 960px the markers sit in a narrow left column and the text beside them. The steps dissolve
+  into the grid, so each marker and its text share a row, and the pipe is one tall grid item in the
+  marker column. The pipe starts at the first marker's centre (22px down) and its negative bottom
+  margin pulls the end past the third row, the row gap and down to the fourth marker's centre
+  (28px gap plus 22px), so it ends exactly where the last marker does however tall the text is.
+*/
+.ap-hs-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 28px;
+}
+
+.ap-hs-step {
+  display: contents;
+}
+
+.ap-hs-marker {
+  position: relative;
+  z-index: 1;
+  grid-column: 1;
+  grid-row: var(--ap-hs-n);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ap-accent);
+  border-radius: 50%;
+  background: var(--ap-bg);
+  font-family: var(--ap-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ap-accent-ink);
+}
+
+.ap-hs-step-copy {
+  grid-column: 2;
+  grid-row: var(--ap-hs-n);
+  min-width: 0;
+}
+
+/* 9px centres the 26px title line against the 44px marker. */
+.ap-hs-step-copy .ap-h3 {
+  margin-top: 9px;
+}
+
+.ap-hs-step-copy .ap-muted {
+  margin-top: 8px;
+}
+
+.ap-hs-pipe {
+  position: relative;
+  z-index: 0;
+  grid-column: 1;
+  grid-row: 1 / 4;
+  justify-self: center;
+  width: 6px;
+  margin: 22px 0 -50px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 3px;
+  background: var(--ap-panel-2);
+}
+
+/* The pulse waits at the start, invisible, until the section is on screen. */
+.ap-hs-dot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--ap-accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ap-accent) 25%, transparent);
+  opacity: 0;
+  animation: ap-hs-travel-y 3.2s linear infinite paused;
+}
+
+.ap-hs-live .ap-hs-dot {
+  animation-play-state: running;
+}
+
+@keyframes ap-hs-travel-y {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes ap-hs-travel-x {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+/* What to do next */
+
+.ap-hs-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* A flex column, so the tile inside can grow to the full height of the cell without a percent height. */
+.ap-hs-fill {
+  display: flex;
+  flex-direction: column;
+}
+
+.ap-hs-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ap-hs-side > .ap-hs-fill {
+  flex: 1;
+}
+
+.ap-hs-next a.ap-tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* Lower specificity than a.ap-tile:hover in pages.css, so its hover border colour still shows over this resting one. */
+a.ap-hs-meter {
+  justify-content: space-between;
+  min-height: 320px;
+  padding: 36px;
+  border: 1px solid color-mix(in srgb, var(--ap-accent) 30%, transparent);
+  border-radius: 24px;
+  background: var(--ap-accent-tint);
+}
+
+a.ap-hs-small {
+  min-height: 152px;
+  padding: 28px;
+}
+
+.ap-hs-meter .ap-h2 {
+  max-width: 520px;
+  margin-top: 14px;
+}
+
+.ap-hs-meter .ap-text {
+  max-width: 460px;
+  margin-top: 12px;
+}
+
+.ap-hs-meter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.ap-hs-meter-mark {
+  display: block;
+  flex: none;
+  color: var(--ap-accent);
+  opacity: 0.3;
+}
+
+.ap-hs-small .ap-muted {
+  margin-top: 8px;
+}
+
+.ap-hs-arrow {
+  display: inline-block;
+  transition: transform 200ms var(--ap-ease);
+}
+
+a:hover .ap-hs-arrow,
+a:focus-visible .ap-hs-arrow {
+  transform: translateX(4px);
+}
+
+@media (min-width: 960px) {
+  .ap-hs-problem {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 64px;
+  }
+
+  /* The claim stays in view while its four numbers scroll past, below the floating header. */
+  .ap-hs-problem > :first-child {
+    position: sticky;
+    top: 112px;
+    align-self: start;
+  }
+
+  .ap-hs-next {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  /* One row of four. The pipe now runs sideways from the first marker's centre (22px in) to the
+     fourth's: three columns plus three 28px gaps, a quarter of the width and 21px, from the left edge. */
+  .ap-hs-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 28px;
+    row-gap: 0;
+  }
+
+  .ap-hs-step {
+    display: block;
+  }
+
+  .ap-hs-step-copy .ap-h3 {
+    margin-top: 18px;
+  }
+
+  .ap-hs-pipe {
+    position: absolute;
+    top: 19px;
+    left: 22px;
+    grid-column: auto;
+    grid-row: auto;
+    width: calc(75% + 21px);
+    height: 6px;
+    margin: 0;
+  }
+
+  .ap-hs-dot {
+    top: 50%;
+    left: 0;
+    margin: -5px 0 0 -5px;
+    animation-name: ap-hs-travel-x;
+  }
+}
+
+@media (max-width: 639px) {
+  a.ap-hs-meter {
+    padding: 24px;
+  }
+}
+
+/* Reduced motion: no pulse, no arrow move. The media query covers the first paint and the data mark covers the Lab's forced switch. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-hs-dot {
+    display: none;
+  }
+
+  .ap-hs-arrow {
+    transition: none;
+  }
+
+  a:hover .ap-hs-arrow,
+  a:focus-visible .ap-hs-arrow {
+    transform: none;
+  }
+}
+
+.ap-page[data-motion="reduced"] .ap-hs-dot {
+  display: none;
+}
+
+.ap-page[data-motion="reduced"] .ap-hs-arrow {
+  transition: none;
+}
+
+.ap-page[data-motion="reduced"] a:hover .ap-hs-arrow,
+.ap-page[data-motion="reduced"] a:focus-visible .ap-hs-arrow {
+  transform: none;
+}

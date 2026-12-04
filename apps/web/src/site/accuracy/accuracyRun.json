@@ -1,0 +1,107 @@
+{
+  "run": "2026-12-03T20:23:41.218Z",
+  "version": "0.12.0",
+  "rowsPerCity": 100,
+  "cities": [
+    {
+      "key": "detroit",
+      "drawn": 100,
+      "answered": 82,
+      "sameRecord": 82,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 2880
+    },
+    {
+      "key": "denver",
+      "drawn": 100,
+      "answered": 97,
+      "sameRecord": 97,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 2986
+    },
+    {
+      "key": "philadelphia",
+      "drawn": 100,
+      "answered": 92,
+      "sameRecord": 92,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 2933
+    },
+    {
+      "key": "dallas",
+      "drawn": 100,
+      "answered": 92,
+      "sameRecord": 92,
+      "wrongRecord": 0,
+      "classMoreSevere": 1,
+      "classMoreSevereMultiRecord": 1,
+      "medianMs": 2828
+    },
+    {
+      "key": "stlouis",
+      "drawn": 100,
+      "answered": 90,
+      "sameRecord": 90,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 3236
+    },
+    {
+      "key": "dc",
+      "drawn": 100,
+      "answered": 97,
+      "sameRecord": 97,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 2924
+    },
+    {
+      "key": "akron",
+      "drawn": 100,
+      "answered": 100,
+      "sameRecord": 100,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 3081
+    },
+    {
+      "key": "nys",
+      "drawn": 94,
+      "answered": 57,
+      "sameRecord": 57,
+      "wrongRecord": 0,
+      "classMoreSevere": 7,
+      "classMoreSevereMultiRecord": 7,
+      "medianMs": 2829
+    },
+    {
+      "key": "pittsburgh",
+      "drawn": 100,
+      "answered": 79,
+      "sameRecord": 79,
+      "wrongRecord": 0,
+      "classMoreSevere": 0,
+      "classMoreSevereMultiRecord": 0,
+      "medianMs": 2678
+    },
+    {
+      "key": "norfolk",
+      "drawn": 100,
+      "answered": 92,
+      "sameRecord": 92,
+      "wrongRecord": 0,
+      "classMoreSevere": 1,
+      "classMoreSevereMultiRecord": 1,
+      "medianMs": 2433
+    }
+  ]
+}

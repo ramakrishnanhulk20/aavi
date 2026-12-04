@@ -83,12 +83,16 @@ describe('local run', () => {
     for (const n of envLike) expect(listed.has(n), n).toBe(true);
   });
 
-  it('adds no page or layout beyond the homepage and the Lab, and no middleware file', () => {
+  it('adds no page or layout beyond the site pages and the Lab, and no middleware file', () => {
     const files = walk(join(webRoot, 'app')).map((f) => relative(join(webRoot, 'app'), f).split(sep).join('/'));
     expect(files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f)).sort()).toEqual([
+      'accuracy/page.tsx',
+      'cities/page.tsx',
       'lab/page.tsx',
       'layout.tsx',
+      'meter/page.tsx',
       'page.tsx',
+      'utilities/page.tsx',
     ]);
     for (const p of ['middleware.ts', 'middleware.js', 'src/middleware.ts', 'src/middleware.js', 'proxy.ts', 'src/proxy.ts']) {
       expect(existsSync(join(webRoot, p)), p).toBe(false);

@@ -1,0 +1,420 @@
+/*
+  The page primitives every page under src/site uses by class name. Tokens come from site.css, which the
+  SiteRoot loads first, so nothing here sets a colour of its own.
+*/
+
+.ap-wrap {
+  width: min(1200px, calc(100% - 32px));
+  margin-inline: auto;
+}
+
+.ap-page-head {
+  max-width: 840px;
+  padding-top: 148px;
+}
+
+.ap-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-accent-ink);
+}
+
+.ap-eyebrow svg {
+  display: block;
+  flex: none;
+  color: var(--ap-accent);
+}
+
+.ap-page-title {
+  margin: 18px 0 0;
+  font-family: var(--ap-display);
+  font-size: clamp(2.5rem, 1.4rem + 3.8vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  color: var(--ap-ink);
+  text-wrap: balance;
+}
+
+.ap-page-lead {
+  max-width: 680px;
+  margin: 22px 0 0;
+  font-family: var(--ap-body);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 30px;
+  color: var(--ap-ink-2);
+}
+
+.ap-section {
+  margin-top: 96px;
+}
+
+.ap-h2 {
+  margin: 0;
+  font-family: var(--ap-display);
+  font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ap-ink);
+  text-wrap: balance;
+}
+
+.ap-h3 {
+  margin: 0;
+  font-family: var(--ap-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--ap-ink);
+}
+
+.ap-text {
+  max-width: 68ch;
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 26px;
+  color: var(--ap-ink);
+}
+
+.ap-muted {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  color: var(--ap-ink-2);
+}
+
+.ap-fine {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--ap-ink-2);
+}
+
+.ap-mono {
+  font-family: var(--ap-mono);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--ap-ink);
+}
+
+/* Panels and tiles */
+
+.ap-panel,
+.ap-table-wrap {
+  border: 1px solid var(--ap-rule);
+  border-radius: 20px;
+  background: var(--ap-panel);
+}
+
+.ap-panel {
+  padding: 28px;
+}
+
+.ap-tile {
+  padding: 20px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 16px;
+  background: var(--ap-bg);
+}
+
+/* A tile that is a link also resets the browser's link colour and underline, which the tile's own text would inherit. */
+a.ap-tile,
+.ap-tile--link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 200ms, transform 200ms var(--ap-ease), box-shadow 200ms;
+}
+
+a.ap-tile:hover,
+.ap-tile--link:hover {
+  border-color: color-mix(in srgb, var(--ap-accent) 45%, var(--ap-rule));
+  transform: translateY(-2px);
+  box-shadow: var(--ap-shadow);
+}
+
+a.ap-tile:focus-visible,
+.ap-tile--link:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+/* Buttons */
+
+/* Buttons are both <button> and <a>, so the underline is cleared and the label is centred and kept on one line. */
+.ap-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ap-btn);
+  color: var(--ap-btn-ink);
+  font-family: var(--ap-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, transform 150ms;
+}
+
+.ap-button:hover:not(:disabled) {
+  background: var(--ap-btn-hover);
+  transform: translateY(-1px);
+}
+
+.ap-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ap-button:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-button--quiet {
+  border: 1px solid var(--ap-rule);
+  background: var(--ap-panel);
+  color: var(--ap-ink);
+}
+
+.ap-button--quiet:hover:not(:disabled) {
+  background: var(--ap-panel-2);
+}
+
+.ap-button--small {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Source links */
+
+.ap-cite {
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ap-ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--ap-rule);
+  text-underline-offset: 3px;
+}
+
+.ap-cite:hover {
+  color: var(--ap-accent-ink);
+  text-decoration-color: var(--ap-accent);
+}
+
+/* Tags */
+
+.ap-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: var(--ap-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ap-tag--ok {
+  background: var(--ap-accent-tint);
+  color: var(--ap-accent-ink);
+}
+
+.ap-tag--warn {
+  background: var(--ap-grr-tint);
+  color: var(--ap-grr-ink);
+}
+
+.ap-tag--bad {
+  background: var(--ap-lead-tint);
+  color: var(--ap-lead-ink);
+}
+
+.ap-tag--quiet {
+  background: var(--ap-panel-2);
+  color: var(--ap-ink-2);
+}
+
+.ap-tag--lead {
+  --ap-tag-dot: var(--ap-lead);
+  background: var(--ap-lead-tint);
+  color: var(--ap-lead-ink);
+}
+
+.ap-tag--grr {
+  --ap-tag-dot: var(--ap-grr);
+  background: var(--ap-grr-tint);
+  color: var(--ap-grr-ink);
+}
+
+.ap-tag--unknown {
+  --ap-tag-dot: var(--ap-unknown);
+  background: var(--ap-unknown-tint);
+  color: var(--ap-unknown-ink);
+}
+
+.ap-tag--nonlead {
+  --ap-tag-dot: var(--ap-nonlead);
+  background: var(--ap-nonlead-tint);
+  color: var(--ap-nonlead-ink);
+}
+
+/* Only the four class variants carry a dot, so a page never draws its own inside a class tag. */
+.ap-tag--lead::before,
+.ap-tag--grr::before,
+.ap-tag--unknown::before,
+.ap-tag--nonlead::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ap-tag-dot);
+}
+
+/* Tables */
+
+.ap-table-wrap {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.ap-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  color: var(--ap-ink);
+}
+
+.ap-table th {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ap-rule);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ap-ink-2);
+}
+
+.ap-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ap-rule);
+  vertical-align: top;
+}
+
+.ap-table tr:last-child > td {
+  border-bottom: 0;
+}
+
+/* A table with a footer group keeps the rule under the last body row. */
+.ap-table tbody:not(:last-child) tr:last-child > td {
+  border-bottom: 1px solid var(--ap-rule);
+}
+
+.ap-table td.num,
+.ap-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Loading placeholder */
+
+.ap-skel {
+  display: block;
+  border-radius: 6px;
+  background: var(--ap-panel-2);
+  animation: ap-skel-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ap-skel-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Phones */
+
+@media (max-width: 639px) {
+  .ap-page-head {
+    padding-top: 120px;
+  }
+
+  .ap-page-lead {
+    font-size: 17px;
+    line-height: 26px;
+  }
+
+  .ap-section {
+    margin-top: 64px;
+  }
+
+  .ap-panel {
+    padding: 20px;
+    border-radius: 16px;
+  }
+
+  .ap-table-wrap {
+    border-radius: 16px;
+  }
+}
+
+/* Reduced motion: the first paint is covered by the media query, and the data mark covers the Lab's forced switch. */
+
+@media (prefers-reduced-motion: reduce) {
+  a.ap-tile:hover,
+  .ap-tile--link:hover,
+  .ap-button:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .ap-skel {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
+.ap-page[data-motion="reduced"] a.ap-tile:hover,
+.ap-page[data-motion="reduced"] .ap-tile--link:hover,
+.ap-page[data-motion="reduced"] .ap-button:hover:not(:disabled) {
+  transform: none;
+}
+
+.ap-page[data-motion="reduced"] .ap-skel {
+  animation: none;
+  opacity: 0.8;
+}

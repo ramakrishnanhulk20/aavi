@@ -27,7 +27,15 @@ const ROUTES = [
 ];
 
 // The homepage and the development-only Lab. Each new page's own spec adds its line here.
-const PAGES = ['lab/page.tsx', 'layout.tsx', 'page.tsx'];
+const PAGES = [
+  'accuracy/page.tsx',
+  'cities/page.tsx',
+  'lab/page.tsx',
+  'layout.tsx',
+  'meter/page.tsx',
+  'page.tsx',
+  'utilities/page.tsx',
+];
 
 describe('route list', () => {
   it('holds exactly the four route handler files', () => {

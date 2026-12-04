@@ -1,0 +1,468 @@
+/*
+  The Cities page. The page primitives (.ap-panel, .ap-tile, .ap-tag, .ap-skel and the type classes) come from
+  pages.css. This file only holds what is particular to the counts, the bars and the tiles.
+*/
+
+/* One class colour per element, read by the bar segments, the legend swatches and the stat dots. */
+.ap-cities-tone--lead {
+  --ap-tone: var(--ap-lead);
+}
+
+.ap-cities-tone--grr {
+  --ap-tone: var(--ap-grr);
+}
+
+.ap-cities-tone--unknown {
+  --ap-tone: var(--ap-unknown);
+}
+
+.ap-cities-tone--nonlead {
+  --ap-tone: var(--ap-nonlead);
+}
+
+/* Totals */
+
+.ap-cities-sentence {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.ap-cities-bignum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 20px 0 0;
+}
+
+.ap-cities-bignum-n {
+  font-family: var(--ap-display);
+  font-size: clamp(2.5rem, 1.6rem + 2.6vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink);
+}
+
+.ap-cities-bignum-label {
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ap-ink-2);
+}
+
+/*
+  The bar's own background shows in the 2px gaps. It matches the surface the bar sits on: the panel for the
+  totals, the page colour inside a tile.
+*/
+.ap-cities-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin-top: 20px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--ap-bar-gap, var(--ap-panel));
+}
+
+.ap-cities-bar--small {
+  --ap-bar-gap: var(--ap-bg);
+  height: 8px;
+  margin-top: 16px;
+  border-radius: 4px;
+}
+
+.ap-cities-seg {
+  display: block;
+  flex: 0 0 auto;
+  height: 100%;
+  background: var(--ap-tone);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 900ms var(--ap-ease-draw);
+}
+
+.ap-cities-bar[data-drawn="true"] .ap-cities-seg {
+  transform: scaleX(1);
+}
+
+.ap-cities-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-cities-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ap-cities-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--ap-tone);
+}
+
+.ap-cities-legend-word {
+  font-weight: 600;
+  color: var(--ap-ink);
+}
+
+.ap-cities-legend-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink);
+}
+
+.ap-cities-legend-pct {
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink-2);
+}
+
+.ap-cities-fine {
+  margin-top: 16px;
+}
+
+/* The note row sits between the totals and the list. */
+
+.ap-cities-note-wrap {
+  margin-top: 16px;
+}
+
+.ap-panel.ap-cities-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.ap-cities-note .ap-tag {
+  flex: none;
+}
+
+.ap-cities-note-text {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ap-ink);
+}
+
+/* The list */
+
+.ap-cities-sorted {
+  margin-top: 10px;
+}
+
+.ap-cities-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-cities-grid--loading {
+  margin-top: 16px;
+}
+
+.ap-cities-item {
+  display: flex;
+  min-width: 0;
+}
+
+.ap-cities-cell {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/*
+  The tile is its own size container, so the four counts drop to two by two whenever the tile itself is narrow.
+  The window width alone cannot say that: the two-column list at 900px gives each tile far less room than one
+  column at 700px.
+*/
+.ap-cities-tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px;
+  overflow-wrap: break-word;
+  container-type: inline-size;
+}
+
+.ap-cities-row1 {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ap-cities-row1 .ap-tag {
+  flex: none;
+}
+
+.ap-cities-row2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 6px;
+}
+
+.ap-cities-nocount {
+  margin-top: 20px;
+}
+
+/*
+  Each stat spans three rows of the shared grid (label, count, share), so a label that wraps to three lines
+  pushes every count down together and the numbers stay on one line.
+*/
+.ap-cities-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: auto;
+  column-gap: 12px;
+  row-gap: 0;
+  margin: 20px 0 0;
+}
+
+@container (max-width: 479px) {
+  .ap-cities-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ap-cities-stat:nth-child(n + 3) {
+    margin-top: 12px;
+  }
+}
+
+.ap-cities-stat {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
+.ap-cities-stat dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ap-body);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-cities-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ap-tone);
+}
+
+.ap-cities-stat dd {
+  margin: 0;
+}
+
+.ap-cities-stat-n {
+  margin-top: 6px;
+  font-family: var(--ap-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink);
+}
+
+.ap-cities-stat-share {
+  font-family: var(--ap-body);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink-2);
+}
+
+.ap-cities-trend {
+  margin-top: 20px;
+}
+
+.ap-cities-foot {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.ap-cities-flag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/*
+  The line is drawn in by a clip that opens from the left. A dash offset cannot do it: with a non-scaling stroke
+  the browser counts dashes in screen pixels and ignores pathLength, so the line comes out broken.
+*/
+
+.ap-spark {
+  margin: 8px 0;
+}
+
+.ap-spark-svg {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+
+.ap-spark-area {
+  fill: color-mix(in srgb, var(--ap-accent) 14%, transparent);
+  stroke: none;
+}
+
+.ap-spark-line {
+  fill: none;
+  stroke: var(--ap-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  clip-path: inset(-4px 100% -4px -4px);
+  transition: clip-path 900ms var(--ap-ease-draw);
+}
+
+.ap-spark[data-drawn="true"] .ap-spark-line {
+  clip-path: inset(-4px -4px -4px -4px);
+}
+
+/* How the count works */
+
+.ap-cities-how {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.ap-cities-how-text {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ap-cities-how-text .ap-h2 {
+  margin-bottom: 4px;
+}
+
+.ap-cities-how-link {
+  justify-self: start;
+}
+
+/* Loading and failed */
+
+.ap-cities-skel-sentence {
+  width: 60%;
+  height: 28px;
+}
+
+.ap-cities-skel-bar {
+  width: 100%;
+  height: 14px;
+  margin-top: 24px;
+  border-radius: 7px;
+}
+
+.ap-cities-skel-legend {
+  width: 80%;
+  height: 18px;
+  margin-top: 16px;
+}
+
+.ap-cities-skel-title {
+  width: 55%;
+  height: 24px;
+}
+
+.ap-cities-skel-sub {
+  width: 75%;
+  height: 16px;
+  margin-top: 10px;
+}
+
+.ap-cities-skel-stats {
+  width: 100%;
+  height: 64px;
+  margin-top: 20px;
+}
+
+.ap-cities-skel-thin {
+  width: 100%;
+  height: 8px;
+  margin-top: 16px;
+  border-radius: 4px;
+}
+
+.ap-cities-skel-spark {
+  width: 100%;
+  height: 48px;
+  margin-top: 20px;
+}
+
+.ap-cities-failed-text {
+  margin-top: 8px;
+}
+
+.ap-cities-retry {
+  margin-top: 20px;
+}
+
+@media (min-width: 900px) {
+  .ap-cities-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .ap-cities-how {
+    grid-template-columns: 7fr 5fr;
+  }
+}
+
+/* Reduced motion: the first paint is covered by the media query, and the data mark covers the Lab's forced switch. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-cities-seg {
+    transform: none;
+    transition: none;
+  }
+
+  .ap-spark-line {
+    clip-path: none;
+    transition: none;
+  }
+}
+
+.ap-page[data-motion="reduced"] .ap-cities-seg {
+  transform: none;
+  transition: none;
+}
+
+.ap-page[data-motion="reduced"] .ap-spark-line {
+  clip-path: none;
+  transition: none;
+}

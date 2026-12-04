@@ -134,6 +134,9 @@ describe('shapeCities', () => {
     it('lists the days whose hash differs from the last good one', () => {
       const rows = [
         censusRow('dc', at(4 * DAY_MS)),
+        censusRow('dc', at(3 * DAY_MS)),
+        censusRow('dc', at(2 * DAY_MS)),
+        censusRow('dc', at(1 * DAY_MS)),
         fieldsRow('dc', at(4 * DAY_MS), HASH_A),
         fieldsRow('dc', at(3 * DAY_MS), HASH_A),
         fieldsRow('dc', at(2 * DAY_MS), HASH_B),

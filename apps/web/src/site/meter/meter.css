@@ -1,0 +1,469 @@
+/*
+  The meter check. The page primitives (ap-panel, ap-tile, ap-button, ap-tag and the rest) come from
+  pages.css. Every rule here sits under .ap-meter so it wins over a primitive of the same weight whichever
+  file the bundler loads first.
+*/
+
+.ap-section.ap-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 56px;
+}
+
+@media (min-width: 960px) {
+  .ap-section.ap-meter {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 48px;
+  }
+}
+
+/* Progress: the rail from 960px up, the bar above the card under it */
+
+.ap-meter .ap-meter-rail-col {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .ap-meter .ap-meter-rail-col {
+    display: block;
+    position: sticky;
+    top: 100px;
+    align-self: start;
+  }
+}
+
+.ap-meter .ap-meter-rail {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-meter .ap-meter-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--ap-ink-2);
+}
+
+.ap-meter .ap-meter-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 50%;
+  transition: background-color 200ms, border-color 200ms;
+}
+
+.ap-meter .ap-meter-rail-item[data-state="done"] .ap-meter-dot {
+  border-color: var(--ap-accent);
+  background: var(--ap-accent);
+}
+
+.ap-meter .ap-meter-rail-item[data-state="current"] {
+  font-weight: 600;
+  color: var(--ap-ink);
+}
+
+.ap-meter .ap-meter-rail-item[data-state="current"] .ap-meter-dot {
+  border: 2px solid var(--ap-accent);
+  background: var(--ap-accent-tint);
+}
+
+.ap-meter .ap-meter-rail-item[data-state="skipped"] .ap-meter-rail-name {
+  opacity: 0.5;
+}
+
+.ap-meter .ap-meter-rail-item[data-state="skipped"] .ap-meter-dot {
+  border-color: var(--ap-rule);
+  background: var(--ap-rule);
+}
+
+.ap-meter .ap-meter-bar {
+  margin-bottom: 14px;
+}
+
+@media (min-width: 960px) {
+  .ap-meter .ap-meter-bar {
+    display: none;
+  }
+}
+
+.ap-meter .ap-meter-track {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ap-panel-2);
+}
+
+.ap-meter .ap-meter-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ap-accent);
+  transition: width 300ms var(--ap-ease);
+}
+
+.ap-meter .ap-meter-main {
+  min-width: 0;
+}
+
+/* The step card */
+
+.ap-meter .ap-meter-card {
+  padding: 36px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .ap-meter .ap-meter-card {
+    padding: 22px;
+  }
+}
+
+/* The heading takes focus only so a screen reader starts on the new question. It is not a control, so it shows no ring. */
+.ap-meter .ap-meter-heading:focus,
+.ap-meter .ap-meter-heading:focus-visible {
+  outline: none;
+}
+
+.ap-meter .ap-meter-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: left;
+  color: var(--ap-ink-2);
+  cursor: pointer;
+  transition: color 150ms;
+}
+
+.ap-meter .ap-meter-text-button:hover {
+  color: var(--ap-ink);
+}
+
+.ap-meter .ap-meter-back {
+  margin-bottom: 12px;
+}
+
+.ap-meter .ap-meter-help {
+  margin-top: 12px;
+  color: var(--ap-ink-2);
+}
+
+.ap-meter .ap-meter-answers {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.ap-meter .ap-meter-answer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 16px 20px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 14px;
+  background: var(--ap-bg);
+  font-family: var(--ap-body);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--ap-ink);
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+
+.ap-meter .ap-meter-answer:hover {
+  border-color: var(--ap-accent);
+  background: var(--ap-accent-tint);
+}
+
+.ap-meter .ap-meter-answer:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-meter .ap-meter-answer-arrow {
+  flex: none;
+  color: var(--ap-ink-2);
+}
+
+/* Before you start */
+
+.ap-meter .ap-meter-start {
+  display: grid;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.ap-meter .ap-meter-handoff {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.ap-meter .ap-meter-handoff .ap-tag {
+  align-items: flex-start;
+  white-space: normal;
+  text-align: left;
+}
+
+.ap-meter .ap-meter-handoff .ap-tag::before {
+  margin-top: 5px;
+}
+
+.ap-meter .ap-meter-address {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ap-meter .ap-meter-field {
+  display: grid;
+  gap: 8px;
+}
+
+.ap-meter .ap-meter-label {
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ap-ink);
+}
+
+.ap-meter .ap-meter-input,
+.ap-meter .ap-meter-select {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 12px;
+  background: var(--ap-bg);
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ap-ink);
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.ap-meter .ap-meter-input::placeholder {
+  color: var(--ap-ink-2);
+  opacity: 1;
+}
+
+.ap-meter .ap-meter-input:hover:not(:focus),
+.ap-meter .ap-meter-select:hover:not(:focus) {
+  border-color: color-mix(in srgb, var(--ap-ink-2) 45%, var(--ap-rule));
+}
+
+.ap-meter .ap-meter-input:focus,
+.ap-meter .ap-meter-input:focus-visible,
+.ap-meter .ap-meter-select:focus,
+.ap-meter .ap-meter-select:focus-visible {
+  outline: none;
+  border-color: var(--ap-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ap-accent) 22%, transparent);
+}
+
+.ap-meter .ap-meter-careful {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ap-meter .ap-meter-careful .ap-tag {
+  flex: none;
+}
+
+.ap-meter .ap-meter-slot {
+  height: 52px;
+}
+
+/* Photos */
+
+.ap-meter .ap-meter-photos {
+  margin-top: 24px;
+}
+
+.ap-meter .ap-meter-file-label[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.ap-meter .ap-meter-file:focus-visible + .ap-meter-file-label {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-meter .ap-meter-photo-error {
+  margin-top: 10px;
+  color: var(--ap-lead-ink);
+}
+
+.ap-meter .ap-meter-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-meter .ap-meter-thumb {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  width: 96px;
+}
+
+.ap-meter .ap-meter-thumb img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border: 1px solid var(--ap-rule);
+  border-radius: 10px;
+}
+
+/* Result */
+
+.ap-meter .ap-meter-finding {
+  margin: 20px 0 0;
+  font-family: var(--ap-display);
+  font-size: clamp(2.25rem, 1.4rem + 2.8vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.ap-meter .ap-meter-finding--lead {
+  color: var(--ap-lead);
+}
+
+.ap-meter .ap-meter-finding--grr {
+  color: var(--ap-grr);
+}
+
+.ap-meter .ap-meter-finding--nonlead {
+  color: var(--ap-nonlead);
+}
+
+.ap-meter .ap-meter-finding--unknown {
+  color: var(--ap-unknown);
+}
+
+.ap-meter .ap-meter-finding + .ap-text {
+  margin-top: 16px;
+}
+
+.ap-meter .ap-text + .ap-text {
+  margin-top: 12px;
+}
+
+.ap-meter .ap-meter-epa {
+  margin: 10px 0 0;
+}
+
+.ap-meter .ap-meter-limits {
+  margin-top: 14px;
+}
+
+.ap-meter .ap-meter-compare {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+.ap-meter .ap-meter-send {
+  margin-top: 20px;
+}
+
+.ap-meter .ap-meter-send .ap-muted {
+  margin-top: 8px;
+}
+
+.ap-meter .ap-meter-quote {
+  margin: 12px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--ap-accent);
+  font-family: var(--ap-body);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ap-ink);
+}
+
+.ap-meter .ap-meter-quote p {
+  margin: 0;
+}
+
+.ap-meter .ap-meter-quote-link {
+  display: inline-block;
+  margin: 6px 0 0 16px;
+}
+
+.ap-meter .ap-meter-send .ap-button {
+  margin-top: 16px;
+  max-width: 100%;
+}
+
+.ap-meter .ap-meter-call {
+  margin-top: 14px;
+}
+
+.ap-meter .ap-meter-tel {
+  font-weight: 600;
+  color: var(--ap-ink);
+  text-underline-offset: 3px;
+}
+
+.ap-meter .ap-meter-tel:hover {
+  color: var(--ap-accent-ink);
+}
+
+.ap-meter .ap-meter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.ap-meter .ap-meter-kept {
+  margin-top: 14px;
+}
+
+.ap-meter .ap-meter-failed {
+  margin-top: 10px;
+  color: var(--ap-lead-ink);
+}
+
+/* Reduced motion: the bar jumps and nothing slides. The step change falls back to a fade in the component. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-meter .ap-meter-fill {
+    transition: none;
+  }
+}
+
+.ap-page[data-motion="reduced"] .ap-meter .ap-meter-fill {
+  transition: none;
+}

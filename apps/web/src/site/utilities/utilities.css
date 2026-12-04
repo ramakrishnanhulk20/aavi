@@ -1,0 +1,333 @@
+/*
+  What is special to the for-utilities page. The shared page primitives (wrap, head, section, type, panel, tile,
+  button, cite, skeleton) live in pages.css and are used by class name, so nothing here repeats them.
+*/
+
+.ap-util-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+/* Section 1: the problem, with the three numbers beside it */
+
+.ap-util-need {
+  display: grid;
+  align-items: start;
+  gap: 40px;
+}
+
+.ap-util-need-text {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.ap-util-need-cite {
+  margin: 16px 0 0;
+}
+
+.ap-util-stats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-util-stat {
+  padding: 22px 0;
+  border-top: 1px solid var(--ap-rule);
+}
+
+/* The live row can be left out, so the closing rule belongs to whichever row is last. */
+.ap-util-stat:last-child {
+  border-bottom: 1px solid var(--ap-rule);
+}
+
+.ap-util-num {
+  margin: 0;
+  font-family: var(--ap-display);
+  font-size: clamp(2.25rem, 1.5rem + 2.2vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--ap-ink);
+}
+
+.ap-util-skel {
+  width: 120px;
+  height: 40px;
+}
+
+.ap-util-stat-text {
+  max-width: 46ch;
+  margin: 6px 0 0;
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  color: var(--ap-ink-2);
+}
+
+/* The loading bar sits directly above its sentence, so the sentence needs less room than under a number. */
+.ap-util-skel + .ap-util-stat-text {
+  margin-top: 10px;
+}
+
+.ap-util-stat-cite {
+  margin: 8px 0 0;
+}
+
+/* Section 2: three steps on a rail */
+
+.ap-util-steps {
+  position: relative;
+  margin-top: 36px;
+}
+
+.ap-util-step-list {
+  display: grid;
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-util-step {
+  position: relative;
+  padding-left: 52px;
+}
+
+.ap-util-step-num {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--ap-accent);
+  border-radius: 50%;
+  background: var(--ap-bg);
+  font-family: var(--ap-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ap-accent-ink);
+}
+
+/* On a phone the circle sits beside the heading, so the heading's first line is centred on it. */
+.ap-util-step .ap-h3 {
+  margin-top: 5px;
+}
+
+.ap-util-step .ap-muted {
+  margin-top: 8px;
+}
+
+/*
+  Phone rail: one piece from each circle to the next, so the line ends on the last circle and does not trail down
+  beside its text. The second piece waits for the first, so the two read as one line filling downward.
+*/
+.ap-util-step:not(:last-child)::before,
+.ap-util-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  left: 16px;
+  width: 4px;
+  height: calc(100% + 28px);
+  border-radius: 2px;
+}
+
+.ap-util-step:not(:last-child)::before {
+  background: var(--ap-panel-2);
+}
+
+.ap-util-step:not(:last-child)::after {
+  background: var(--ap-accent);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 600ms var(--ap-ease-draw);
+}
+
+.ap-util-steps[data-filled="true"] .ap-util-step:not(:last-child)::after {
+  transform: scaleY(1);
+}
+
+.ap-util-steps[data-filled="true"] .ap-util-step:nth-child(2)::after {
+  transition-delay: 600ms;
+}
+
+.ap-util-rail {
+  display: none;
+}
+
+.ap-util-rail-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ap-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1200ms var(--ap-ease-draw);
+}
+
+.ap-util-steps[data-filled="true"] .ap-util-rail-fill {
+  transform: scaleX(1);
+}
+
+/* Section 3: what you get */
+
+.ap-util-tiles {
+  display: grid;
+  gap: 16px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-util-tile svg {
+  display: block;
+  color: var(--ap-accent);
+}
+
+.ap-util-tile .ap-h3 {
+  margin-top: 14px;
+}
+
+.ap-util-tile .ap-muted {
+  margin-top: 8px;
+}
+
+/* Section 4: landlords and sellers */
+
+/* These four also carry a shared type class that sets margin 0, so they name both classes to win whatever the load order. */
+.ap-text.ap-util-owners-text {
+  margin-top: 12px;
+}
+
+.ap-fine.ap-util-owners-fine {
+  margin-top: 14px;
+}
+
+.ap-util-rules {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ap-body);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--ap-ink);
+}
+
+/* The tint is a panel with its own look, so these selectors name both classes to win over the shared panel rules. */
+.ap-panel.ap-util-bring {
+  display: grid;
+  align-items: center;
+  gap: 24px;
+  padding: 40px;
+  border-radius: 24px;
+  background: var(--ap-accent-tint);
+  scroll-margin-top: 96px;
+}
+
+.ap-text.ap-util-bring-text {
+  margin-top: 12px;
+}
+
+.ap-util-bring-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Section 6: who pays */
+
+.ap-text.ap-util-pays-text {
+  margin-top: 10px;
+}
+
+@media (max-width: 639px) {
+  .ap-panel.ap-util-bring {
+    padding: 24px;
+  }
+}
+
+@media (min-width: 760px) {
+  .ap-util-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 960px) {
+  .ap-util-need {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 56px;
+  }
+
+  .ap-util-step-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .ap-util-step {
+    padding-left: 0;
+  }
+
+  .ap-util-step-num {
+    position: relative;
+  }
+
+  .ap-util-step .ap-h3 {
+    margin-top: 18px;
+  }
+
+  .ap-util-step:not(:last-child)::before,
+  .ap-util-step:not(:last-child)::after {
+    display: none;
+  }
+
+  /* From the centre of the first circle to the centre of the third: two columns and the two gaps between them. */
+  .ap-util-rail {
+    position: absolute;
+    top: 16px;
+    left: 18px;
+    display: block;
+    width: calc((100% - 64px) / 3 * 2 + 64px);
+    height: 4px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--ap-panel-2);
+  }
+
+  .ap-panel.ap-util-bring {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 40px;
+  }
+
+  .ap-util-bring-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* Reduced motion: the first paint is covered by the media query, and the data mark covers the Lab's forced switch. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-util-rail-fill,
+  .ap-util-step:not(:last-child)::after {
+    transform: none;
+    transition: none;
+  }
+}
+
+.ap-page[data-motion="reduced"] .ap-util-rail-fill,
+.ap-page[data-motion="reduced"] .ap-util-step:not(:last-child)::after {
+  transform: none;
+  transition: none;
+}

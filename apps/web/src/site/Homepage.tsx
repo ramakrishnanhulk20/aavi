@@ -5,14 +5,19 @@ import type LenisClass from 'lenis'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { networkSource } from '../client/networkSource'
-import type { CitiesBody, CountBody, DataSource } from '../client/types'
+import type { AnswerBody, CitiesBody, CountBody, DataSource } from '../client/types'
 import { buildAnswerView, type AnswerView } from '../ui/answerModel'
 import type { Load } from '../ui/countModel'
 import { STATUS_DELAY_MS, homeReducer, inFlight, initialHomeState, isBusy, type Screen } from '../ui/homeState'
 import { useReducedMotion } from '../ui/ReducedMotion'
 import { HeroLookup } from './HeroLookup'
+import { HomeSections } from './HomeSections'
+import './pages.css'
 import { RecordWindow } from './RecordWindow'
+import './shell.css'
+import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
+import { TonightPanel } from './TonightPanel'
 import { UtilityRow } from './UtilityRow'
 import type { WindowScreen } from './windowTypes'
 
@@ -38,6 +43,15 @@ function windowScreenFor(screen: Screen, view: AnswerView | null, citiesCount: n
     case 'answer':
       return view === null ? { kind: 'idle' } : { kind: 'answer', view, requestId: screen.request.id }
   }
+}
+
+// The steps for tonight and the meter check help after an answer, and also when no utility covers the address.
+function tonightFor(screen: Screen): { answer: AnswerBody | null } | null {
+  if (screen.kind === 'answer') return { answer: screen.answer }
+  if (screen.kind === 'non-answer' && (screen.state.state === 'not-covered' || screen.state.state === 'could-not-confirm-utility')) {
+    return { answer: null }
+  }
+  return null
 }
 
 export function Homepage({ source = networkSource, onControls }: HomepageProps) {
@@ -66,6 +80,7 @@ export function Homepage({ source = networkSource, onControls }: HomepageProps) 
   const view = useMemo(() => (answer === null ? null : buildAnswerView(answer)), [answer])
   const windowScreen = useMemo(() => windowScreenFor(screen, view, citiesCount), [screen, view, citiesCount])
   const arrivedId = screen.kind === 'answer' || screen.kind === 'non-answer' ? screen.request.id : null
+  const tonight = tonightFor(screen)
 
   useLayoutEffect(() => {
     stateRef.current = state
@@ -148,6 +163,12 @@ export function Homepage({ source = networkSource, onControls }: HomepageProps) 
     input.focus({ preventScroll: true })
   }, [])
 
+  // The other pages link to /#lookup. Lenis may not have started yet, so this uses the same plain scroll the
+  // header button falls back to.
+  useEffect(() => {
+    if (window.location.hash === '#lookup') lookUp()
+  }, [lookUp])
+
   const choose = useCallback((choice: string) => dispatch({ type: 'choose', choice }), [])
 
   const fix = useCallback(() => {
@@ -169,9 +190,11 @@ export function Homepage({ source = networkSource, onControls }: HomepageProps) 
 
   return (
     <div className="ap-page" data-motion={reduced ? 'reduced' : undefined}>
-      <SiteHeader onLookUp={lookUp} />
+      <SiteHeader onLookUp={lookUp} current="home" />
       <main>
-        <HeroLookup state={state} busy={busy} count={count} cities={cities} inputRef={inputRef} dispatch={dispatch} />
+        <div id="lookup">
+          <HeroLookup state={state} busy={busy} count={count} cities={cities} inputRef={inputRef} dispatch={dispatch} />
+        </div>
         <RecordWindow
           screen={windowScreen}
           reducedMotion={reduced}
@@ -181,8 +204,11 @@ export function Homepage({ source = networkSource, onControls }: HomepageProps) 
           headingRef={headingRef}
           windowRef={windowRef}
         />
+        {tonight !== null && <TonightPanel answer={tonight.answer} cities={cities} />}
         <UtilityRow cities={cities} />
+        <HomeSections count={count} />
       </main>
+      <SiteFooter />
     </div>
   )
 }
