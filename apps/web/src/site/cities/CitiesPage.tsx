@@ -157,10 +157,7 @@ function Totals({ entries }: { entries: readonly CityEntry[] }) {
 }
 
 function StaleNote({ entries }: { entries: readonly CityEntry[] }) {
-  const needLook = entries.filter((entry) => {
-    const state = health(entry)
-    return state === 'stale' || state === 'failed'
-  }).length
+  const needLook = entries.filter((entry) => entry.stale).length
   if (needLook === 0) return null
   return (
     <Reveal className="ap-cities-note-wrap">

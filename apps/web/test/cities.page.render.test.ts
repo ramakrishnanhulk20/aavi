@@ -205,18 +205,29 @@ describe('a list with every kind of health', () => {
     fieldsChangedOn: [] as string[],
     countDrops: [] as string[],
   }
+  const failedDay = { day: '2026-12-03', status: 'feed-error', total: null, counts: null }
+  // B's latest day failed but the route marks it stale: false, so the note must not count it. C is stale with no days
+  // at all, so the note must count it.
   const mixed: CityEntry[] = [
     { ...base, key: 'a', name: 'A Water', city: 'Alpha', status: 'ok', takenAt: '2026-12-03T06:05:00.000Z', stale: true, days: [day(2, 50), day(3, 40)] },
-    { ...base, key: 'b', name: 'B Water', city: null, status: 'feed-error', takenAt: '2026-12-03T07:30:00.000Z', stale: true, days: [day(2, 30), { day: '2026-12-03', status: 'feed-error', total: null, counts: null }], fieldsChangedOn: ['2026-12-02', '2026-12-03'], countDrops: ['2026-12-03'] },
+    { ...base, key: 'b', name: 'B Water', city: null, status: 'feed-error', takenAt: '2026-12-03T07:30:00.000Z', stale: false, days: [day(2, 30), failedDay], fieldsChangedOn: ['2026-12-02', '2026-12-03'], countDrops: ['2026-12-03'] },
     { ...base, key: 'c', name: 'C Water', city: 'Gamma', status: null, takenAt: null, stale: true, days: [] },
     { ...base, key: 'd', name: 'D Water', city: 'Delta', status: 'ok', takenAt: '2026-12-03T06:05:00.000Z', stale: false, days: [day(3, 20)] },
   ]
   const markup = renderToString(createElement(CitiesView, { entries: mixed }))
   const text = plain(markup)
 
-  it('shows the note with how many sources need a look', () => {
+  it('shows the note with how many sources are stale', () => {
     expect(markup).toContain('<span class="ap-tag ap-tag--warn">Needs a look</span>')
     expect(text).toContain('2 of 4 sources have no fresh count in the last 36 hours. Lookups still read each utility live.')
+  })
+
+  it('counts a stale source with no days, and leaves out a failed latest day that is not stale', () => {
+    const failedTwice = [{ ...mixed[1]!, key: 'e' }, { ...mixed[1]!, key: 'f' }, mixed[2]!]
+    const counted = plain(renderToString(createElement(CitiesView, { entries: failedTwice })))
+    expect(counted).toContain('1 of 3 sources have no fresh count in the last 36 hours. Lookups still read each utility live.')
+    const none = plain(renderToString(createElement(CitiesView, { entries: [mixed[1]!, mixed[3]!] })))
+    expect(none).not.toContain('Needs a look')
   })
 
   it('shows the right tag and words for each health', () => {

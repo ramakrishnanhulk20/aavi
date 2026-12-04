@@ -203,6 +203,13 @@ describe('try to break it', () => {
     expect(html).toContain('>Hostile addresses</h3>')
   })
 
+  // The failure line shows only after the rules chunk fails to load. That needs a click and a failing import, which
+  // static markup cannot do, so this checks only that the first paint does not carry it.
+  it('does not show the load-failure line before anything has run', () => {
+    const html = renderToStaticMarkup(createElement(BreakIt))
+    expect(html).not.toContain('The test code did not load')
+  })
+
   it('shows an address cut to 48 characters with an ellipsis, and a control character as its code', () => {
     expect(shownAddress('A'.repeat(2000))).toBe(`${'A'.repeat(48)}…`)
     expect(shownAddress('../../../etc/passwd')).toBe('../../../etc/passwd')
@@ -214,12 +221,12 @@ describe('try to break it', () => {
     expect(hostileVerdict({ state: 'refused', reason: 'bad-body', retryAfterSeconds: null })).toEqual({ tone: 'ok', text: 'Refused: bad-body' })
     expect(hostileVerdict({ state: 'address-not-found' })).toEqual({ tone: 'ok', text: 'No record: address-not-found' })
     expect(hostileVerdict({ state: 'not-covered' })).toEqual({ tone: 'ok', text: 'No record: not-covered' })
-    expect(hostileVerdict({ state: 'offline' })).toEqual({ tone: 'quiet', text: 'No reply' })
+    expect(hostileVerdict({ state: 'offline' })).toEqual({ tone: 'quiet', text: 'No reply: check your connection and send it again' })
     expect(hostileVerdict({ state: 'refused', reason: 'too-many-requests', retryAfterSeconds: 30 })).toEqual({
       tone: 'quiet',
       text: 'Not tested: too many lookups, try again in a minute',
     })
-    expect(hostileVerdict({ state: 'unreadable' })).toEqual({ tone: 'quiet', text: 'No reply' })
+    expect(hostileVerdict({ state: 'unreadable' })).toEqual({ tone: 'quiet', text: 'No reply: check your connection and send it again' })
   })
 
   it('reads an answer as a failure', () => {

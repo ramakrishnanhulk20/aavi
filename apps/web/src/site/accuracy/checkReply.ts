@@ -147,7 +147,7 @@ export function drawProblemText(label: string, reply: Exclude<CheckReply, { kind
   switch (reply.kind) {
     case 'failed':
       return reply.state === 'source-changed'
-        ? `The ${label} feed changed shape, so Aavi refused to read it. The daily count flags this.`
+        ? `The ${label} feed changed shape, so Aavi stops reading it until a person checks the change. Pick another utility to draw from.`
         : `The ${label} feed did not answer in time. Try again, or pick another utility.`
     case 'refused':
       return reply.retryAfterSeconds === null

@@ -60,7 +60,7 @@ export function hostileVerdict(reply: ParsedReply | { state: 'offline' }): Hosti
       return { tone: 'ok', text: `Refused: ${reply.reason}` }
     case 'offline':
     case 'unreadable':
-      return { tone: 'quiet', text: 'No reply' }
+      return { tone: 'quiet', text: 'No reply: check your connection and send it again' }
     default:
       return { tone: 'ok', text: `No record: ${reply.state}` }
   }
@@ -78,11 +78,13 @@ type Sent = { kind: 'sending' } | { kind: 'done'; verdict: HostileVerdict }
 export function BreakIt() {
   const [rules, setRules] = useState<Record<string, RuleState>>(IDLE_STATES)
   const [running, setRunning] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [sent, setSent] = useState<Record<number, Sent>>({})
 
   async function runRules() {
     if (running) return
     setRunning(true)
+    setLoadFailed(false)
     setRules(IDLE_STATES)
     try {
       const { RULES } = await import('./breakItRules')
@@ -94,8 +96,9 @@ export function BreakIt() {
         await nextTask()
       }
     } catch {
-      // The code for the rules did not load. Every row goes back to "Not run" so the button can be tried again.
+      // The code for the rules did not load. Every row goes back to "Not run" and a line says why, so the button can be tried again.
       setRules(IDLE_STATES)
+      setLoadFailed(true)
     } finally {
       setRunning(false)
     }
@@ -122,6 +125,11 @@ export function BreakIt() {
         <button type="button" className="ap-button ap-acc-go" disabled={running} onClick={() => void runRules()}>
           Run 3,000 random cases
         </button>
+        {loadFailed ? (
+          <p className="ap-fine" role="status">
+            The test code did not load. Check your connection, then press the button again.
+          </p>
+        ) : null}
         <ul className="ap-acc-rules" aria-live="polite">
           {RULE_LIST.map((rule) => (
             <li key={rule.id} className="ap-acc-rule">

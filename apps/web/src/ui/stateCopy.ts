@@ -73,7 +73,7 @@ export function stateCopy(state: NonAnswer, context: StateContext): StateText {
     case 'source-changed':
       return {
         title: 'Your utility changed how it publishes this record.',
-        body: 'Aavi stops answering for this utility until a person checks the change, so you never see a misread record.',
+        body: 'Aavi stops answering for this utility until a person checks the change, so you never see a misread record. Your utility can tell you what its record says about your line, and the steps below lower lead from any pipe.',
       }
     case 'refused': {
       if (state.reason !== 'too-many-requests') {

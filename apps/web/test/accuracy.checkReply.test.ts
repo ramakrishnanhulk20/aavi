@@ -240,7 +240,7 @@ describe('cityLabel and drawProblemText', () => {
       'The Denver feed did not answer in time. Try again, or pick another utility.',
     )
     expect(drawProblemText('Denver', { kind: 'failed', state: 'source-changed' })).toBe(
-      'The Denver feed changed shape, so Aavi refused to read it. The daily count flags this.',
+      'The Denver feed changed shape, so Aavi stops reading it until a person checks the change. Pick another utility to draw from.',
     )
     expect(drawProblemText('Denver', { kind: 'refused', retryAfterSeconds: 42 })).toBe('Too many draws from this browser. Try again in 42 seconds.')
     expect(drawProblemText('Denver', { kind: 'refused', retryAfterSeconds: 1 })).toBe('Too many draws from this browser. Try again in 1 second.')

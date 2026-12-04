@@ -82,7 +82,7 @@ describe('state copy, word for word', () => {
   it('says the utility changed how it publishes', () => {
     expect(stateCopy({ state: 'source-changed' }, {})).toEqual({
       title: 'Your utility changed how it publishes this record.',
-      body: 'Aavi stops answering for this utility until a person checks the change, so you never see a misread record.',
+      body: 'Aavi stops answering for this utility until a person checks the change, so you never see a misread record. Your utility can tell you what its record says about your line, and the steps below lower lead from any pipe.',
     })
   })
 
