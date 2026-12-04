@@ -272,11 +272,27 @@
   overflow-x: auto;
 }
 
+/* pele writes max-width:100% on each drawing's own style attribute, so only !important can lift it. Sizes come from Mermaid.tsx:
+   a drawing never grows past its own width and never shrinks below --diagram-min; past that, the figure scrolls. */
 .docs-diagram svg {
   display: block;
-  max-width: 100%;
+  width: min(var(--diagram-w, 100%), max(100%, var(--diagram-min, 100%)));
+  max-width: none !important;
   height: auto;
   margin: 0 auto;
+}
+
+.docs-diagram-hint {
+  display: none;
+  position: sticky;
+  left: 0;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--color-fd-muted-foreground);
+}
+
+.docs-diagram-hint--always {
+  display: block;
 }
 
 /* Tables scroll inside the wrapper the docs components put around them. */
@@ -333,5 +349,9 @@
 @media (max-width: 639.98px) {
   .docs-diagram {
     padding: 16px;
+  }
+
+  .docs-diagram-hint {
+    display: block;
   }
 }
