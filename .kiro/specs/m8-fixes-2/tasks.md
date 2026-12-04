@@ -1036,15 +1036,17 @@ Rules for tasks 37 to 47 (they add to the rules above and replace any rule that 
     - _Requirements: 18.10, 27.5, 27.6, 27.7, 28.16, 28.17, 28.18, 28.19, 28.20_
     - Result, 3 Dec 20:23 UTC, engine 0.12.0, written to `docs/accuracy.md` and `docs/accuracy.json`: all ten cities pass. 994 drawn (nys 94: 3 timeouts and 3 feed errors), 878 answered, 878 same record, 0 wrong record, 0 less severe, 0 near-miss matched, 9 more severe, all multi-record (nys 7, dallas 1, norfolk 1), 21 could-not-confirm-unique-match, median 2,902 ms. No stop rule was hit.
     - Per city, answered and median ms, first rerun then this one: detroit 64 / 82, 2,475 / 2,880; denver 93 / 97, 2,531 / 2,986; philadelphia 91 / 92, 2,653 / 2,933; dallas 89 / 92, 2,689 / 2,828; stlouis 93 / 90, 3,315 / 3,236; dc 84 / 97, 2,549 / 2,924; akron 98 / 100, 2,602 / 3,081; nys 65 / 57, 2,586 / 2,829; pittsburgh 78 / 79, 2,782.6 (unrounded, the bug 47.5 fixed) / 2,678; norfolk 92 / 92, 2,336 / 2,433. More severe, first then this one: 12 / 9, all multi-record both times. Every median is now a whole number. The medians are higher than the first rerun in nine of ten cities. This run did not measure why.
-- [ ] 48. OWNER: deploy
+- [x] 48. OWNER: deploy
   - Owner only. Deploy the site.
   - Files: none
   - _Requirements: 14.6, 18.11_
+  - Result, 4 Dec 2026 04:17 UTC: main pushed to 884ef2c with the owner's go-ahead; the production deploy from GitHub serves engine 0.12.0 (`/api/count` reports `"version":"0.12.0"`).
 
-- [ ] 49. OWNER: run `prove:live`
+- [x] 49. OWNER: run `prove:live`
   - Owner only. Run `npm run prove:live` against the deployed site.
   - Files: none
   - _Requirements: 14.6, 18.11_
+  - Result, 4 Dec 2026 04:19 UTC, `npm run prove:live -- --base https://aavi.vercel.app`: step 1 count pass (total 253960), step 2 lookup pass (5 lookups), step 3 cities pass (10 cities), step 4 check pass (5 rows), step 5 classifier pass (1000 cases), `m7: pass`, exit 0.
 
 ## Notes
 
