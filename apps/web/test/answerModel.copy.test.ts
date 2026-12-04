@@ -67,7 +67,7 @@ describe('answer copy, word for word', () => {
       'Galvanized pipe that is, or once was, downstream of a lead pipe can hold lead and release it into your water. That is why the federal rule counts it as needing replacement.',
     )
     expect(buildAnswerView(unknown).meaning).toBe(
-      'Unknown means nobody has recorded what the pipe is made of. It could be lead. You can often find out yourself at the water meter.',
+      'Unknown means the record does not say for certain what every part of this line is made of. Some or all of it could be lead. You can often find out yourself at the water meter.',
     )
     expect(buildAnswerView(nonLeadDated).meaning).toBe('Old faucets and solder inside a home can still add lead.')
   })

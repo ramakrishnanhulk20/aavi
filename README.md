@@ -324,14 +324,14 @@ npm test, packages/sources
 
 npm test, apps/web
  Test Files  110 passed (110)
-      Tests  1537 passed | 5 skipped (1542)
+      Tests  1541 passed | 5 skipped (1546)
 
 npm run power:test
  Test Files  19 passed (19)
       Tests  303 passed (303)
 ```
 
-Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1551 passed and 1 skipped.
+Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1555 passed and 1 skipped.
 
 ## What it costs to run
 

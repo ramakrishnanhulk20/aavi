@@ -632,7 +632,7 @@ No address is written here except the two Detroit demo addresses already in `req
    - Meaning (body type, ink-2):
      - lead: "A lead service line can put lead into the water that reaches your tap."
      - galvanized-requiring-replacement: "Galvanized pipe that is, or once was, downstream of a lead pipe can hold lead and release it into your water. That is why the federal rule counts it as needing replacement."
-     - unknown: "Unknown means nobody has recorded what the pipe is made of. It could be lead. You can often find out yourself at the water meter."
+     - unknown: "Unknown means the record does not say for certain what every part of this line is made of. Some or all of it could be lead. You can often find out yourself at the water meter."
      - non-lead: "Old faucets and solder inside a home can still add lead."
    - Notice (note type, ink-3, motif bullet): "This is the water utility's own record, not a water test."
    - Records, when recordCount > 1: "The utility lists {n} records at this address. Aavi shows the most serious one."
