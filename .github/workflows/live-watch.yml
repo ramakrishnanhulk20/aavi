@@ -1,0 +1,85 @@
+name: live-watch
+run-name: ${{ inputs.alarm_test && 'live-watch alarm test' || 'live-watch' }}
+
+# GitHub emails the owner when a scheduled run fails. That email is the alarm for the live
+# site and its daily census: the site marks a city stale after 36 hours, and nobody may be
+# looking at the site.
+on:
+  schedule:
+    # The census starts at 06:00 UTC, Crew delays it by up to 59 minutes, and the store
+    # takes it at 07:30.
+    - cron: '30 8 * * *'
+  workflow_dispatch:
+    inputs:
+      alarm_test:
+        description: Fail on purpose, to see the failure email arrive
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the daily census on the live site
+        env:
+          ALARM_TEST: ${{ inputs.alarm_test }}
+        run: |
+          node --input-type=module - <<'EOF'
+          const problems = []
+          if (process.env.ALARM_TEST === 'true') problems.push('alarm test: this run fails on purpose')
+          let cities = []
+          try {
+            const res = await fetch('https://aavi.vercel.app/api/cities', { signal: AbortSignal.timeout(30_000) })
+            if (res.ok) cities = (await res.json()).cities ?? []
+            else problems.push(`the cities route answered ${res.status}`)
+          } catch (error) {
+            problems.push(`the cities route did not answer (${error.name})`)
+          }
+          if (cities.length !== 10) problems.push(`expected 10 cities, read ${cities.length}`)
+          const now = Date.now()
+          const ages = cities.map((c) => (now - Date.parse(c.takenAt)) / 3_600_000).filter(Number.isFinite)
+          // A day's census is at most about three hours old by now, so anything past 20 hours
+          // means today's run or today's push did not happen.
+          if (cities.length > 0 && !(Math.min(...ages) <= 20)) {
+            problems.push('no city has a census from the last 20 hours: the daily census or the push did not run')
+          }
+          for (const c of cities) {
+            if (c.stale !== false) problems.push(`${c.key} is stale: no good count for 36 hours`)
+          }
+          for (const c of cities) console.log(`${c.key} ${c.status} ${c.takenAt}`)
+          for (const p of problems) console.log(`::error::${p}`)
+          process.exit(problems.length > 0 ? 1 : 0)
+          EOF
+
+  live-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the engine
+        run: npm run build -w @aavi/sources
+
+      # One retry after two minutes, so a city server that is slow for a moment does not
+      # send an alarm. Two failures in a row do.
+      - name: Run the live proof
+        run: |
+          npm run prove:live -- --base https://aavi.vercel.app && exit 0
+          sleep 120
+          npm run prove:live -- --base https://aavi.vercel.app

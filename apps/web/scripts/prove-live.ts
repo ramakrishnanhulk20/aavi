@@ -27,7 +27,7 @@ const USAGE = 'usage: npm run prove:live -- --base https://<domain>';
 const ROUTE_BUDGET: Readonly<Record<string, number>> = { lookup: 10, check: 5, count: 60, cities: 60 };
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const GET_TIMEOUT_MS = 20_000;
-// The site's own lookup budget is 25 seconds, so a shorter wait would fail a slow but correct answer.
+// The site's own lookup budget is 30 seconds, so a shorter wait would fail a slow but correct answer.
 const POST_TIMEOUT_MS = 35_000;
 const MIN_TOTAL = 200_000;
 const CLASS_NAMES: readonly string[] = SEVERITY_ORDER;
