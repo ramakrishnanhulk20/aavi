@@ -12,6 +12,10 @@
       "types": "./dist/src/index.d.ts",
       "default": "./dist/src/index.js"
     },
+    "./classify": {
+      "types": "./dist/src/classify.d.ts",
+      "default": "./dist/src/classify.js"
+    },
     "./buildings": {
       "types": "./dist/scripts/buildings.d.ts",
       "default": "./dist/scripts/buildings.js"
