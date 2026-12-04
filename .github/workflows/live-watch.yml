@@ -4,14 +4,16 @@ run-name: ${{ (inputs.alarm_test || vars.LIVE_WATCH_ALARM_TEST == 'true') && 'li
 # GitHub emails the owner when a scheduled run fails. That email is the alarm for the live
 # site and its daily census: the site marks a city stale after 36 hours, and nobody may be
 # looking at the site. A failed scheduled run emails the account that last changed the cron
-# line below, so that line is left alone. Setting the repository variable LIVE_WATCH_ALARM_TEST
-# to true makes the next scheduled run fail on purpose: only a scheduled failure shows that the
-# email the alarm depends on arrives.
+# line below, so only the owner's account changes that line. Setting the repository variable
+# LIVE_WATCH_ALARM_TEST to true makes the next scheduled run fail on purpose: only a scheduled
+# failure shows that the email the alarm depends on arrives.
 on:
   schedule:
     # The census starts at 06:00 UTC, Crew delays it by up to 59 minutes, and the store
-    # takes it at 07:30.
-    - cron: '30 8 * * *'
+    # takes it at 07:30. GitHub may drop a scheduled run under load, and the first one here
+    # (08:30 UTC on 4 December 2026) never started, so the check runs every two hours from
+    # 08:47 to 20:47, away from the busy top of the hour. A failing day sends up to seven emails.
+    - cron: '47 8-20/2 * * *'
   workflow_dispatch:
     inputs:
       alarm_test:
