@@ -74,7 +74,7 @@ export const CLASS_STATEMENT: Record<Exclude<ClassWord, 'non-lead'>, string> = {
   'galvanized-requiring-replacement':
     "The utility's record says galvanized, requiring replacement.",
   unknown:
-    "The utility's record does not say what this line is made of. This is the most common answer.",
+    "The utility's record does not classify this line as lead or non-lead. This is the most common answer.",
 }
 
 export const nonLeadStatement = (asOf: string | null): string =>

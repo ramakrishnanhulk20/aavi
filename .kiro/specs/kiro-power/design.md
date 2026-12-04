@@ -298,7 +298,7 @@ Every fixed sentence, none containing a Safe_Word_List entry.
 | `CUT_NEXT` | The list was cut. If none is their home, ask the person for a fuller address. |
 | `class statement, lead` | The utility's record says lead. |
 | `class statement, galvanized` | The utility's record says galvanized, requiring replacement. |
-| `class statement, unknown` | The utility's record does not say what this line is made of. This is the most common answer. |
+| `class statement, unknown` | The utility's record does not classify this line as lead or non-lead. This is the most common answer. |
 | `class statement, non-lead` | The utility's record says non-lead, as of `<date>`. A record is not a water test. |
 | `address-not-found` | Census found no address that matches what was typed. Ask the person to check the spelling and add the city and ZIP code. |
 | `no-exact-match` | The city's list holds no record for exactly this address. This says nothing about the pipe. |

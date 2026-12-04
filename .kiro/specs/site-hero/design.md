@@ -627,12 +627,12 @@ No address is written here except the two Detroit demo addresses already in `req
    - Statement (lead-in type, ink):
      - lead: "The utility's record says lead."
      - galvanized-requiring-replacement: "The utility's record says galvanized, requiring replacement."
-     - unknown: "The utility's record does not say what this line is made of. This is the most common answer."
+     - unknown: "The utility's record does not classify this line as lead or non-lead. This is the most common answer."
      - non-lead with a date: "The utility's record says non-lead, as of {MMM d, yyyy}." Without a date: "The utility's record says non-lead. The utility publishes no date for this record."
    - Meaning (body type, ink-2):
      - lead: "A lead service line can put lead into the water that reaches your tap."
      - galvanized-requiring-replacement: "Galvanized pipe that is, or once was, downstream of a lead pipe can hold lead and release it into your water. That is why the federal rule counts it as needing replacement."
-     - unknown: "Unknown means the record does not say for certain what every part of this line is made of. Some or all of it could be lead. You can often find out yourself at the water meter."
+     - unknown: "Unknown means the utility has not confirmed what this line is made of, even where its record lists a material. Some or all of it could be lead. You can often find out yourself at the water meter."
      - non-lead: "Old faucets and solder inside a home can still add lead."
    - Notice (note type, ink-3, motif bullet): "This is the water utility's own record, not a water test."
    - Records, when recordCount > 1: "The utility lists {n} records at this address. Aavi shows the most serious one."

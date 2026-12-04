@@ -63,7 +63,7 @@ const MEANING: Record<Class, string> = {
   'galvanized-requiring-replacement':
     'Galvanized pipe that is, or once was, downstream of a lead pipe can hold lead and release it into your water. That is why the federal rule counts it as needing replacement.',
   unknown:
-    'Unknown means the record does not say for certain what every part of this line is made of. Some or all of it could be lead. You can often find out yourself at the water meter.',
+    'Unknown means the utility has not confirmed what this line is made of, even where its record lists a material. Some or all of it could be lead. You can often find out yourself at the water meter.',
   'non-lead': 'Old faucets and solder inside a home can still add lead.',
 }
 
@@ -75,7 +75,7 @@ function statement(cls: Class, asOf: AsOfBody): string {
     case 'galvanized-requiring-replacement':
       return "The utility's record says galvanized, requiring replacement."
     case 'unknown':
-      return "The utility's record does not say what this line is made of. This is the most common answer."
+      return "The utility's record does not classify this line as lead or non-lead. This is the most common answer."
     case 'non-lead':
       if (asOf === 'date not published') {
         return "The utility's record says non-lead. The utility publishes no date for this record."

@@ -40,7 +40,7 @@ describe('answer copy, word for word', () => {
     expect(buildAnswerView(lead).statement).toBe("The utility's record says lead.")
     expect(buildAnswerView(grr).statement).toBe("The utility's record says galvanized, requiring replacement.")
     expect(buildAnswerView(unknown).statement).toBe(
-      "The utility's record does not say what this line is made of. This is the most common answer.",
+      "The utility's record does not classify this line as lead or non-lead. This is the most common answer.",
     )
   })
 
@@ -67,7 +67,7 @@ describe('answer copy, word for word', () => {
       'Galvanized pipe that is, or once was, downstream of a lead pipe can hold lead and release it into your water. That is why the federal rule counts it as needing replacement.',
     )
     expect(buildAnswerView(unknown).meaning).toBe(
-      'Unknown means the record does not say for certain what every part of this line is made of. Some or all of it could be lead. You can often find out yourself at the water meter.',
+      'Unknown means the utility has not confirmed what this line is made of, even where its record lists a material. Some or all of it could be lead. You can often find out yourself at the water meter.',
     )
     expect(buildAnswerView(nonLeadDated).meaning).toBe('Old faucets and solder inside a home can still add lead.')
   })
