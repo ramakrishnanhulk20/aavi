@@ -1,9 +1,12 @@
 name: live-watch
-run-name: ${{ inputs.alarm_test && 'live-watch alarm test' || 'live-watch' }}
+run-name: ${{ (inputs.alarm_test || vars.LIVE_WATCH_ALARM_TEST == 'true') && 'live-watch alarm test' || 'live-watch' }}
 
 # GitHub emails the owner when a scheduled run fails. That email is the alarm for the live
 # site and its daily census: the site marks a city stale after 36 hours, and nobody may be
-# looking at the site.
+# looking at the site. A failed scheduled run emails the account that last changed the cron
+# line below, so that line is left alone. Setting the repository variable LIVE_WATCH_ALARM_TEST
+# to true makes the next scheduled run fail on purpose: only a scheduled failure shows that the
+# email the alarm depends on arrives.
 on:
   schedule:
     # The census starts at 06:00 UTC, Crew delays it by up to 59 minutes, and the store
@@ -26,7 +29,7 @@ jobs:
     steps:
       - name: Read the daily census on the live site
         env:
-          ALARM_TEST: ${{ inputs.alarm_test }}
+          ALARM_TEST: ${{ inputs.alarm_test || vars.LIVE_WATCH_ALARM_TEST == 'true' }}
         run: |
           node --input-type=module - <<'EOF'
           const problems = []
@@ -41,11 +44,23 @@ jobs:
           }
           if (cities.length !== 10) problems.push(`expected 10 cities, read ${cities.length}`)
           const now = Date.now()
-          const ages = cities.map((c) => (now - Date.parse(c.takenAt)) / 3_600_000).filter(Number.isFinite)
+          // A failed count is fresh too, so only good counts show that today's census worked.
           // A day's census is at most about three hours old by now, so anything past 20 hours
-          // means today's run or today's push did not happen.
+          // means today's run or today's push did not happen, or every source failed.
+          const ages = cities
+            .filter((c) => c.status === 'ok')
+            .map((c) => (now - Date.parse(c.takenAt)) / 3_600_000)
+            .filter(Number.isFinite)
           if (cities.length > 0 && !(Math.min(...ages) <= 20)) {
-            problems.push('no city has a census from the last 20 hours: the daily census or the push did not run')
+            problems.push('no city has a good census from the last 20 hours: the census, the push or every source failed')
+          }
+          // The two tags on the Cities page reach nobody unless someone opens it, so today's tags alarm.
+          const today = new Date(now).toISOString().slice(0, 10)
+          for (const c of cities) {
+            if ((c.fieldsChangedOn ?? []).includes(today)) {
+              problems.push(`${c.key}: its field list changed today, so check that lookups for it still answer`)
+            }
+            if ((c.countDrops ?? []).includes(today)) problems.push(`${c.key}: its lead or unknown count fell sharply today`)
           }
           for (const c of cities) {
             if (c.stale !== false) problems.push(`${c.key} is stale: no good count for 36 hours`)
