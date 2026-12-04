@@ -280,7 +280,7 @@ Out of scope: `packages/**`, `apps/web/app/api/**`, `apps/web/db/**`, every othe
 10. WHEN the class is `non-lead` and no record date exists, THE Answer_Model SHALL produce "The utility's record says non-lead. The utility publishes no date for this record."
 11. WHEN `recordCount` is greater than 1, THE Answer_Model SHALL produce "The utility lists {n} records at this address. Aavi shows the most serious one."
 12. THE Answer_Model SHALL produce the title "BOTH SIDES OF THE LINE" and the explainer text written in item 10 of the brief.
-13. THE Answer_Model SHALL produce for each side card its label, its class word in Big Shoulders 800 at 36px in the class colour WHEN `side.class` is set, and one row per part with the field name, the raw value in quotes, a class chip and the note "Official class" or "Extra detail. It can make the answer more serious, never less."
+13. THE Answer_Model SHALL produce for each side card its label, its class word in Big Shoulders 800 at 36px in the class colour WHEN `side.class` is set, and one row per part with the field name, the raw value in quotes, a class chip and the note "Official class" or "Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less."
 14. WHEN `side.class` is null, THE Answer_Model SHALL produce "NOT CLASSIFIED" and the note "The utility does not classify this side on its own. The whole-line class applies."
 15. WHEN a side is "not-published", THE Answer_Model SHALL produce "NOT PUBLISHED" and the note "The utility does not publish this part."
 16. WHEN a raw value is null or empty, THE Answer_Model SHALL produce "(blank in the record)".

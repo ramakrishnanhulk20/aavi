@@ -45,7 +45,7 @@ describe('the answer view of the saved live answers', () => {
     const view = buildAnswerView(body)
     const home = view.sides.find((s) => s.label === 'HOME SIDE')
     expect(home?.rows.map((r) => r.rawText)).toEqual(['"NON-LEAD"', '(blank in the record)'])
-    expect(home?.rows[1]?.note).toBe('Extra detail. It can make the answer more serious, never less.')
+    expect(home?.rows[1]?.note).toBe('Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less.')
   })
 
   it('shows a missing value in the galvanized Detroit building as blank in the record', () => {

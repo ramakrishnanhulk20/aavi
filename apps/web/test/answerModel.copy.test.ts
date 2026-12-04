@@ -124,7 +124,7 @@ describe('answer copy, word for word', () => {
       note: 'Official class',
     })
     const extra = buildAnswerView(lead).sides[0]?.rows[0]
-    expect(extra?.note).toBe('Extra detail. It can make the answer more serious, never less.')
+    expect(extra?.note).toBe('Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less.')
     expect(extra?.rawText).toBe('"PB"')
   })
 

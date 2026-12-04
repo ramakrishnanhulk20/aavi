@@ -10,7 +10,7 @@ export interface PartRow {
   classChip: Class
   chipWord: string
   chipColor: ClassColor
-  note: 'Official class' | 'Extra detail. It can make the answer more serious, never less.'
+  note: 'Official class' | 'Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less.'
 }
 
 export interface SideView {
@@ -114,7 +114,7 @@ function partRow(part: PartBody): PartRow {
     classChip: part.class,
     chipWord: chipWord(part.class),
     chipColor: COLOR[part.class],
-    note: part.role === 'official' ? 'Official class' : 'Extra detail. It can make the answer more serious, never less.',
+    note: part.role === 'official' ? 'Official class' : 'Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less.',
   }
 }
 

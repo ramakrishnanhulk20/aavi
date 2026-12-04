@@ -152,7 +152,7 @@ interface PartRow {
   field: string
   rawText: string           // quoted value, or "(blank in the record)"
   classChip: Class
-  note: 'Official class' | 'Extra detail. It can make the answer more serious, never less.'
+  note: 'Official class' | 'Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less.'
 }
 ```
 
@@ -646,7 +646,7 @@ No address is written here except the two Detroit demo addresses already in `req
        - the field name in record type, ink-3;
        - the raw value in quotes in record type, ink, or "(blank in the record)" when raw is null or empty;
        - a class chip: label type in the class colour, 1px border in the same colour at 40 percent, radius 6, padding 2 8;
-       - under the row, note type, ink-3: for official, "Official class"; for raise-only, "Extra detail. It can make the answer more serious, never less."
+       - under the row, note type, ink-3: for official, "Official class"; for raise-only, "Extra detail. The chip shows what this value means on its own, not the class of the line. It can make the answer more serious, never less."
    - The whole line card, when wholeLine is not "not-published": label "WHOLE LINE", one part row.
    - Source: the label "SOURCE", then a link with the text sourceName + " ↗" to sourceUrl. It opens in a new tab with rel "noopener noreferrer".
    - The label "RECORD DATE", then:
