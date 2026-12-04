@@ -44,6 +44,9 @@ export interface CitiesResult {
 
 export const MAX_DAYS = 90;
 export const STALE_AFTER_MS = 36 * 60 * 60 * 1000;
+// One run writes a source's census line and fields line within 65 ms of each other, and two runs of one source lie at
+// least 135 s apart (every line on the Crew server, 2026-12-04). A minute keeps them apart with room on both sides.
+export const SAME_RUN_MS = 60 * 1000;
 
 function byDay(a: { day: string }, b: { day: string }): number {
   return a.day < b.day ? -1 : a.day > b.day ? 1 : 0;
@@ -54,12 +57,12 @@ function byDay(a: { day: string }, b: { day: string }): number {
 // The hash is only comparable between days the same engine version counted: a new version can change
 // how the fingerprint is made without any field changing (all ten cities on 2026-12-03, 0.10.0 to 0.11.2).
 // A day whose version differs from the previous good day's, or is unknown, becomes the new base unflagged.
-function changedDays(rows: readonly FieldsDayRow[], versionByDay: ReadonlyMap<string, string>): string[] {
+function changedDays(rows: readonly FieldsDayRow[], versionOf: (row: FieldsDayRow) => string | undefined): string[] {
   const changed: string[] = [];
   let previous: { hash: string; version: string | undefined } | null = null;
   for (const row of rows) {
     if (row.status !== 'ok' || row.fieldsHash === null) continue;
-    const version = versionByDay.get(row.day);
+    const version = versionOf(row);
     const sameVersion = previous !== null && version !== undefined && version === previous.version;
     if (previous !== null && sameVersion && row.fieldsHash !== previous.hash) changed.push(row.day);
     previous = { hash: row.fieldsHash, version };
@@ -78,8 +81,15 @@ function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readon
   }));
   const first = days[0]?.day;
   const window = first === undefined ? [] : [...fields].sort(byDay).filter((f) => f.day >= first);
-  const versionByDay = new Map<string, string>();
-  for (const row of census) if (row.version !== null) versionByDay.set(row.day, row.version);
+  const censusByDay = new Map<string, CensusDayRow>();
+  for (const row of census) censusByDay.set(row.day, row);
+  // A fields row has the version of the census row from its own run. The store keeps the first row of each day per
+  // table, so a day can hold a census row from one run and a fields row from a later one; that day's version is unknown.
+  const versionOf = (row: FieldsDayRow): string | undefined => {
+    const run = censusByDay.get(row.day);
+    if (run === undefined || run.version === null) return undefined;
+    return Math.abs(Date.parse(run.takenAt) - Date.parse(row.takenAt)) <= SAME_RUN_MS ? run.version : undefined;
+  };
   const latest = days[days.length - 1];
   const lastOk = [...days].reverse().find((d) => d.status === 'ok');
   const stale = lastOk === undefined || now - Date.parse(lastOk.takenAt) > STALE_AFTER_MS;
@@ -93,7 +103,7 @@ function shape(spec: SourceSpec, census: readonly CensusDayRow[], fields: readon
     takenAt: latest?.takenAt ?? null,
     stale,
     days: days.map((d) => ({ day: d.day, status: d.status, total: d.total, counts: d.counts })),
-    fieldsChangedOn: changedDays(window, versionByDay),
+    fieldsChangedOn: changedDays(window, versionOf),
     countDrops: engineCountDrops(
       storedDays.map((d): CountDayInput => ({ day: d.day, status: d.status, version: d.version, counts: d.counts })),
     ).map((drop) => drop.day),

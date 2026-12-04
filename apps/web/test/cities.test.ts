@@ -160,6 +160,32 @@ describe('shapeCities', () => {
       const rows = [fieldsRow('dc', at(2 * DAY_MS), HASH_A), fieldsRow('dc', at(DAY_MS), HASH_B)];
       expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([]);
     });
+
+    // The Crew App update on 2026-12-04: the day kept the old engine's census row and the new engine's fields row,
+    // whose fingerprint is made differently. Comparing it with the day before would report a change nobody made.
+    it('does not compare a day whose fields row came from a later run than its census row', () => {
+      const later = new Date(Date.parse(at(2 * DAY_MS)) + 5 * 60 * 1000).toISOString();
+      const rows = [
+        censusRow('dc', at(3 * DAY_MS), { version: '0.11.2' }),
+        censusRow('dc', at(2 * DAY_MS), { version: '0.11.2' }),
+        censusRow('dc', at(1 * DAY_MS), { version: '0.12.0' }),
+        fieldsRow('dc', at(3 * DAY_MS), HASH_A),
+        fieldsRow('dc', later, HASH_B),
+        fieldsRow('dc', at(1 * DAY_MS), HASH_B),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([]);
+    });
+
+    it('still flags a change when the fields row is from the same run, a few milliseconds off', () => {
+      const sameRun = new Date(Date.parse(at(2 * DAY_MS)) + 65).toISOString();
+      const rows = [
+        censusRow('dc', at(3 * DAY_MS), { version: '0.11.2' }),
+        censusRow('dc', at(2 * DAY_MS), { version: '0.11.2' }),
+        fieldsRow('dc', at(3 * DAY_MS), HASH_A),
+        fieldsRow('dc', sameRun, HASH_B),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([at(2 * DAY_MS).slice(0, 10)]);
+    });
   });
 
   describe('countDrops', () => {
