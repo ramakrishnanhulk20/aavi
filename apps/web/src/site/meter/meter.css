@@ -127,6 +127,11 @@
   }
 }
 
+/* The sticky header reaches 72px from the top on a wide screen and 64px on a phone. */
+.ap-meter .ap-meter-heading {
+  scroll-margin-top: 96px;
+}
+
 /* The heading takes focus only so a screen reader starts on the new question. It is not a control, so it shows no ring. */
 .ap-meter .ap-meter-heading:focus,
 .ap-meter .ap-meter-heading:focus-visible {

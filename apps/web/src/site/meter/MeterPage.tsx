@@ -36,6 +36,7 @@ import {
   nextStep,
   previousStep,
   railStates,
+  recordDateLine,
   stepNumber,
   type Answers,
   type Finding,
@@ -113,10 +114,17 @@ function StepSlot({ reduced, children }: { reduced: boolean; children: ReactNode
 }
 
 // A screen reader user lands on the new question, but the first step does not take focus on page load.
+// A tap low on a long step can leave the next heading above the screen or under the sticky header, so it is
+// brought back to just below the header (the gap is the heading's scroll-margin-top in meter.css).
 function StepHeading({ focus, children }: { focus: boolean; children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (focus) ref.current?.focus({ preventScroll: true })
+    const heading = ref.current
+    if (!focus || heading === null) return
+    heading.focus({ preventScroll: true })
+    const clearance = parseFloat(getComputedStyle(heading).scrollMarginTop) || 0
+    const top = heading.getBoundingClientRect().top
+    if (top < clearance || top > window.innerHeight * 0.6) heading.scrollIntoView({ block: 'start' })
   }, [])
   return (
     <h2 ref={ref} tabIndex={-1} className="ap-h2 ap-meter-heading">
@@ -181,9 +189,8 @@ function StartBody({
               <p className="ap-fine">
                 <span className={`ap-tag ap-tag--${CLASS_TONE[handoff.recordClass]}`}>Record says {handoff.recordWords}</span>
               </p>
-              <p className="ap-fine">
-                {handoff.utility}, record date {handoff.recordDate}
-              </p>
+              <p className="ap-fine">{handoff.utility}</p>
+              <p className="ap-fine">{recordDateLine(handoff.recordDate)}</p>
             </div>
             <button type="button" className="ap-meter-text-button" onClick={onClear}>
               {START_COPY.clearHandoff}

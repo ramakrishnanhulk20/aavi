@@ -152,6 +152,12 @@ function given(text: string | null): string {
   return trimmed === '' ? 'Not given' : trimmed
 }
 
+// The answer card's date text is a phrase when the record has a date ("Oct 16, 2024, the date on the record") and a
+// whole sentence when it has none ("The utility publishes no date for this record."). This makes either one a sentence.
+export function recordDateLine(recordDate: string): string {
+  return recordDate.endsWith('.') ? recordDate : `As of ${recordDate}.`
+}
+
 // The nine facts of the report, in the order they are printed. The finding line holds the word, a line
 // break, then the sentence, so the PDF can set the word large and the sentence small.
 export function reportLines(input: ReportInput): { label: string; value: string }[] {
@@ -175,7 +181,7 @@ export function reportLines(input: ReportInput): { label: string; value: string 
       value:
         handoff === null
           ? 'Not looked up with Aavi'
-          : `${handoff.recordWords}, record date ${handoff.recordDate}. Looked up ${input.date}. Source: ${handoff.sourceUrl}`,
+          : `${handoff.recordWords}. ${recordDateLine(handoff.recordDate)} Looked up ${input.date}. Source: ${handoff.sourceUrl}`,
     },
     { label: 'What the check found', value: `${found.word}\n${found.paragraphs[0] ?? ''}` },
     { label: 'Water meter found', value: meter },

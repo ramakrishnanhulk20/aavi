@@ -18,6 +18,7 @@ import {
   nextStep,
   previousStep,
   railStates,
+  recordDateLine,
   reportLines,
   scaleToFit,
   stepNumber,
@@ -383,6 +384,20 @@ describe('the step copy', () => {
   })
 })
 
+describe('recordDateLine', () => {
+  it('keeps a sentence the answer card already ends with a full stop', () => {
+    expect(recordDateLine('The utility publishes no date for this record.')).toBe('The utility publishes no date for this record.')
+    expect(recordDateLine("The record's date could not be read just now.")).toBe("The record's date could not be read just now.")
+  })
+
+  it('makes a dated phrase into one sentence', () => {
+    expect(recordDateLine('Oct 16, 2024, the date on the record')).toBe('As of Oct 16, 2024, the date on the record.')
+    expect(recordDateLine('Dec 3, 2026, when the utility last edited its map layer')).toBe(
+      'As of Dec 3, 2026, when the utility last edited its map layer.',
+    )
+  })
+})
+
 describe('reportLines', () => {
   const handoff: MeterHandoff = {
     matchedAddress: '2 WOODWARD AVE, DETROIT, MI, 48226',
@@ -390,7 +405,8 @@ describe('reportLines', () => {
     utility: 'Detroit Water and Sewerage Department',
     recordClass: 'unknown',
     recordWords: 'UNKNOWN',
-    recordDate: 'Dec 3, 2026',
+    // Detroit's record carries no date, so this is the answer card's own text for that case.
+    recordDate: 'The utility publishes no date for this record.',
     sourceUrl: 'https://data.detroitmi.gov/datasets/lead-service-lines',
     lookedUpAt: '2026-12-04T15:00:00.000Z',
   }
@@ -424,7 +440,7 @@ describe('reportLines', () => {
     expect(values['Address']).toBe('2 Woodward Ave, Detroit')
     expect(values['Water utility']).toBe('Detroit Water and Sewerage Department')
     expect(values["The utility's record"]).toBe(
-      'UNKNOWN, record date Dec 3, 2026. Looked up 2026-12-04. Source: https://data.detroitmi.gov/datasets/lead-service-lines',
+      'UNKNOWN. The utility publishes no date for this record. Looked up 2026-12-04. Source: https://data.detroitmi.gov/datasets/lead-service-lines',
     )
     expect(values['What the check found']).toBe(
       "MAY BE LEAD\nIf your pipe can be easily scratched and a magnet doesn't stick to it then it may be made of lead.",
