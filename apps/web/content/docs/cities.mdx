@@ -44,7 +44,7 @@ On [Cities](/cities), a card shows a "Field list changed" tag with the day when 
 
 - Days with no good count are skipped. The next good day is compared with the last good one.
 - A new engine version can change how the fingerprint is made without any field changing. When the version differs from the previous good day's, the new day becomes the new base and is not flagged.
-- The store keeps the first count and the first field list of each day. When the two came from different runs, that day's version is unknown, so it becomes the new base and is not flagged.
+- The store keeps the first count and the first field list of each day. When the two came from different runs, or the day's count failed, that day's version is unknown. The day is skipped, so a change made on it shows on the next good day of the same version.
 
 A card also shows a "Count fell sharply" tag when a city's lead count or its unknown count falls by more than 10 percent from the nearest earlier good day made with the same version. A big fall can be good news, because a city may have resolved lines. It can also mean a source was swapped for a different file. The tag only asks a person to look.
 

@@ -56,13 +56,16 @@ function byDay(a: { day: string }, b: { day: string }): number {
 // carries no hash, so it is skipped and the next good day is compared with the last good one.
 // The hash is only comparable between days the same engine version counted: a new version can change
 // how the fingerprint is made without any field changing (all ten cities on 2026-12-03, 0.10.0 to 0.11.2).
-// A day whose version differs from the previous good day's, or is unknown, becomes the new base unflagged.
+// A day whose version differs from the previous good day's becomes the new base unflagged. A day whose version is unknown
+// (a failed census, no census row, or rows from two runs) is skipped like a failed day: made the base, it would hide a
+// change made that day for good, while skipped, the change shows on the next day of the same version.
 function changedDays(rows: readonly FieldsDayRow[], versionOf: (row: FieldsDayRow) => string | undefined): string[] {
   const changed: string[] = [];
   let previous: { hash: string; version: string | undefined } | null = null;
   for (const row of rows) {
     if (row.status !== 'ok' || row.fieldsHash === null) continue;
     const version = versionOf(row);
+    if (version === undefined) continue;
     const sameVersion = previous !== null && version !== undefined && version === previous.version;
     if (previous !== null && sameVersion && row.fieldsHash !== previous.hash) changed.push(row.day);
     previous = { hash: row.fieldsHash, version };

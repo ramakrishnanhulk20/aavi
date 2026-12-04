@@ -29,9 +29,11 @@ function censusRow(source: string, takenAt: string, patch: Record<string, unknow
   return { ...row, ...patch };
 }
 
+// A failure line carries no version, so the stored row has none either (parseCensusLine in @aavi/sources).
 function failedCensusRow(source: string, takenAt: string): Record<string, unknown> {
   return censusRow(source, takenAt, {
     status: 'feed-error',
+    version: null,
     total: null,
     ...Object.fromEntries(CENSUS_TABLE.columns.slice(7).map((c) => [c, null])),
   });
@@ -174,6 +176,31 @@ describe('shapeCities', () => {
         fieldsRow('dc', at(1 * DAY_MS), HASH_B),
       ];
       expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([]);
+    });
+
+    it('shows a change made on a day with a failed census on the next good day', () => {
+      const rows = [
+        censusRow('dc', at(4 * DAY_MS)),
+        fieldsRow('dc', at(4 * DAY_MS), HASH_A),
+        failedCensusRow('dc', at(3 * DAY_MS)),
+        fieldsRow('dc', at(3 * DAY_MS), HASH_B),
+        censusRow('dc', at(2 * DAY_MS)),
+        fieldsRow('dc', at(2 * DAY_MS), HASH_B),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([at(2 * DAY_MS).slice(0, 10)]);
+    });
+
+    it('shows a change made on a day whose rows came from two runs on the next good day', () => {
+      const later = new Date(Date.parse(at(3 * DAY_MS)) + 5 * 60 * 1000).toISOString();
+      const rows = [
+        censusRow('dc', at(4 * DAY_MS)),
+        fieldsRow('dc', at(4 * DAY_MS), HASH_A),
+        censusRow('dc', at(3 * DAY_MS)),
+        fieldsRow('dc', later, HASH_B),
+        censusRow('dc', at(2 * DAY_MS)),
+        fieldsRow('dc', at(2 * DAY_MS), HASH_B),
+      ];
+      expect(entry(shapeCities(rows, NOW), 'dc').fieldsChangedOn).toEqual([at(2 * DAY_MS).slice(0, 10)]);
     });
 
     it('still flags a change when the fields row is from the same run, a few milliseconds off', () => {
