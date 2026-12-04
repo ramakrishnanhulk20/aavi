@@ -1,0 +1,866 @@
+/* The record window. Every colour is a token from site.css, so light and dark both work. */
+
+.ap-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* One class colour for a part of the window. Children read it, so a side with no class sets none. */
+.ap-tone-lead {
+  --ap-win-tone: var(--ap-lead);
+  --ap-win-tint: var(--ap-lead-tint);
+  --ap-win-ink: var(--ap-lead-ink);
+}
+
+.ap-tone-grr {
+  --ap-win-tone: var(--ap-grr);
+  --ap-win-tint: var(--ap-grr-tint);
+  --ap-win-ink: var(--ap-grr-ink);
+}
+
+.ap-tone-unknown {
+  --ap-win-tone: var(--ap-unknown);
+  --ap-win-tint: var(--ap-unknown-tint);
+  --ap-win-ink: var(--ap-unknown-ink);
+}
+
+.ap-tone-nonlead {
+  --ap-win-tone: var(--ap-nonlead);
+  --ap-win-tint: var(--ap-nonlead-tint);
+  --ap-win-ink: var(--ap-nonlead-ink);
+}
+
+/* Stage */
+
+.ap-stage {
+  position: relative;
+  overflow: hidden;
+  width: min(1200px, calc(100% - 32px));
+  margin: 80px auto 0;
+  padding: 56px 56px 56px;
+  border-radius: 28px;
+  background: var(--ap-panel);
+  color: var(--ap-ink);
+  font-family: var(--ap-body);
+}
+
+.ap-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ap-ink-2) 22%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent);
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
+/* Window */
+
+.ap-window {
+  position: relative;
+  z-index: 1;
+  max-width: 1040px;
+  margin: 0 auto;
+  background: var(--ap-bg);
+  border: 1px solid var(--ap-rule);
+  border-radius: 16px;
+  box-shadow: var(--ap-shadow);
+}
+
+.ap-window__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--ap-rule);
+}
+
+.ap-window__left {
+  display: flex;
+  align-items: center;
+}
+
+.ap-window__lights {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ap-window__light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ap-rule);
+}
+
+.ap-window__title {
+  margin-left: 14px;
+  font: 600 13px/18px var(--ap-body);
+  color: var(--ap-ink);
+}
+
+.ap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--ap-panel);
+  font: 500 12px/16px var(--ap-body);
+  color: var(--ap-ink-2);
+  white-space: nowrap;
+}
+
+.ap-pill__dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ap-win-tone, var(--ap-ink-2));
+}
+
+.ap-pill__dot--busy {
+  background: var(--ap-accent);
+}
+
+.ap-pill__dot--busy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--ap-accent);
+  animation: ap-win-ring 1.2s ease-out infinite;
+}
+
+.ap-window__body {
+  padding: 28px 32px 32px;
+}
+
+.ap-caption {
+  margin: 12px 0 0;
+  text-align: center;
+  font: 400 14px/22px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+/* Diagram */
+
+.ap-diagram-wrap {
+  transition: opacity 300ms var(--ap-ease);
+}
+
+.ap-diagram-wrap.is-dim {
+  opacity: 0.45;
+}
+
+.ap-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ap-diagram text {
+  font-family: var(--ap-body);
+}
+
+.ap-soil {
+  fill: color-mix(in srgb, var(--ap-panel) 70%, transparent);
+}
+
+.ap-ground {
+  stroke: var(--ap-rule);
+  stroke-width: 2;
+}
+
+.ap-svg-label {
+  font-size: 14px;
+  font-weight: 500;
+  fill: var(--ap-ink-2);
+}
+
+.ap-diagram .ap-svg-word {
+  font-family: var(--ap-display);
+  font-size: 22px;
+  font-weight: 600;
+  fill: var(--ap-win-tone, var(--ap-ink-2));
+  animation: ap-win-word 300ms var(--ap-ease) both;
+}
+
+/* Same weight as the rule above, so these delays are not reset by its animation shorthand. */
+.ap-diagram .ap-svg-word--utility {
+  animation-delay: 850ms;
+}
+
+.ap-diagram .ap-svg-word--home {
+  animation-delay: 1600ms;
+}
+
+.ap-main-ring {
+  fill: var(--ap-bg);
+  stroke: var(--ap-ink-2);
+  stroke-width: 2.5;
+}
+
+.ap-main-core {
+  fill: none;
+  stroke: var(--ap-rule);
+  stroke-width: 2;
+}
+
+.ap-line-above {
+  stroke: var(--ap-ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.ap-line-below {
+  stroke: var(--ap-rule);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.ap-pipe-outer,
+.ap-pipe-inner,
+.ap-overlay,
+.ap-halo {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ap-pipe-outer {
+  stroke: var(--ap-rule);
+  stroke-width: 14;
+}
+
+.ap-pipe-inner {
+  stroke: var(--ap-bg);
+  stroke-width: 10;
+}
+
+/* The colour is set in the markup from the answer. With pathLength 1 the dash length 1 is the whole path. */
+.ap-overlay {
+  stroke-width: 10;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: ap-win-draw 700ms var(--ap-ease-draw) both;
+}
+
+.ap-overlay--utility {
+  animation-delay: 150ms;
+}
+
+.ap-overlay--home {
+  animation-delay: 900ms;
+}
+
+.ap-valve {
+  fill: var(--ap-bg);
+  stroke: var(--ap-ink);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ap-valve--pop {
+  animation: ap-win-pop 300ms var(--ap-ease) 850ms;
+}
+
+.ap-house-line {
+  stroke: var(--ap-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.ap-house-wall {
+  fill: var(--ap-bg);
+}
+
+.ap-house-roof {
+  fill: none;
+}
+
+.ap-house-part {
+  fill: var(--ap-panel);
+}
+
+.ap-pulse-halo {
+  fill: var(--ap-accent);
+  opacity: 0.25;
+}
+
+.ap-pulse-core {
+  fill: var(--ap-accent);
+}
+
+.ap-halo {
+  stroke: var(--ap-lead);
+  stroke-width: 24;
+  opacity: 0;
+}
+
+.ap-halo--utility {
+  animation: ap-win-halo-in 600ms ease-out 850ms both, ap-win-halo-beat 2.4s ease-in-out 1450ms 2 forwards;
+}
+
+.ap-halo--home {
+  animation: ap-win-halo-in 600ms ease-out 1600ms both, ap-win-halo-beat 2.4s ease-in-out 2200ms 2 forwards;
+}
+
+.ap-dust {
+  fill: var(--ap-grr);
+  opacity: 0;
+  animation: ap-win-drift 1600ms ease-out both;
+}
+
+/* The words under the pipe on a narrow screen, where the words inside the drawing are hidden. */
+.ap-diagram-rows,
+.ap-diagram-words {
+  display: none;
+}
+
+/* Answer card */
+
+.ap-answer {
+  container-type: inline-size;
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--ap-rule);
+}
+
+.ap-answer__grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 40px;
+}
+
+@container (max-width: 759.98px) {
+  .ap-answer__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* GALVANIZED is about 6em wide, so in one column the word takes its size from the card's width.
+     Two classes, because the base .ap-class-word rule comes later in this file. */
+  .ap-answer .ap-class-word {
+    font-size: min(4.5rem, 15.5cqi);
+  }
+}
+
+.ap-overline {
+  margin: 0;
+  font: 600 12px/18px var(--ap-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-matched {
+  margin: 8px 0 0;
+  font: 500 15px/22px var(--ap-mono);
+  color: var(--ap-ink);
+  overflow-wrap: anywhere;
+}
+
+.ap-class-word {
+  margin: 14px 0 0;
+  font-family: var(--ap-display);
+  font-size: clamp(3rem, 2rem + 3vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ap-win-tone);
+}
+
+.ap-class-word:focus,
+.ap-class-word:focus-visible {
+  outline: none;
+}
+
+.ap-class-word__second {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ap-win-tone);
+}
+
+.ap-statement {
+  margin: 18px 0 0;
+  font: 500 19px/28px var(--ap-body);
+  color: var(--ap-ink);
+}
+
+.ap-meaning {
+  margin: 10px 0 0;
+  font: 400 16px/26px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-records {
+  margin: 8px 0 0;
+  font: 400 16px/26px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-answer-notice {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ap-panel);
+  font: 400 13px/20px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-answer-notice__mark {
+  flex: none;
+  margin-top: 6px;
+  color: var(--ap-accent);
+}
+
+.ap-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  margin-top: 22px;
+  padding: 0 16px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 10px;
+  background: transparent;
+  font: 600 15px/20px var(--ap-body);
+  color: var(--ap-ink);
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.ap-btn-secondary:hover {
+  background: var(--ap-panel);
+}
+
+.ap-btn-secondary:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-card {
+  padding: 18px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 14px;
+  background: var(--ap-panel);
+}
+
+.ap-card--whole {
+  margin-bottom: 16px;
+}
+
+.ap-card__label {
+  margin: 0;
+  font: 600 12px/18px var(--ap-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-sides-title {
+  margin: 0;
+  font: 600 12px/18px var(--ap-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-sides-explainer {
+  margin: 6px 0 0;
+  font: 400 14px/22px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+
+@container (max-width: 639.98px) {
+  .ap-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ap-side-word {
+  margin: 6px 0 0;
+  font-family: var(--ap-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--ap-win-tone, var(--ap-ink-2));
+}
+
+.ap-side-word__second {
+  font-family: var(--ap-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ap-side-note {
+  margin: 6px 0 0;
+  font: 400 13px/20px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-part {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ap-rule);
+}
+
+.ap-part__field {
+  margin: 0;
+  font: 400 12px/18px var(--ap-mono);
+  color: var(--ap-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.ap-part__value {
+  margin: 4px 0 0;
+  font: 400 14px/22px var(--ap-mono);
+  color: var(--ap-ink);
+  overflow-wrap: anywhere;
+}
+
+.ap-chip {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--ap-win-tint);
+  font: 700 11px/16px var(--ap-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ap-win-ink);
+}
+
+.ap-part__note {
+  margin: 6px 0 0;
+  font: 400 12px/18px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 18px 0 0;
+}
+
+.ap-fact-label {
+  font: 600 12px/18px var(--ap-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-fact-value {
+  margin: 4px 0 0;
+  font: 500 15px/22px var(--ap-body);
+  color: var(--ap-ink);
+}
+
+.ap-link {
+  color: var(--ap-ink);
+  text-decoration: none;
+  background-image: linear-gradient(var(--ap-accent), var(--ap-accent));
+  background-size: 0% 1.5px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 250ms var(--ap-ease);
+}
+
+.ap-link:hover {
+  background-size: 100% 1.5px;
+}
+
+.ap-link:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-link__arrow {
+  color: var(--ap-accent-ink);
+}
+
+/* Notice */
+
+.ap-notice {
+  max-width: 640px;
+  margin: 24px auto 0;
+  text-align: center;
+}
+
+.ap-notice__title {
+  margin: 0;
+  font: 600 24px/30px var(--ap-display);
+  color: var(--ap-ink);
+}
+
+.ap-notice__body {
+  margin: 10px 0 0;
+  font: 400 16px/26px var(--ap-body);
+  color: var(--ap-ink-2);
+}
+
+.ap-choices {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-choice {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 12px;
+  background: var(--ap-panel);
+  font: 500 15px/22px var(--ap-body);
+  text-align: left;
+  color: var(--ap-ink);
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.ap-choice:hover {
+  background: var(--ap-panel-2);
+  border-color: var(--ap-ink-2);
+}
+
+.ap-choice:focus-visible {
+  outline: 2px solid var(--ap-accent);
+}
+
+.ap-text-button {
+  margin: 4px 0 0;
+  /* 22px of text plus this padding gives a 44px tap target. */
+  padding: 11px 4px;
+  border: 0;
+  background: transparent;
+  font: 600 15px/22px var(--ap-body);
+  color: var(--ap-accent-ink);
+  cursor: pointer;
+}
+
+.ap-text-button:hover {
+  text-decoration: underline;
+}
+
+.ap-text-button:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-notice__list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-notice__list li {
+  margin-top: 8px;
+  font: 400 15px/22px var(--ap-body);
+  color: var(--ap-ink);
+}
+
+.ap-notice__epa {
+  margin-left: 8px;
+  font: 400 13px/20px var(--ap-mono);
+  color: var(--ap-ink-2);
+}
+
+/* Keyframes */
+
+@keyframes ap-win-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* The opacity step at 1% hides the round cap dot a zero-length dash can leave before the line starts. */
+@keyframes ap-win-draw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes ap-win-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ap-win-word {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ap-win-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes ap-win-halo-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.18;
+  }
+}
+
+@keyframes ap-win-halo-beat {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+
+@keyframes ap-win-drift {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* Reduced motion: every part shows its end state, the entrances become a 200ms fade. */
+
+.ap-stage[data-motion='reduced'] {
+  transform: none !important;
+}
+
+.ap-stage[data-motion='reduced'] .ap-overlay {
+  stroke-dasharray: none;
+  animation: ap-win-fade 200ms var(--ap-ease) both;
+}
+
+.ap-stage[data-motion='reduced'] .ap-diagram .ap-svg-word {
+  animation: ap-win-fade 200ms var(--ap-ease) both;
+}
+
+.ap-stage[data-motion='reduced'] .ap-valve {
+  animation: none;
+}
+
+.ap-stage[data-motion='reduced'] .ap-pill__dot--busy::after {
+  display: none;
+}
+
+/* First paint, before the page knows the visitor's setting: the server markup always carries the pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .ap-stage {
+    transform: none !important;
+  }
+
+  .ap-pipe-pulse {
+    display: none;
+  }
+}
+
+/* Mobile */
+
+@media (max-width: 639.98px) {
+  .ap-stage {
+    padding: 16px 12px 12px;
+  }
+
+  .ap-window__title {
+    display: none;
+  }
+
+  .ap-window__body {
+    padding: 16px;
+  }
+
+  .ap-diagram text {
+    display: none;
+  }
+
+  .ap-diagram-rows {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font: 500 12px/18px var(--ap-body);
+    color: var(--ap-ink-2);
+  }
+
+  .ap-diagram-words {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    margin-top: 4px;
+    text-align: center;
+    font: 600 14px/20px var(--ap-body);
+  }
+
+  .ap-diagram-words span {
+    color: var(--ap-win-tone, var(--ap-ink-2));
+  }
+}

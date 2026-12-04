@@ -1,0 +1,943 @@
+/*
+  The product look. Every class here starts with ap- so the older globals.css rules (.chip, .card,
+  .answer, .site-header and the rest) can never reach these elements.
+  The three token blocks come first and in this order: light, dark by device, dark by choice.
+*/
+
+.site {
+  --ap-bg: #FFFFFF;
+  --ap-panel: #F3F5F6;
+  --ap-panel-2: #E9EDEF;
+  --ap-rule: #E1E6EA;
+  --ap-ink: #15181B;
+  --ap-ink-2: #5A626B;
+  --ap-btn: #15181B;
+  --ap-btn-ink: #FFFFFF;
+  --ap-btn-hover: #2B3036;
+  --ap-nav: rgba(243, 245, 246, 0.78);
+  --ap-accent: #0F8B7E;
+  --ap-accent-ink: #0B6E64;
+  --ap-accent-tint: #E3F4F1;
+  --ap-lead: #C8253F;
+  --ap-grr: #B4530A;
+  --ap-unknown: #6A4FD0;
+  --ap-nonlead: #3F5E73;
+  --ap-lead-ink: #A81E35;
+  --ap-grr-ink: #8F4208;
+  --ap-unknown-ink: #5A40BF;
+  --ap-nonlead-ink: #34505F;
+  --ap-lead-tint: #FCE8EB;
+  --ap-grr-tint: #FBEBDD;
+  --ap-unknown-tint: #EEEAFB;
+  --ap-nonlead-tint: #E6EDF2;
+  --ap-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 24px 48px -16px rgba(16, 24, 40, 0.16);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  .site:not([data-theme="light"]) {
+    --ap-bg: #0E1012;
+    --ap-panel: #16191C;
+    --ap-panel-2: #1E2226;
+    --ap-rule: #2A3036;
+    --ap-ink: #F1F3F4;
+    --ap-ink-2: #9BA3AB;
+    --ap-btn: #F1F3F4;
+    --ap-btn-ink: #0E1012;
+    --ap-btn-hover: #D5DBE0;
+    --ap-nav: rgba(22, 25, 28, 0.78);
+    --ap-accent: #5EE6D0;
+    --ap-accent-ink: #5EE6D0;
+    --ap-accent-tint: #123430;
+    --ap-lead: #FF5C77;
+    --ap-grr: #FF9F43;
+    --ap-unknown: #B8A4FF;
+    --ap-nonlead: #A9BCCB;
+    --ap-lead-ink: #FF7A90;
+    --ap-grr-ink: #FFB36B;
+    --ap-unknown-ink: #C6B6FF;
+    --ap-nonlead-ink: #B9CAD7;
+    --ap-lead-tint: #3A1A20;
+    --ap-grr-tint: #3A2713;
+    --ap-unknown-tint: #262041;
+    --ap-nonlead-tint: #1F2A33;
+    --ap-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 24px 48px -16px rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
+
+.site[data-theme="dark"] {
+  --ap-bg: #0E1012;
+  --ap-panel: #16191C;
+  --ap-panel-2: #1E2226;
+  --ap-rule: #2A3036;
+  --ap-ink: #F1F3F4;
+  --ap-ink-2: #9BA3AB;
+  --ap-btn: #F1F3F4;
+  --ap-btn-ink: #0E1012;
+  --ap-btn-hover: #D5DBE0;
+  --ap-nav: rgba(22, 25, 28, 0.78);
+  --ap-accent: #5EE6D0;
+  --ap-accent-ink: #5EE6D0;
+  --ap-accent-tint: #123430;
+  --ap-lead: #FF5C77;
+  --ap-grr: #FF9F43;
+  --ap-unknown: #B8A4FF;
+  --ap-nonlead: #A9BCCB;
+  --ap-lead-ink: #FF7A90;
+  --ap-grr-ink: #FFB36B;
+  --ap-unknown-ink: #C6B6FF;
+  --ap-nonlead-ink: #B9CAD7;
+  --ap-lead-tint: #3A1A20;
+  --ap-grr-tint: #3A2713;
+  --ap-unknown-tint: #262041;
+  --ap-nonlead-tint: #1F2A33;
+  --ap-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 24px 48px -16px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+.site {
+  --ap-display: var(--font-funnel-display), system-ui, sans-serif;
+  --ap-body: var(--font-funnel-sans), system-ui, sans-serif;
+  --ap-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --ap-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ap-ease-draw: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.site *,
+.site *::before,
+.site *::after {
+  box-sizing: border-box;
+}
+
+/* The older globals.css styles bare ::selection and :focus-visible in mint on night. These two win on specificity. */
+.site ::selection {
+  background: color-mix(in srgb, var(--ap-accent) 30%, transparent);
+}
+
+.site :focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Page */
+
+/* flow-root keeps the top bar's margin inside the page, so the page colour shows above the bar and not the body's. */
+.ap-page {
+  display: flow-root;
+  min-height: 100svh;
+  background-color: var(--ap-bg);
+  color: var(--ap-ink);
+  font-family: var(--ap-body);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: clip;
+  transition: background-color 200ms, color 200ms;
+}
+
+/* Header */
+
+.ap-header {
+  position: sticky;
+  top: 12px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(1200px, calc(100% - 24px));
+  height: 60px;
+  margin: 12px auto 0;
+  padding: 0 10px 0 18px;
+  border: 1px solid color-mix(in srgb, var(--ap-rule) 70%, transparent);
+  border-radius: 16px;
+  background: var(--ap-nav);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+
+.ap-header-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ap-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  color: var(--ap-ink);
+  text-decoration: none;
+}
+
+.ap-brand-mark {
+  display: block;
+  flex: none;
+  color: var(--ap-accent);
+}
+
+.ap-brand:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.ap-brand-word {
+  font-family: var(--ap-display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--ap-ink);
+  transition: opacity 150ms;
+}
+
+.ap-brand:hover .ap-brand-word {
+  opacity: 0.75;
+}
+
+.ap-nav {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: 28px;
+}
+
+.ap-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ap-ink);
+  text-decoration: none;
+  transition: background-color 150ms;
+}
+
+.ap-nav-link:hover {
+  background: var(--ap-panel-2);
+}
+
+.ap-nav-arrow {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ap-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ap-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ap-ink);
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.ap-theme:hover {
+  background: var(--ap-panel-2);
+}
+
+.ap-theme-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ap-theme-sun {
+  display: none;
+}
+
+.ap-theme-moon {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .site:not([data-theme="light"]) .ap-theme-sun {
+    display: block;
+  }
+
+  .site:not([data-theme="light"]) .ap-theme-moon {
+    display: none;
+  }
+}
+
+.site[data-theme="dark"] .ap-theme-sun {
+  display: block;
+}
+
+.site[data-theme="dark"] .ap-theme-moon {
+  display: none;
+}
+
+.ap-cta {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ap-btn);
+  color: var(--ap-btn-ink);
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, transform 150ms;
+}
+
+.ap-cta:hover {
+  background: var(--ap-btn-hover);
+  transform: translateY(-1px);
+}
+
+.ap-cta-short {
+  display: none;
+}
+
+/* Hero */
+
+.ap-hero {
+  width: min(1080px, calc(100% - 32px));
+  margin: 0 auto;
+  padding-top: 132px;
+  text-align: center;
+}
+
+.ap-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 28px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 10px;
+  background: var(--ap-panel);
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ap-ink-2);
+}
+
+.ap-badge-tag {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ap-accent-tint);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  color: var(--ap-accent-ink);
+}
+
+.ap-title {
+  max-width: 1000px;
+  margin: 0 auto;
+  font-family: var(--ap-display);
+  font-size: clamp(2.5rem, 1.2rem + 5.4vw, 5rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  color: var(--ap-ink);
+}
+
+.ap-title-line {
+  display: block;
+  animation: ap-rise 700ms var(--ap-ease) var(--ap-delay, 0ms) both;
+}
+
+.ap-title-line:first-child {
+  --ap-delay: 80ms;
+}
+
+.ap-title-line:last-child {
+  --ap-delay: 160ms;
+}
+
+.ap-lead {
+  max-width: 640px;
+  margin: 24px auto 0;
+  font-family: var(--ap-body);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 30px;
+  color: var(--ap-ink-2);
+  --ap-delay: 240ms;
+  animation: ap-rise 700ms var(--ap-ease) var(--ap-delay) both;
+}
+
+/* The two live pieces inside the headline */
+
+.ap-chip-mat {
+  --ap-delay: 420ms;
+  display: inline-block;
+  vertical-align: -0.08em;
+  width: 1.55em;
+  height: 0.82em;
+  margin: 0 0.06em;
+  overflow: hidden;
+  border: 1px solid var(--ap-rule);
+  border-radius: 0.2em;
+  background: var(--ap-panel);
+  animation: ap-pop 500ms var(--ap-ease) var(--ap-delay) both;
+}
+
+.ap-chip-mat-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ap-chip-layer {
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+
+.ap-chip-layer[data-on] {
+  opacity: 1;
+}
+
+.ap-chip-rec {
+  --ap-delay: 520ms;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: 0.04em;
+  height: 0.82em;
+  padding: 0 0.24em;
+  border: 1px solid var(--ap-rule);
+  border-radius: 0.2em;
+  background: var(--ap-panel);
+  animation: ap-pop 500ms var(--ap-ease) var(--ap-delay) both;
+}
+
+.ap-rec {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--ap-body);
+  font-size: 0.19em;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.ap-rec-city {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ap-ink-2);
+}
+
+.ap-rec-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.ap-rec-dot {
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--ap-lead);
+}
+
+.ap-rec-text {
+  white-space: nowrap;
+}
+
+.ap-rec-count {
+  display: inline-grid;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink);
+}
+
+/* The final number sits unseen in the same cell so the chip keeps its width while the count climbs. */
+.ap-rec-count > * {
+  grid-area: 1 / 1;
+  text-align: right;
+}
+
+.ap-rec-sizer {
+  visibility: hidden;
+}
+
+.ap-rec-unit {
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ap-ink-2);
+}
+
+.ap-rec-wait {
+  display: block;
+  width: 6em;
+  height: 0.9em;
+  border-radius: 0.2em;
+  background: var(--ap-panel-2);
+  animation: ap-pulse 1.2s ease-in-out infinite;
+}
+
+/* Address box */
+
+.ap-form {
+  --ap-delay: 320ms;
+  position: relative;
+  max-width: 640px;
+  margin: 36px auto 0;
+  animation: ap-rise 700ms var(--ap-ease) var(--ap-delay) both;
+}
+
+.ap-field {
+  position: relative;
+}
+
+.ap-input {
+  display: block;
+  width: 100%;
+  height: 60px;
+  padding: 0 150px 0 20px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 14px;
+  background: var(--ap-bg);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  font-family: var(--ap-body);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ap-ink);
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.ap-input::placeholder {
+  color: var(--ap-ink-2);
+  opacity: 1;
+}
+
+.ap-input:hover:not(:focus) {
+  border-color: color-mix(in srgb, var(--ap-ink-2) 45%, var(--ap-rule));
+}
+
+.ap-input:focus,
+.ap-input:focus-visible {
+  outline: none;
+  border-color: var(--ap-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ap-accent) 22%, transparent);
+}
+
+.ap-submit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ap-btn);
+  color: var(--ap-btn-ink);
+  font-family: var(--ap-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, transform 150ms;
+}
+
+.ap-submit:hover:not(:disabled) {
+  background: var(--ap-btn-hover);
+  transform: translateY(-1px);
+}
+
+.ap-submit:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.ap-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 1px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.ap-bar::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--ap-accent), transparent);
+  animation: ap-slide 1.2s linear infinite;
+}
+
+.ap-empty-note {
+  margin: 10px 0 0;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--ap-lead-ink);
+}
+
+/* Examples, privacy note, facts row */
+
+.ap-examples {
+  --ap-delay: 400ms;
+  margin-top: 18px;
+  animation: ap-rise 700ms var(--ap-ease) var(--ap-delay) both;
+}
+
+.ap-examples-note {
+  margin: 0 0 8px;
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--ap-ink-2);
+}
+
+.ap-example-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ap-example {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 10px;
+  background: var(--ap-panel);
+  font-family: var(--ap-body);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ap-ink);
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.ap-example:hover {
+  background: var(--ap-panel-2);
+}
+
+.ap-example:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: 2px;
+}
+
+.ap-example-mark {
+  display: block;
+  flex: none;
+  color: var(--ap-accent);
+}
+
+.ap-privacy {
+  max-width: 560px;
+  margin: 14px auto 0;
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ap-ink-2);
+}
+
+.ap-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 16px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ap-ink-2);
+}
+
+.ap-meta li {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ap-meta-mark {
+  display: block;
+  flex: none;
+  color: var(--ap-ink-2);
+  opacity: 0.5;
+}
+
+/* Utility names */
+
+.ap-utilities {
+  width: min(1080px, calc(100% - 32px));
+  margin: 72px auto 120px;
+  text-align: center;
+}
+
+.ap-utilities-label {
+  margin: 0;
+  font-family: var(--ap-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-utilities-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ap-body);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ap-ink-2);
+}
+
+.ap-utilities-bar {
+  width: 160px;
+  height: 14px;
+  border-radius: 6px;
+  background: var(--ap-panel-2);
+}
+
+/* Lab bar, development only */
+
+.ap-labbar {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 12px;
+  background: var(--ap-panel);
+  font-family: var(--ap-body);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ap-ink-2);
+}
+
+.ap-labbar-select {
+  min-width: 0;
+  max-width: 260px;
+  padding: 3px 6px;
+  border: 1px solid var(--ap-rule);
+  border-radius: 8px;
+  background: var(--ap-bg);
+  font-family: var(--ap-body);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ap-ink);
+}
+
+/* Keyframes */
+
+@keyframes ap-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ap-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ap-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ap-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes ap-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Header links show from 900px */
+
+@media (min-width: 900px) {
+  .ap-nav {
+    display: flex;
+  }
+}
+
+/* Phones */
+
+@media (max-width: 639px) {
+  .ap-header {
+    top: 8px;
+    width: calc(100% - 16px);
+    height: 56px;
+  }
+
+  .ap-cta-long {
+    display: none;
+  }
+
+  .ap-cta-short {
+    display: inline;
+  }
+
+  .ap-hero {
+    padding-top: 104px;
+  }
+
+  .ap-title-line {
+    display: inline;
+  }
+
+  .ap-lead {
+    font-size: 17px;
+    line-height: 26px;
+  }
+
+  .ap-input {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .ap-submit {
+    position: static;
+    display: block;
+    width: 100%;
+    height: 52px;
+    margin-top: 10px;
+    border-radius: 12px;
+  }
+}
+
+/* Reduced motion: the first paint is covered by the media query, and the data mark covers the Lab's forced switch. */
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-title-line,
+  .ap-chip-mat,
+  .ap-chip-rec,
+  .ap-lead,
+  .ap-form,
+  .ap-examples {
+    animation: ap-fade 200ms linear both;
+  }
+
+  .ap-bar {
+    display: none;
+  }
+
+  .ap-rec-wait {
+    animation: none;
+  }
+
+  .ap-cta:hover,
+  .ap-submit:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+.ap-page[data-motion="reduced"] .ap-title-line,
+.ap-page[data-motion="reduced"] .ap-chip-mat,
+.ap-page[data-motion="reduced"] .ap-chip-rec,
+.ap-page[data-motion="reduced"] .ap-lead,
+.ap-page[data-motion="reduced"] .ap-form,
+.ap-page[data-motion="reduced"] .ap-examples {
+  animation: ap-fade 200ms linear both;
+}
+
+.ap-page[data-motion="reduced"] .ap-bar {
+  display: none;
+}
+
+.ap-page[data-motion="reduced"] .ap-rec-wait {
+  animation: none;
+}
+
+.ap-page[data-motion="reduced"] .ap-cta:hover,
+.ap-page[data-motion="reduced"] .ap-submit:hover:not(:disabled) {
+  transform: none;
+}

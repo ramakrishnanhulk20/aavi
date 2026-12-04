@@ -56,7 +56,7 @@ const COLOR: Record<Class, ClassColor> = {
   'non-lead': 'nonlead',
 }
 
-const WORD: Record<Class, { primary: string; secondary?: string }> = {
+export const WORD: Record<Class, { primary: string; secondary?: string }> = {
   lead: { primary: 'LEAD' },
   'galvanized-requiring-replacement': { primary: 'GALVANIZED', secondary: 'REQUIRING REPLACEMENT' },
   unknown: { primary: 'UNKNOWN' },

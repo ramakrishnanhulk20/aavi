@@ -1,4 +1,4 @@
-// Does not cover: the Lab's markup, the client components, or how the stage looks in a browser. It checks the production guard on both pages, the frame name check, and the token reader.
+// Does not cover: the Lab's markup, the client components, or how the stage looks in a browser. It checks the production guard on all three Lab pages, the frame name check, and the token reader.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LabFrame from '../app/lab/frame/page'
 import LabPage from '../app/lab/page'
+import LabSite from '../app/lab/site/page'
 import { readTokens } from '../app/lab/tokens'
 import { readLiveLookups } from './helpers/liveFixtures'
 
@@ -22,12 +23,14 @@ vi.mock('node:fs', async (importOriginal) => {
 
 vi.mock('../app/lab/LabShell', () => ({ LabShell: () => null }))
 vi.mock('../app/lab/frame/FrameDriver', () => ({ FrameDriver: () => null }))
+vi.mock('../app/lab/site/SiteDriver', () => ({ SiteDriver: () => null }))
 
 const firstLookup = readLiveLookups()[0]?.name ?? ''
 
 const PAGES: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ['/lab', () => LabPage()],
   ['/lab/frame', () => LabFrame({ searchParams: Promise.resolve({ f: firstLookup }) })],
+  ['/lab/site', () => LabSite({ searchParams: Promise.resolve({ f: firstLookup }) })],
 ]
 
 beforeEach(() => {

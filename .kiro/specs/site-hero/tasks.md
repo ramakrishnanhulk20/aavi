@@ -551,7 +551,8 @@ Rules that apply to every task:
   - Failing-first line: not applicable (document)
   - _Requirements: 19.14, 17.5_
 
-- [ ] 19. Checkpoint
+- [x] 19. Checkpoint
+  - Result, 3 Dec 2026: `apps/web` 95 files, 1,131 tests passed. Root `npm run test --workspaces`: @aavi/power 19 files, 303 passed; @aavi/sources 264 files, 2,740 passed, 1 skipped; @aavi/web 95 files, 1,131 passed; no workspace without a test script. Build with `NEXT_DIST_DIR=.next-verify`: exit 0, `/`, `/lab` and `/lab/frame` static, the four API routes dynamic. Next 16.4 prints no First Load JS column, so no size is reported. `tsc --noEmit` exit 0. The failing-first lines are on each task above.
   - Run each command and report the output. Fix nothing silently. If a command fails, report the failure and stop.
   - In `apps/web`, run `npm test`. Report the test count (files and tests passed).
   - In the repo root, run `npm run test --workspaces`. Report that there are no new failures against the state before this spec, and list any workspace that has no test script.

@@ -88,6 +88,7 @@ describe('local run', () => {
     expect(files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f)).sort()).toEqual([
       'lab/frame/page.tsx',
       'lab/page.tsx',
+      'lab/site/page.tsx',
       'layout.tsx',
       'page.tsx',
     ]);
