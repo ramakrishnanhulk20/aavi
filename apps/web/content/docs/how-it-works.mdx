@@ -30,7 +30,7 @@ flowchart LR
     store["Postgres store: sources, census_days, field_days"]
 
     subgraph crew["Crew server: the aavi-watch Crew App"]
-        censusjob["daily-census job, 06:00 UTC, no model credits"]
+        censusjob["daily-census job, set for 06:00 UTC, no model credits"]
         data["data files: census.jsonl, fields.jsonl, flags.json"]
         push["census push, timer, 07:30 and 12:30 UTC"]
         fixloop["fix loop, every 10 minutes, backend/autofix.py"]

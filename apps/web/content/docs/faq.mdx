@@ -19,7 +19,7 @@ If you build for a city, [add it with Kiro](/docs/add-a-city). A city is one dat
 
 ## My record says unknown
 
-Unknown means the record does not say for certain what every part of the line is made of. Some or all of it could be lead. In many cities it is the most common answer. You can check it yourself with EPA's coin and magnet check at your water meter. Open [Check your pipe](/meter). You get a one-page report you can send to your utility. You can also ask the utility directly, and read its own lookup page for your address. See [reading a utility's record](/docs/records).
+Unknown means the utility has not confirmed what the line is made of, even where its record lists a material. Some or all of it could be lead. In many cities it is the most common answer. You can check it yourself with EPA's coin and magnet check at your water meter. Open [Check your pipe](/meter). You get a one-page report you can send to your utility. You can also ask the utility directly, and read its own lookup page for your address. See [reading a utility's record](/docs/records).
 
 ## Why does the card show both sides of the line?
 
@@ -41,7 +41,7 @@ It can be. Aavi shows what the utility wrote and cannot see the pipe in the grou
 
 A lookup asks the utility's own server at the moment you press the button. The date on the card is the source's own date: a date on the record, or the date the layer or dataset was last edited. Some utilities publish none, and then the card says "date not published". Aavi never shows its own fetch time as the record's date.
 
-The counts on [Cities](/cities) come from a daily census at 06:00 UTC. A source with no good count for 36 hours is marked stale. The live count on `/api/count` is cached for about 10 minutes.
+The counts on [Cities](/cities) come from a daily census set for 06:00 UTC. The Crew scheduler has started it between 06:01 and 06:53 UTC so far, and each card shows the time it actually ran. A source with no good count for 36 hours is marked stale. The live count on `/api/count` is cached for about 10 minutes.
 
 ## Does Aavi save my address?
 

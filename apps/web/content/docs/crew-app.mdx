@@ -11,7 +11,7 @@ A lookup asks the city's own server at the moment someone types an address, and 
 
 ### The daily census job
 
-A Crew cron job named `daily-census` runs a plain Node command at 06:00 UTC. The command asks each source for its counts by class, using the source's own grouped count query, so the numbers are the city's and not ours. It appends one line per source to `data/census.jsonl`. It spends no model credits.
+A Crew cron job named `daily-census` runs a plain Node command once a day. It is set for 06:00 UTC, and the Crew scheduler has started it between 06:01 and 06:53 UTC so far (27 November to 4 December). The command asks each source for its counts by class, using the source's own grouped count query, so the numbers are the city's and not ours. It appends one line per source to `data/census.jsonl`. It spends no model credits.
 
 A source that fails writes a failure line with a fixed kind, such as `feed-error` or `bad-json`, and the other sources still run. The job has a limit of 15 minutes.
 
@@ -52,7 +52,7 @@ The agent's job stays disabled and never fires on a schedule. Only the backend c
 
 ```mermaid
 flowchart TD
-    daily["daily-census job, 06:00 UTC, a command job with no model credits"] --> percity["For each of the ten cities: count the records and read the live field list"]
+    daily["daily-census job, set for 06:00 UTC, a command job with no model credits"] --> percity["For each of the ten cities: count the records and read the live field list"]
     percity --> lines["Census and field lines are written to the data files on every run"]
     percity --> fp{"Field fingerprint equals the last good baseline?"}
     percity --> drop{"Lead or unknown count fell by more than 10 percent?"}

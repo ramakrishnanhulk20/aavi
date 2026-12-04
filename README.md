@@ -114,7 +114,7 @@ flowchart LR
     store["Hosted Postgres store: sources, census_days, field_days"]
 
     subgraph crew["Crew server, Linux: the aavi-watch Crew App"]
-        censusjob["daily-census job, 06:00 UTC, no model credits"]
+        censusjob["daily-census job, set for 06:00 UTC, no model credits"]
         data["data files: census.jsonl, fields.jsonl, flags.json"]
         push["census push, systemd timer, 07:30 and 12:30 UTC"]
         fixloop["fix loop, every 10 minutes, backend/autofix.py"]
@@ -206,7 +206,7 @@ A changed field list starts the agent, a falling count only raises a flag, and o
 
 ```mermaid
 flowchart TD
-    daily["daily-census job, 06:00 UTC, a command job with no model credits"] --> percity["For each of the ten cities: count the records and read the live field list"]
+    daily["daily-census job, set for 06:00 UTC, a command job with no model credits"] --> percity["For each of the ten cities: count the records and read the live field list"]
     percity --> lines["Census and field lines are written to the data files on every run"]
     percity --> fp{"Field fingerprint equals the last good baseline?"}
     percity --> drop{"Lead or unknown count fell by more than 10 percent?"}
@@ -404,7 +404,7 @@ Without opening Kiro, the Crew App's onboarding agent does the same work. Its re
 
 ## Security and privacy
 
-The full model is in [docs/security/threat-model.md](docs/security/threat-model.md). It sets out fifty numbered rules, each with the test or attack that proves it. In short:
+The full model is in [docs/security/threat-model.md](docs/security/threat-model.md). It sets out fifty-one numbered rules, each with the test or attack that proves it. In short:
 
 - No accounts. The address travels in a request body, never a URL, and is never written to a log, the store or the counter. The store holds daily counts and field fingerprints only.
 - Non-lead is read only from a positive record. Blanks, typos and spreadsheet error values like "Err:508" read as unknown, and a field that names lead makes the answer lead. The answer is never milder than the city's own class.

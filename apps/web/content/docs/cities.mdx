@@ -31,7 +31,7 @@ How each source is matched to an address:
 
 Aavi reads each utility's record live when you look up an address. It keeps no copy of any home's record. Once a day it also counts every record in every inventory, so you can see what each city knows and how that changes.
 
-- A scheduled job in the Crew App runs at 06:00 UTC. It asks each utility's feed for its total and its count in each of the four classes, using the same field map as the lookup. See [the daily watch](/docs/crew-app).
+- A scheduled job in the Crew App runs once a day, set for 06:00 UTC. It asks each utility's feed for its total and its count in each of the four classes, using the same field map as the lookup. See [the daily watch](/docs/crew-app).
 - The counts are stored with the engine version that made them, and never with an address.
 - A source with no good count for 36 hours turns stale on [Cities](/cities).
 - The daily history keeps up to 90 days for each source.
