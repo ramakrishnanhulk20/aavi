@@ -127,9 +127,10 @@
   }
 }
 
-/* The sticky header reaches 72px from the top on a wide screen and 64px on a phone. */
+/* The sticky header reaches 72px from the top on a wide screen and 64px on a phone, and the Back button sits 44px
+   above the heading, so the heading stops at 128px and Back shows in full below the header. */
 .ap-meter .ap-meter-heading {
-  scroll-margin-top: 96px;
+  scroll-margin-top: 128px;
 }
 
 /* The heading takes focus only so a screen reader starts on the new question. It is not a control, so it shows no ring. */

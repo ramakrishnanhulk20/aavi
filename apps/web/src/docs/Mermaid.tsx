@@ -5,7 +5,9 @@ import { useId, type CSSProperties } from 'react'
 // Labels are drawn at 14px. A drawing may shrink to 72 percent of its own width, labels near 10px, and no further:
 // past that the figure scrolls sideways (docs.css). Shrunk to fit the column, the widest one had 2.9px labels.
 const SMALLEST_SCALE = 0.72
-const HINT_PAST_PX = 600
+// About the docs column at desktop width. A wide drawing that cannot fit it at the smallest scale gives way to the
+// narrow one where that is narrower: the left-to-right system diagram is 3,042px wide, its narrow form 1,613px.
+const COLUMN_PX = 632
 
 function sizes(width: number): CSSProperties {
   return { '--diagram-w': `${width}px`, '--diagram-min': `${Math.round(width * SMALLEST_SCALE)}px` } as CSSProperties
@@ -27,20 +29,22 @@ export function Mermaid({ chart }: { chart: string }) {
   try {
     const wide = render(chart, { idPrefix: id })
     const narrow = render(chart, { idPrefix: `${id}narrow`, maxWidth: 320 })
-    const wideScrolls = wide.width * SMALLEST_SCALE > HINT_PAST_PX
+    const narrower = narrow.width < wide.width
+    const large = narrower && wide.width * SMALLEST_SCALE > COLUMN_PX ? narrow : wide
+    const largeScrolls = large.width * SMALLEST_SCALE > COLUMN_PX
 
-    if (narrow.width >= wide.width) {
+    if (!narrower || large === narrow) {
       return (
         <figure className="docs-diagram">
-          <Hint always={wideScrolls} />
-          <div style={sizes(wide.width)} dangerouslySetInnerHTML={{ __html: wide.svg }} />
+          <Hint always={largeScrolls} />
+          <div style={sizes(large.width)} dangerouslySetInnerHTML={{ __html: large.svg }} />
         </figure>
       )
     }
 
     return (
       <figure className="docs-diagram">
-        <Hint always={wideScrolls} />
+        <Hint always={largeScrolls} />
         <div className="@container">
           <div className="@max-[600px]:hidden" style={sizes(wide.width)} dangerouslySetInnerHTML={{ __html: wide.svg }} />
           <div className="@min-[600px]:hidden" style={sizes(narrow.width)} dangerouslySetInnerHTML={{ __html: narrow.svg }} />
