@@ -1,6 +1,6 @@
 ---
 title: "Security and privacy"
-description: "What Aavi protects, the main threats, the fifty-one rules of the threat model in one line each, and what happens to your address."
+description: "What Aavi protects, the main threats, the fifty-two rules of the threat model in one line each, and what happens to your address."
 ---
 
 This page summarises the [threat model](https://github.com/ramakrishnanhulk20/aavi/blob/main/docs/security/threat-model.md). The full document holds the reasoning for each rule and the test or attack that proves it.
@@ -37,7 +37,7 @@ Two kinds of harm are in scope. The first is an attacker. The second needs no at
 
 ## The rules, in one line each
 
-The rules are numbered C1 to C51 in section C of the threat model. Each is an outcome the code must uphold, and each names the test or attack that proves it.
+The rules are numbered C1 to C52 in section C of the threat model. Each is an outcome the code must uphold, and each names the test or attack that proves it.
 
 | Rule | In one line |
 | --- | --- |
@@ -89,7 +89,8 @@ The rules are numbered C1 to C51 in section C of the threat model. Each is an ou
 | C48 | The store enforces its own rules, and a leaked write login can add at most one well-formed row per source per day. |
 | C49 | Production has no door for tests. |
 | C50 | Live answers come from caches every instance shares, and a failed refresh is never cached for the full window. |
-| C51 | A failure of the live site or its daily census emails the owner, and that email was seen arriving. |
+| C51 | A failure of the live site or its daily census emails the owner, and the owner confirmed a test failure's email arrived. |
+| C52 | A change in a city's field list is tagged on the Cities page, on its day or the next good one, and a change in our own engine is not. |
 
 ## Privacy
 

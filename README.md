@@ -324,14 +324,14 @@ npm test, packages/sources
 
 npm test, apps/web
  Test Files  110 passed (110)
-      Tests  1541 passed | 5 skipped (1546)
+      Tests  1543 passed | 5 skipped (1548)
 
 npm run power:test
  Test Files  19 passed (19)
       Tests  303 passed (303)
 ```
 
-Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1555 passed and 1 skipped.
+Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1557 passed and 1 skipped.
 
 ## What it costs to run
 
@@ -404,7 +404,7 @@ Without opening Kiro, the Crew App's onboarding agent does the same work. Its re
 
 ## Security and privacy
 
-The full model is in [docs/security/threat-model.md](docs/security/threat-model.md). It sets out fifty-one numbered rules, each with the test or attack that proves it. In short:
+The full model is in [docs/security/threat-model.md](docs/security/threat-model.md). It sets out fifty-two numbered rules, each with the test or attack that proves it. In short:
 
 - No accounts. The address travels in a request body, never a URL, and is never written to a log, the store or the counter. The store holds daily counts and field fingerprints only.
 - Non-lead is read only from a positive record. Blanks, typos and spreadsheet error values like "Err:508" read as unknown, and a field that names lead makes the answer lead. The answer is never milder than the city's own class.
