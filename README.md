@@ -364,11 +364,11 @@ docs                  accuracy, deploy guide, power proof, security/threat-model
 | Rate limits | @upstash/ratelimit 2.2.4 and @upstash/redis 1.41.1, with an in-memory fallback |
 | Tests | Vitest 5.1.2 in the site, Vitest 5.1.0 in the packages, fast-check 4.10.2 |
 | Kiro power | @modelcontextprotocol/sdk 1.32.2, zod 4.6.7, esbuild 0.28.2 |
-| Built with | Kiro (specs, steering, hooks, a power) and Kiro Crew |
+| Built with | Kiro (specs, steering, hooks, a power) and Kiro Crew, and Claude Code for the parts listed under [What was built outside Kiro](#what-was-built-outside-kiro) |
 
 ## How Kiro was used
 
-The full write-up is at https://aavi.vercel.app/docs/kiro. Kiro wrote the engine, the four API routes, the Kiro power and the first build of the Crew App from the specs below. The founder set the direction and checked every result. This is what Kiro's features did in the repo, with the file that shows each one.
+The full write-up is at https://aavi.vercel.app/docs/kiro. Kiro wrote the engine, the four API routes, the Kiro power and the first build of the Crew App from the specs below. The founder set the direction and checked every result. What was built outside Kiro is listed after the table. This is what Kiro's features did in the repo, with the file that shows each one.
 
 | Kiro feature | What it did in Aavi | Where to look |
 | --- | --- | --- |
@@ -384,7 +384,11 @@ The full write-up is at https://aavi.vercel.app/docs/kiro. Kiro wrote the engine
 | Power with an MCP server | A power any Kiro user can install. One local MCP server gives an agent `lookup_address` and `city_stats`, and a skill says how to word the answer. | [packages/power](packages/power), [docs/power-proof.md](docs/power-proof.md) |
 | Bugfix spec workflow | Two specs in the Crew App repo use it: a failing test first, then the fix. | [aavi-watch](https://github.com/ramakrishnanhulk20/aavi-watch), `.kiro/specs` |
 
-One spec, [site-hero](.kiro/specs/site-hero), carries a note that it was superseded on 2026-12-04. The logic it built is still in use.
+One spec, [site-hero](.kiro/specs/site-hero), carries a note that it was superseded on 2026-12-04. Kiro wrote that spec. The logic built to it is still in use.
+
+### What was built outside Kiro
+
+Kiro wrote the engine, the four API routes and the server code behind them, the Kiro power, and the Crew App up to 3 December, from the specs in `.kiro/specs`, with every steering file and hook. From 3 December at about 19:00 UTC the founder moved the rest of the work to Claude Code, another AI coding tool: the website pages, the `/docs` pages, this README, the daily alarm, the Crew App's move to engine 0.12.0, and the fixes since. Claude Code also drafted the prompts the founder gave Kiro, the threat model document and a few one-line fixes before then.
 
 ## Add your city with Kiro
 
@@ -419,4 +423,4 @@ MIT. See [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-Built for Kiroween 2026, with Kiro and Kiro Crew. The records are public data from the ten utilities and agencies listed under Data sources, which publish them under federal rules. Addresses are matched with the US Census Bureau geocoder, and water system names come from the EPA's water system boundary layer. The guided check follows the EPA's own steps. Next.js, React, Tailwind CSS, Vitest, fast-check, pdf-lib, Upstash and the Model Context Protocol SDK carry the most weight in the code.
+Built for Kiroween 2026, with Kiro and Kiro Crew, and with Claude Code for the parts listed under [What was built outside Kiro](#what-was-built-outside-kiro). The records are public data from the ten utilities and agencies listed under Data sources, which publish them under federal rules. Addresses are matched with the US Census Bureau geocoder, and water system names come from the EPA's water system boundary layer. The guided check follows the EPA's own steps. Next.js, React, Tailwind CSS, Vitest, fast-check, pdf-lib, Upstash and the Model Context Protocol SDK carry the most weight in the code.

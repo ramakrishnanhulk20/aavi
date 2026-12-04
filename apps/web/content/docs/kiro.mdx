@@ -1,11 +1,15 @@
 ---
 title: "How Kiro was used"
-description: "Each Kiro feature used on Aavi and what it did, the property results that did not pass, where Kiro surprised us, and what we could not prove."
+description: "Each Kiro feature used on Aavi and what it did, what was built outside Kiro, the property results that did not pass, where Kiro surprised us, and what we could not prove."
 ---
 
 Aavi is built in two public repos. `aavi` holds the lookup engine, the website and its routes. `aavi-watch` is a Kiro Crew App that watches the ten city data sources. Kiro wrote the engine, the four API routes, the Kiro power and the first build of the Crew App from the specs below. The founder set the direction and checked every result. The repos hold the specs Kiro wrote, the task lists it ticked off, and its own result files beside them.
 
 This page claims only what the files in the repos show. Counts were taken from the folders on 2026-12-04.
+
+## What was built outside Kiro
+
+Kiro wrote the engine, the four API routes and the server code behind them, the Kiro power, and the Crew App up to 3 December, from the specs in `.kiro/specs`, with every steering file and hook. From 3 December at about 19:00 UTC the founder moved the rest of the work to Claude Code, another AI coding tool: the website pages, the `/docs` pages, the README, the daily alarm, the Crew App's move to engine 0.12.0, and the fixes since. Claude Code also drafted the prompts the founder gave Kiro, the threat model document and a few one-line fixes before then.
 
 ## What Kiro did, feature by feature
 
@@ -29,7 +33,7 @@ This page claims only what the files in the repos show. Counts were taken from t
 | Run reports | Three public reports, each written at the end of a spec task, with commands, exit codes and results. | [source-shapes report](https://github.com/ramakrishnanhulk20/aavi/blob/main/.kiro/specs/source-shapes/report.md), [ckan-pittsburgh report](https://github.com/ramakrishnanhulk20/aavi/blob/main/.kiro/specs/ckan-pittsburgh/report.md), [city-as-data delivery report](https://github.com/ramakrishnanhulk20/aavi/blob/main/.kiro/specs/city-as-data/delivery-report.md) |
 | Kiro power with an MCP server | A power any Kiro user can install. It runs one local MCP server with two tools over the live API: `lookup_address` and `city_stats`. The spec holds requirements, a design and a task list, and the package holds the server and its tests. Two real uses are copied into a proof transcript. See [the Kiro power](/docs/power). | [`kiro-power` spec](https://github.com/ramakrishnanhulk20/aavi/tree/main/.kiro/specs/kiro-power), [`packages/power`](https://github.com/ramakrishnanhulk20/aavi/tree/main/packages/power), [docs/power-proof.md](https://github.com/ramakrishnanhulk20/aavi/blob/main/docs/power-proof.md) |
 
-The `site-hero` spec carries a note that it was superseded on 2026-12-04. Its logic, such as the lookup client and the answer model, is still in use, and the spec reads as the record of how that logic was specified and tested.
+The `site-hero` spec carries a note that it was superseded on 2026-12-04. Kiro wrote that spec. The logic built to it after 3 December, such as the lookup client and the answer model, is still in use, and the spec reads as the record of how that logic was specified.
 
 ## The property results that are not "passed"
 
