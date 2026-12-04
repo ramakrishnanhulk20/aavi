@@ -237,7 +237,7 @@ Everything below runs on the live site. You never need to type an address.
 2. Press the first demo button under the address box, in the line "Or try a public building". It is a city-owned building, not a home.
 3. If Aavi shows the address line the Census geocoder found and asks you to confirm it, press that line. This is the step that stops Aavi answering for a home you never typed.
 4. Read the answer card: the matched address, the class in EPA's words, both sides of the line with the raw value the city published, the source link, and the record's own date or "date not published".
-5. Press "Check your pipe" in the panel next to the answer. The meter page opens with your answer carried over. Walk the eight steps, then press "Download your report (PDF)". The report is made in your browser.
+5. Press "Check your pipe" in the panel below the answer, or in the header. The meter page opens with your answer carried over. Walk the eight steps, then press "Download your report (PDF)". The report is made in your browser.
 6. Open Cities from the top bar. Each utility has its daily count and its status.
 7. Open Accuracy. Pick a utility and draw five records live, then read the last full run. Under "Try to break it", press "Run 3,000 random cases" and then any "Send it" button. The lookup should refuse or find nothing, and never answer with a record.
 8. Open Docs from the top bar, then "Crew App on GitHub" in the footer.
@@ -263,7 +263,7 @@ The five lookups are public buildings: one in Detroit, the city halls of St. Lou
 
 ## Quick start
 
-You need Node 24 and npm.
+You need Node 24 and npm. Vercel runs the site on Node 24.x. The test output below was taken on Node 26.7.0, which also works; npm warns that the site asks for 24.x and carries on.
 
 ```text
 git clone https://github.com/ramakrishnanhulk20/aavi.git
@@ -283,13 +283,13 @@ npm run dev -w @aavi/web
 
 | Variable | What it is | Where to get it |
 | --- | --- | --- |
-| `SOCRATA_APP_TOKEN` | A free app token sent to Socrata servers (New York State and Norfolk). Optional for the command-line tools. | Sign up on a Socrata data portal, open Developer Settings in your profile and create an app token. |
+| `SOCRATA_APP_TOKEN` | A free app token sent to Socrata servers (New York State and Norfolk). Optional for the command-line tools. | Sign up on a Socrata data portal such as health.data.ny.gov, open Developer Settings in your profile and create an app token. |
 | `DATABASE_URL` | The connection string of the read-only database role `aavi_reader` | Create a Postgres database on a host such as Neon, then run the setup script in [docs/deploy.md](docs/deploy.md) to make the role. |
 | `KV_REST_API_URL` | The REST address of an Upstash Redis database | In Upstash, create a Redis database and copy the https address from the REST tab. |
 | `KV_REST_API_TOKEN` | The REST token of the same database | Copy it from the same REST tab. |
 | `DATABASE_OWNER_URL`, `WRITER_URL`, `READER_URL` | Used only from your own terminal by the database scripts | Never put these in the Vercel project. [docs/deploy.md](docs/deploy.md) says where each comes from. |
 
-If Redis is unreachable, each server instance counts requests itself and keeps a limit. The command-line tools and the tests need no account and no key.
+With `DATABASE_URL` blank, the pages load and `/api/count` answers, but `/api/cities` answers 503 `store-unavailable` and the Cities page shows that the history is unavailable. If Redis is unreachable, each server instance counts requests itself and keeps a limit. The command-line tools and the tests need no account and no key.
 
 To deploy your own copy to Vercel, follow [docs/deploy.md](docs/deploy.md): Root Directory `apps/web`, Node 24.x, and the four site variables set for Production only. After the first deploy, run the proof command against your domain.
 
@@ -320,18 +320,18 @@ Output from 2026-12-04, Windows 11, Node 26.7.0:
 ```text
 npm test, packages/sources
  Test Files  264 passed (264)
-      Tests  2740 passed | 1 skipped (2741)
+      Tests  2741 passed | 1 skipped (2742)
 
 npm test, apps/web
- Test Files  107 passed (107)
-      Tests  1520 passed | 5 skipped (1525)
+ Test Files  110 passed (110)
+      Tests  1537 passed | 5 skipped (1542)
 
 npm run power:test
  Test Files  19 passed (19)
       Tests  303 passed (303)
 ```
 
-Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1534 passed and 1 skipped.
+Most skipped site tests check the page copy against the team's private research notes. They run only when `AAVI_RESEARCH_DIR` points at those notes; with them, the site suite reads 1551 passed and 1 skipped.
 
 ## What it costs to run
 
