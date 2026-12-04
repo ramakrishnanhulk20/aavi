@@ -1,5 +1,7 @@
 # Requirements Document
 
+> Superseded on 4 December 2026. At the hero review the site owner turned down the night-scene look and asked for a product-style site with light and dark modes. That page was rebuilt outside Kiro in `apps/web/src/site/`, and the scene, camera, ghost, stars, grain, old panels and the old lab pages were deleted. The logic this spec built is still in use: the lookup client (`src/client/`), the answer model, the state copy, the home reducer, the count model, the contrast check, the day text and the lab fixtures with their tests. Read this spec as the record of how that logic was specified and tested.
+
 ## Introduction
 
 This spec builds the first screen of the Aavi site and the answer view that replaces it. A visitor types a US street address and sees what the water utility's own record says about the service line to the home, on both sides, with the source and the record date. The first screen is a night street scene with a house, a buried pipe and a pulse of light along the pipe. An answer moves the camera down to the pipe, draws each side in its class colour and shows the answer panel.

@@ -1,5 +1,7 @@
 # Design Document
 
+> Superseded on 4 December 2026. At the hero review the site owner turned down the night-scene look and asked for a product-style site with light and dark modes. That page was rebuilt outside Kiro in `apps/web/src/site/`, and the scene, camera, ghost, stars, grain, old panels and the old lab pages were deleted. The logic this spec built is still in use: the lookup client (`src/client/`), the answer model, the state copy, the home reducer, the count model, the contrast check, the day text and the lab fixtures with their tests. Read this spec as the record of how that logic was specified and tested.
+
 ## Overview
 
 This design covers the first screen of the Aavi site and the answer view that replaces it: the night street scene, the address form, the lookup round trip, the non-answer states, and the signature answer moment where the camera moves down to the pipe. Everything here follows `requirements.md` and the fifteen items of the brief, which are kept word for word in the last section of this document, "Brief values (binding)".

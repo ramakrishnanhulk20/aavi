@@ -1,16 +1,23 @@
 // Does not cover: effects, the lookup round trip, Lenis, the theme switch click, the crossfade timer, how a browser
 // paints the page, or the record window's own states. It renders to static markup, so it checks the words, the
 // order and the attributes of the first paint only. Every expected line of copy is typed here from the design spec.
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { CitiesBody, CountBody, DataSource } from '../src/client/types'
 import { initialHomeState } from '../src/ui/homeState'
 import { ReducedMotionProvider } from '../src/ui/ReducedMotion'
-import { CHIPS } from '../src/ui/Home'
 import { EXAMPLES } from '../src/site/examples'
 import { HeroLookup, badgeText, countSentence } from '../src/site/HeroLookup'
 import { Homepage } from '../src/site/Homepage'
+
+const webRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const fileChips = (JSON.parse(readFileSync(join(webRoot, 'scripts', 'fixture-entries.json'), 'utf8')) as {
+  chips: { text: string; submits: string; ariaLabel: string }[]
+}).chips
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined)
 const stubSource: DataSource = { lookup: () => never(), count: () => never(), cities: () => never() }
@@ -244,8 +251,8 @@ describe('the example buildings', () => {
   const list = elementWithClass(html, 'ul', 'ap-example-list')
   const buttons = [...list.inner.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0])
 
-  it('are the three the old page offers, character for character', () => {
-    expect(EXAMPLES).toEqual(CHIPS)
+  it('are the three chips of the entry file, character for character', () => {
+    expect(EXAMPLES).toEqual(fileChips)
   })
 
   it('show three buttons with their text and aria-label', () => {

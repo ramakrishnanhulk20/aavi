@@ -3,10 +3,6 @@ import { formatDay } from './dayText'
 
 export type ClassColor = 'lead' | 'grr' | 'unknown' | 'nonlead'
 
-// Scene points, in world units: where the pipe meets the meter, and the curb stop.
-export const METER_POINT: [number, number] = [1014, 740]
-export const CURB_STOP_POINT: [number, number] = [820, 770]
-
 export interface PartRow {
   field: string
   // The value in quotes as the utility wrote it, or "(blank in the record)".
@@ -45,7 +41,6 @@ export interface AnswerView {
   recordDateText: string
   // The class each half of the drawn pipe takes.
   segments: { utility: Class; home: Class }
-  ghost: { show: boolean; emitter: [number, number] }
   buttonText: string
 }
 
@@ -174,10 +169,6 @@ export function buildAnswerView(answer: AnswerBody): AnswerView {
     recordDateLabel: 'RECORD DATE',
     recordDateText: recordDateText(answer.asOf),
     segments: { utility, home },
-    ghost: {
-      show: utility === 'lead' || home === 'lead',
-      emitter: home === 'lead' ? [...METER_POINT] : [...CURB_STOP_POINT],
-    },
     buttonText: 'Look up another address',
   }
 

@@ -1,5 +1,10 @@
-import { Home } from '../src/ui/Home'
+import { Homepage } from '../src/site/Homepage'
+import { SiteRoot } from '../src/site/SiteRoot'
 
 export default function Page() {
-  return <Home />
+  return (
+    <SiteRoot>
+      <Homepage />
+    </SiteRoot>
+  )
 }

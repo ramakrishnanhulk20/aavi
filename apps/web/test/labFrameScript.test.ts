@@ -1,4 +1,4 @@
-// Does not cover: the frame pages, the browser clock, or how the rail looks. It checks the plain numbers and lists only.
+// Does not cover: the frame pages, or the browser clock. It checks the plain numbers and lists only.
 import { describe, expect, it } from 'vitest'
 import {
   CONFIRM_CLICK_MS,
@@ -10,12 +10,11 @@ import {
   isFixedName,
   parseFrameQuery,
   plannedAddress,
-  railGroups,
   submitAtMs,
   typingSchedule,
 } from '../src/ui/labFrameScript'
 import { loadFixtures } from '../src/ui/loadFixtures'
-import { LIVE_DIR, readLiveByName, readLiveLookups, stateOf } from './helpers/liveFixtures'
+import { LIVE_DIR, readLiveByName, readLiveLookups } from './helpers/liveFixtures'
 
 const set = loadFixtures(LIVE_DIR)
 const FIXED = [
@@ -158,74 +157,5 @@ describe('plannedAddress', () => {
     expect(plannedAddress(set, 'not-saved', 'the fallback')).toBeNull()
     expect(plannedAddress(set, 'count', 'the fallback')).toBeNull()
     expect(plannedAddress(set, 'cities', 'the fallback')).toBeNull()
-  })
-})
-
-describe('railGroups', () => {
-  const groups = railGroups(set)
-  const lookups = readLiveLookups()
-
-  it('puts each saved answer in answers with the class written in its file, in file name order', () => {
-    const answers = lookups
-      .filter((f) => stateOf(f.body) === 'answer')
-      .map((f) => ({ name: f.name, cls: (f.body as { class: string }).class }))
-    expect(answers).toHaveLength(11)
-    expect(groups.answers).toEqual(answers)
-    expect(groups.answers.find((a) => a.name === 'lead-detroit-store')?.cls).toBe('lead')
-    expect(groups.answers.find((a) => a.name === 'galvanized-detroit-alumni-house')?.cls).toBe(
-      'galvanized-requiring-replacement',
-    )
-    expect(groups.answers.find((a) => a.name === 'stlouis-cityhall-confirmed')?.cls).toBe('lead')
-    expect(groups.answers.find((a) => a.name === 'nonlead-dc-wilson')?.cls).toBe('non-lead')
-    expect(groups.answers.find((a) => a.name === 'split-akron-cityhall')?.cls).toBe('unknown')
-  })
-
-  it('puts every other saved lookup in others with its state', () => {
-    expect(groups.others).toEqual([
-      { name: 'more-than-one-philadelphia-carpenter', state: 'more-than-one-address' },
-      { name: 'nomatch-denver-cityhall', state: 'no-exact-match' },
-      { name: 'notfound-detroit', state: 'address-not-found' },
-      { name: 'sf-cityhall-confirmed', state: 'not-covered' },
-      { name: 'sf-cityhall', state: 'confirm-address' },
-      { name: 'stlouis-cityhall', state: 'confirm-address' },
-    ])
-    expect(groups.answers.length + groups.others.length).toBe(lookups.length)
-  })
-
-  it('lists the four fixed bodies with their labels, and the one state with no saved reply', () => {
-    expect(groups.fixed).toEqual([
-      { name: 'fixed-source-unavailable', label: 'source-unavailable' },
-      { name: 'fixed-source-changed', label: 'source-changed' },
-      { name: 'fixed-could-not-confirm-unique-match', label: 'could-not-confirm-unique-match' },
-      { name: 'fixed-refused-too-many-requests', label: 'refused, too-many-requests, no Retry-After' },
-    ])
-    expect(groups.missing).toEqual(['could-not-confirm-utility'])
-  })
-
-  it('leaves count and cities out of every group', () => {
-    const listed = [...groups.answers.map((a) => a.name), ...groups.others.map((o) => o.name)]
-    expect(listed).not.toContain('count')
-    expect(listed).not.toContain('cities')
-  })
-
-  it('never gives an answer a class the file does not hold', () => {
-    const lead = set.fixtures.find((f) => f.name === 'lead-detroit-store')
-    if (lead === undefined) throw new Error('lead-detroit-store is not saved')
-    const badClass = { ...lead, name: 'bad-class', body: { ...(lead.body as object), class: 'safe' } }
-    const noState = { ...lead, name: 'no-state', body: { note: 'no state here' } }
-    const odd = railGroups({ fixtures: [badClass, noState], newestSavedAt: null })
-    expect(odd.answers).toEqual([])
-    expect(odd.others).toEqual([
-      { name: 'bad-class', state: 'answer' },
-      { name: 'no-state', state: 'unreadable' },
-    ])
-  })
-
-  it('has empty answers and others for an empty set', () => {
-    const empty = railGroups({ fixtures: [], newestSavedAt: null })
-    expect(empty.answers).toEqual([])
-    expect(empty.others).toEqual([])
-    expect(empty.fixed).toHaveLength(4)
-    expect(empty.missing).toEqual(['could-not-confirm-utility'])
   })
 })

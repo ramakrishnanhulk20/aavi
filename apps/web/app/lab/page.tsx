@@ -1,16 +1,32 @@
 import { notFound } from 'next/navigation'
 
-// The guard runs before anything else loads, so a production request never reads a saved file.
-export default async function LabPage() {
+// The guard runs before anything else loads, so a production request never reads a saved file or the site fonts.
+export default async function Lab({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   if (process.env.NODE_ENV === 'production') notFound()
-  const { readFileSync } = await import('node:fs')
   const { join } = await import('node:path')
   const { loadFixtures } = await import('../../src/ui/loadFixtures')
-  const { readTokens } = await import('./tokens')
-  const { LabShell } = await import('./LabShell')
-  const { railGroups } = await import('../../src/ui/labFrameScript')
+  const { frameNames, parseFrameQuery } = await import('../../src/ui/labFrameScript')
+  const { SiteRoot } = await import('../../src/site/SiteRoot')
+  const { SiteDriver } = await import('./SiteDriver')
 
   const set = loadFixtures(join(process.cwd(), 'test', 'fixtures', 'live'))
-  const tokens = readTokens(readFileSync(join(process.cwd(), 'app', 'globals.css'), 'utf8'))
-  return <LabShell rail={railGroups(set)} newestSavedAt={set.newestSavedAt} tokens={tokens} />
+  const params = await searchParams
+  if (params.f === undefined) {
+    return (
+      <SiteRoot>
+        <SiteDriver set={set} file={null} delayMs={400} motion="full" />
+      </SiteRoot>
+    )
+  }
+  const q = parseFrameQuery(params, frameNames(set))
+  if (q === null) notFound()
+  return (
+    <SiteRoot>
+      <SiteDriver set={set} file={q.file} delayMs={q.delayMs} motion={q.motion} />
+    </SiteRoot>
+  )
 }

@@ -1,32 +1,24 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { DataSource } from '../../../src/client/types'
-import { Home, CHIPS, type HomeControls } from '../../../src/ui/Home'
+import type { DataSource } from '../../src/client/types'
+import { EXAMPLES } from '../../src/site/examples'
+import { Homepage, type HomepageControls } from '../../src/site/Homepage'
 import {
   CONFIRM_CLICK_MS,
+  frameNames,
   isConfirmedName,
   isFixedName,
   plannedAddress,
   submitAtMs,
   typingSchedule,
-} from '../../../src/ui/labFrameScript'
-import { createLabSource } from '../../../src/ui/labSource'
-import type { FixtureSet } from '../../../src/ui/loadFixtures'
-import { ReducedMotionProvider } from '../../../src/ui/ReducedMotion'
+} from '../../src/ui/labFrameScript'
+import { createLabSource } from '../../src/ui/labSource'
+import type { FixtureSet } from '../../src/ui/loadFixtures'
+import { ReducedMotionProvider } from '../../src/ui/ReducedMotion'
 
-export function FrameDriver({
-  set,
-  file,
-  delayMs,
-  motion,
-}: {
-  set: FixtureSet
-  file: string
-  delayMs: number
-  motion: 'full' | 'reduced'
-}) {
-  const controls = useRef<HomeControls | null>(null)
+function RecordedLookup({ set, file, delayMs }: { set: FixtureSet; file: string; delayMs: number }) {
+  const controls = useRef<HomepageControls | null>(null)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const started = useRef(false)
   const choiceScheduled = useRef(false)
@@ -36,7 +28,7 @@ export function FrameDriver({
     [set, delayMs, file],
   )
 
-  const address = useMemo(() => plannedAddress(set, file, CHIPS[0].submits), [set, file])
+  const address = useMemo(() => plannedAddress(set, file, EXAMPLES[0].submits), [set, file])
 
   const source = useMemo<DataSource>(
     () => ({
@@ -69,7 +61,7 @@ export function FrameDriver({
   }, [address])
 
   const onControls = useCallback(
-    (given: HomeControls) => {
+    (given: HomepageControls) => {
       controls.current = given
       begin()
     },
@@ -77,7 +69,7 @@ export function FrameDriver({
   )
 
   // In development React mounts, unmounts and mounts again. The cleanup resets the flags so the second
-  // mount starts the script afresh, and the begin call here covers a Home that does not hand its controls over twice.
+  // mount starts the script afresh, and the begin call here covers a page that does not hand its controls over twice.
   useEffect(() => {
     begin()
     return () => {
@@ -88,9 +80,50 @@ export function FrameDriver({
     }
   }, [begin])
 
+  return <Homepage source={source} onControls={onControls} />
+}
+
+function LabBar({ set, file }: { set: FixtureSet; file: string | null }) {
+  const names = useMemo(() => frameNames(set), [set])
+
+  return (
+    <div className="ap-labbar">
+      <span>Lab, development only</span>
+      <select
+        className="ap-labbar-select"
+        aria-label="Saved lookup"
+        value={file ?? ''}
+        onChange={(event) => {
+          const chosen = event.target.value
+          window.location.search = chosen === '' ? '' : `?f=${encodeURIComponent(chosen)}&d=400`
+        }}
+      >
+        <option value="">Live lookups</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+export function SiteDriver({
+  set,
+  file,
+  delayMs,
+  motion,
+}: {
+  set: FixtureSet
+  file: string | null
+  delayMs: number
+  motion: 'full' | 'reduced'
+}) {
   return (
     <ReducedMotionProvider forced={motion === 'reduced'}>
-      <Home source={source} onControls={onControls} />
+      {file === null ? <Homepage /> : <RecordedLookup set={set} file={file} delayMs={delayMs} />}
+      <LabBar set={set} file={file} />
     </ReducedMotionProvider>
   )
 }

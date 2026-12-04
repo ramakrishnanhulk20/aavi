@@ -1,5 +1,7 @@
 # Implementation Plan: site-hero
 
+> Superseded on 4 December 2026. At the hero review the site owner turned down the night-scene look and asked for a product-style site with light and dark modes. That page was rebuilt outside Kiro in `apps/web/src/site/`, and the scene, camera, ghost, stars, grain, old panels and the old lab pages were deleted. The logic this spec built is still in use: the lookup client (`src/client/`), the answer model, the state copy, the home reducer, the count model, the contrast check, the day text and the lab fixtures with their tests. Read this spec as the record of how that logic was specified and tested.
+
 ## Overview
 
 This plan builds the Aavi first screen and the answer view in `apps/web`. Logic lives in plain TypeScript modules with no DOM. Each logic module gets its tests first. The tests are run against the code as it is, the failing line is recorded in the task, and only then is the module written.

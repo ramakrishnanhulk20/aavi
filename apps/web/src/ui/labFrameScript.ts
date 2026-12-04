@@ -1,4 +1,3 @@
-import type { Class } from '../client/types'
 import { FIXED_BODIES, type FixedName } from './labSource'
 import type { FixtureSet } from './loadFixtures'
 
@@ -7,7 +6,6 @@ export const TYPE_STEP_MS = 40
 export const CONFIRM_CLICK_MS = 1200
 export const DELAYS_MS: readonly [400, 3000, 12000] = [400, 3000, 12000]
 
-const CLASSES: readonly string[] = ['lead', 'galvanized-requiring-replacement', 'unknown', 'non-lead']
 const LOOKUP_PATH = '/api/lookup'
 
 export interface FrameQuery {
@@ -69,43 +67,4 @@ export function plannedAddress(set: FixtureSet, name: string, fallback: string):
   const saved = set.fixtures.find((f) => f.request.path === LOOKUP_PATH && f.name === name)
   if (saved !== undefined) return saved.request.address ?? null
   return isFixedName(name) ? fallback : null
-}
-
-export interface RailGroups {
-  answers: { name: string; cls: Class }[]
-  others: { name: string; state: string }[]
-  fixed: { name: FixedName; label: string }[]
-  missing: string[]
-}
-
-function stateOfBody(body: unknown): string {
-  if (typeof body !== 'object' || body === null) return 'unreadable'
-  const { state } = body as { state?: unknown }
-  return typeof state === 'string' ? state : 'unreadable'
-}
-
-function classOfBody(body: unknown): Class | null {
-  if (typeof body !== 'object' || body === null) return null
-  const { class: cls } = body as { class?: unknown }
-  return typeof cls === 'string' && CLASSES.includes(cls) ? (cls as Class) : null
-}
-
-// An answer whose file holds no readable class is listed under others, so the rail never shows a class
-// the file does not hold.
-export function railGroups(set: FixtureSet): RailGroups {
-  const answers: RailGroups['answers'] = []
-  const others: RailGroups['others'] = []
-  for (const f of set.fixtures) {
-    if (f.request.path !== LOOKUP_PATH) continue
-    const state = stateOfBody(f.body)
-    const cls = state === 'answer' ? classOfBody(f.body) : null
-    if (cls !== null) answers.push({ name: f.name, cls })
-    else others.push({ name: f.name, state })
-  }
-  return {
-    answers,
-    others,
-    fixed: FIXED_BODIES.map(({ name, label }) => ({ name, label })),
-    missing: ['could-not-confirm-utility'],
-  }
 }

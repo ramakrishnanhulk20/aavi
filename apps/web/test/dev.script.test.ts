@@ -86,9 +86,7 @@ describe('local run', () => {
   it('adds no page or layout beyond the homepage and the Lab, and no middleware file', () => {
     const files = walk(join(webRoot, 'app')).map((f) => relative(join(webRoot, 'app'), f).split(sep).join('/'));
     expect(files.filter((f) => /(^|\/)(page|layout|template|default|not-found|error|loading)\.[jt]sx?$/.test(f)).sort()).toEqual([
-      'lab/frame/page.tsx',
       'lab/page.tsx',
-      'lab/site/page.tsx',
       'layout.tsx',
       'page.tsx',
     ]);

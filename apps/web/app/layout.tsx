@@ -1,24 +1,7 @@
 import type { Metadata, Viewport } from 'next'
-import { Big_Shoulders, IBM_Plex_Mono, Public_Sans } from 'next/font/google'
+import { IBM_Plex_Mono } from 'next/font/google'
 import type { ReactNode } from 'react'
 import './globals.css'
-
-// next/font ships the family as "Big Shoulders": one variable font whose optical-size axis
-// gives the display cut at large sizes. The weights are chosen in CSS.
-const bigShoulders = Big_Shoulders({
-  subsets: ['latin'],
-  weight: 'variable',
-  axes: ['opsz'],
-  display: 'swap',
-  variable: '--font-big-shoulders',
-})
-
-const publicSans = Public_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-  variable: '--font-public-sans',
-})
 
 const plexMono = IBM_Plex_Mono({
   subsets: ['latin'],
@@ -34,12 +17,15 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#05070B',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E1012' },
+  ],
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${bigShoulders.variable} ${publicSans.variable} ${plexMono.variable}`}>
+    <html lang="en" className={plexMono.variable}>
       <body>{children}</body>
     </html>
   )
